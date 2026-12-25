@@ -1,0 +1,22 @@
+[package]
+name = "music_bridge"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow = "1"
+flutter_rust_bridge = "=2.13.0"
+music_core = { path = "../../core", features = ["stress", "watch"] }
+music_firewall = { path = "../../firewall" }
+music_player = { path = "../../player" }
+music_sync = { path = "../../sync" }
+music_update = { path = "../../update" }
+qrcodegen = "1.8"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(frb_expand)"] }

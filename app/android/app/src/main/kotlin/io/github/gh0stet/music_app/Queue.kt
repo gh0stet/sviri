@@ -1,0 +1,106 @@
+package io.github.gh0stet.music_app
+
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import java.io.File
+
+/** A list of tracks, one list per field. */
+class Tracks(
+    /** Ids in the library. Empty for test tracks. */
+    private val ids: LongArray,
+    private val paths: List<String>,
+    private val titles: List<String>,
+    private val artists: List<String>,
+    private val covers: List<String>,
+) {
+    val size get() = paths.size
+
+    fun items(range: IntRange): List<MediaItem> = range.map { i ->
+        val metadata = MediaMetadata.Builder().setTitle(titles[i]).setArtist(artists[i])
+        if (covers[i].isNotEmpty()) metadata.setArtworkUri(Uri.fromFile(File(covers[i])))
+        MediaItem.Builder()
+            .setMediaId(ids.getOrNull(i)?.toString().orEmpty())
+            .setUri(uri(paths[i]))
+            .setMediaMetadata(metadata.build())
+            .build()
+    }
+
+    /** Songs that are streamed have a URL instead of a path. */
+    private fun uri(path: String) =
+        if (path.startsWith("http://")) Uri.parse(path) else Uri.fromFile(File(path))
+}
+
+/** Comes from the computer while it plays. */
+val MediaItem.isStreamed get() = localConfiguration?.uri?.scheme == "http"
+
+/**
+ * Plays a list of any length while the player itself only knows the tracks around the current one.
+ * Handing ExoPlayer thousands of items blocks the main thread, and Media3 would copy them all to
+ * the system on every change.
+ */
+@OptIn(UnstableApi::class)
+class Queue(private val player: Player) : Player.Listener {
+    private var tracks = Tracks(LongArray(0), emptyList(), emptyList(), emptyList(), emptyList())
+
+    /** Position in [tracks] of the player's first item. */
+    private var start = 0
+
+    init {
+        player.addListener(this)
+    }
+
+    fun play(tracks: Tracks, index: Int) {
+        this.tracks = tracks
+        load(index)
+    }
+
+    fun jumpTo(index: Int) {
+        if (index !in 0 until tracks.size) return
+        if (index - start in 0 until player.mediaItemCount) {
+            player.seekToDefaultPosition(index - start)
+            player.prepare() // Does nothing unless an earlier track failed.
+            player.play()
+        } else {
+            load(index)
+        }
+    }
+
+    private fun load(index: Int) {
+        if (index !in 0 until tracks.size) return
+        start = (index - AHEAD).coerceAtLeast(0)
+        val end = (index + AHEAD).coerceAtMost(tracks.size - 1)
+        player.setMediaItems(tracks.items(start..end), index - start, 0)
+        player.prepare()
+        player.play()
+    }
+
+    /** Extends the window when playback gets close to either end of it. */
+    override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+        val end = start + player.mediaItemCount
+        val current = start + player.currentMediaItemIndex
+        if (end - current <= AHEAD / 2 && end < tracks.size) {
+            player.addMediaItems(tracks.items(end..(end + AHEAD - 1).coerceAtMost(tracks.size - 1)))
+        }
+        if (current - start <= AHEAD / 2 && start > 0) {
+            val newStart = (start - AHEAD).coerceAtLeast(0)
+            player.addMediaItems(0, tracks.items(newStart..<start))
+            start = newStart
+        }
+        // Drop what is far away, so that hours of playing do not grow the window without end.
+        val surplus = current - start - 2 * AHEAD
+        if (surplus > 0) {
+            player.removeMediaItems(0, surplus)
+            start += surplus
+        }
+        val extra = start + player.mediaItemCount - (current + 2 * AHEAD)
+        if (extra > 0) player.removeMediaItems(player.mediaItemCount - extra, player.mediaItemCount)
+    }
+
+    private companion object {
+        const val AHEAD = 50
+    }
+}

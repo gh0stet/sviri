@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads">Downloads</string>
+    <string name="downloading">Downloading music</string>
+    <string name="waiting">Waiting for your computer</string>
+    <string name="cancel">Cancel</string>
+    <plurals name="songs_left">
+        <item quantity="one">%d song left</item>
+        <item quantity="other">%d songs left</item>
+    </plurals>
+    <string name="scan_hint">Point the camera at the code on your computer</string>
+    <string name="camera_refused">Without the camera, copy the code as text on your computer and paste it here</string>
+    <string name="camera_failed">The camera did not start: %s</string>
+</resources>

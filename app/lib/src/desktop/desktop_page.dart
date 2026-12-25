@@ -1,0 +1,645 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
+import 'package:material_ui/material_ui.dart';
+
+import '../cover.dart';
+import '../feedback.dart';
+import '../library_model.dart';
+import '../playlist_actions.dart';
+import '../rust/api/library.dart';
+import '../rust/api/playlists.dart';
+import '../search_field.dart';
+import '../star_rating.dart';
+import 'desktop_player.dart';
+import 'desktop_player_bar.dart';
+import 'desktop_sync.dart';
+import 'group_grid.dart';
+import 'lyrics_panel.dart';
+import 'phones_dialog.dart';
+import 'playlist_menu.dart';
+import 'queue_panel.dart';
+import 'sidebar.dart';
+import 'tag_editor.dart';
+import 'track_selection.dart';
+import 'track_table.dart';
+import 'update_dialog.dart';
+import 'updater.dart';
+
+class DesktopPage extends StatefulWidget {
+  const DesktopPage({
+    super.key,
+    required this.model,
+    required this.player,
+    required this.sync,
+    this.updater,
+  });
+
+  final LibraryModel model;
+  final DesktopPlayer player;
+  final DesktopSync sync;
+
+  /// Null where there is no installer to update with.
+  final Updater? updater;
+
+  @override
+  State<DesktopPage> createState() => _DesktopPageState();
+}
+
+class _DesktopPageState extends State<DesktopPage> {
+  final _scroll = ScrollController();
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  final _listFocus = FocusNode();
+
+  final _selection = TrackSelection();
+  SidePanel? _panel;
+
+  /// See [DesktopPlayer.trackChanges].
+  int _trackChanges = 0;
+
+  /// Track to select as soon as the list that has it is there.
+  int? _revealWhenLoaded;
+
+  LibraryModel get model => widget.model;
+  DesktopPlayer get player => widget.player;
+
+  @override
+  void initState() {
+    super.initState();
+    model.addListener(_onModel);
+    player.addListener(_onPlayer);
+  }
+
+  @override
+  void dispose() {
+    model.removeListener(_onModel);
+    player.removeListener(_onPlayer);
+    _scroll.dispose();
+    _search.dispose();
+    _searchFocus.dispose();
+    _listFocus.dispose();
+    super.dispose();
+  }
+
+  void _onModel() => setState(() {
+    if (identical(model.keys, _keys)) return;
+    _keys = model.keys;
+    _selection.setRows(_keys);
+    if (_revealWhenLoaded case final id?) {
+      _revealWhenLoaded = null;
+      final index = model.ids.inner.indexOf(id);
+      // The list has to be on screen before it can scroll.
+      if (index >= 0) WidgetsBinding.instance.addPostFrameCallback((_) => _select(index));
+    }
+  });
+  List<int> _keys = const [];
+
+  void _onPlayer() {
+    if (player.trackChanges == _trackChanges) return;
+    _trackChanges = player.trackChanges;
+    model.refreshRows();
+  }
+
+  /// Whether songs are on screen, and not albums or artists.
+  bool get _showsSongs =>
+      model.query.isNotEmpty ||
+      model.opened != null ||
+      model.view == LibraryView.songs ||
+      model.view == LibraryView.playlist;
+
+  void _toTop() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _setQuery(String query) {
+    if (query.isEmpty != model.query.isEmpty) _selection.clear();
+    model.setQuery(query);
+    _toTop();
+  }
+
+  void _show(LibraryView view, {TrackOrder? order, Playlist? playlist}) {
+    _search.clear();
+    _selection.clear();
+    model.show(view, order: order, playlist: playlist);
+    _toTop();
+    _listFocus.requestFocus();
+  }
+
+  void _open(TrackGroup? group) {
+    _selection.clear();
+    model.open(group);
+    _toTop();
+    _listFocus.requestFocus();
+  }
+
+  /// [ids] are the tracks that were right-clicked. For a single one, the menu also leads to its
+  /// album and artist. [places] are theirs in the playlist on screen.
+  Future<void> _showMenu(
+    Int64List ids,
+    Offset position, {
+    required VoidCallback onPlay,
+    List<int>? places,
+  }) {
+    Future<void> goTo(LibraryView view) async {
+      _selection.clear();
+      await model.openGroupOf(ids.inner.single, view);
+      _search.clear();
+      _toTop();
+    }
+
+    // The stars show a rating that all of them share.
+    final ratings = ids.length > 200 ? const <int>{} : {for (final id in ids.inner) _ratingOf(id)};
+    return showContextMenu(context, position, [
+      menuItem('Play', onPlay),
+      menuItem('Play next', () => player.playNext(ids)),
+      menuItem('Add to queue', () => player.enqueue(ids)),
+      const PopupMenuDivider(),
+      menuItem('Add to playlist', () => addToPlaylist(context, model, ids)),
+      if (places != null) menuItem('Remove from this playlist', () => _removePlaces(places)),
+      menuItem('Edit tags', () => editTags(context, model, player, ids)),
+      PopupMenuItem(
+        height: 36,
+        enabled: false,
+        child: Builder(
+          builder: (context) => StarRating(
+            stars: ratings.length == 1 ? ratings.single : 0,
+            size: 22,
+            onRate: (stars) => Navigator.pop(context, () => _rate(ids, stars)),
+          ),
+        ),
+      ),
+      if (ids.length == 1) ...[
+        const PopupMenuDivider(),
+        menuItem('Go to album', () => goTo(LibraryView.albums)),
+        menuItem('Go to artist', () => goTo(LibraryView.artists)),
+      ],
+    ]);
+  }
+
+  int _ratingOf(int id) =>
+      model.library.rows(ids: Int64List.fromList([id])).firstOrNull?.rating ?? 0;
+
+  Future<void> _rate(Int64List ids, int stars) => attempt(context, 'save the rating', () async {
+    await model.rate(ids, stars);
+    player.refreshTracks();
+  });
+
+  Future<void> _removePlaces(List<int> places) => removeFromPlaylist(context, model, places);
+
+  Int64List get _selectedIds =>
+      Int64List.fromList([for (final index in _selection.indexes) model.ids.inner[index]]);
+
+  void _play(int index) {
+    _select(index);
+    player.playFrom(model, index);
+  }
+
+  /// A click, or a step with the arrow keys.
+  void _select(int index, {bool extend = false, bool toggle = false}) {
+    if (model.length == 0) return;
+    final row = index.clamp(0, model.length - 1);
+    setState(() {
+      if (extend) {
+        _selection.extendTo(row);
+      } else if (toggle) {
+        _selection.toggle(row);
+      } else {
+        _selection.only(row);
+      }
+    });
+    _listFocus.requestFocus();
+    if (_scroll.hasClients) _reveal(row);
+  }
+
+  void _click(int index) {
+    final keys = HardwareKeyboard.instance;
+    _select(index, extend: keys.isShiftPressed, toggle: keys.isControlPressed);
+  }
+
+  /// Moves rows of the playlist in front of the row at [to]. A selected row takes the rest of the
+  /// selection along.
+  Future<void> _move(int index, int to) => attempt(context, 'move it', () {
+    final key = model.keys[index];
+    return model.moveItems(_selection.containsKey(key) ? _selection.keys : [key], to);
+  });
+
+  /// Scrolls just enough to show the row.
+  void _reveal(int index) {
+    final position = _scroll.position;
+    final top = index * trackRowHeight;
+    final bottom = top + trackRowHeight - position.viewportDimension;
+    if (position.pixels > top) {
+      position.jumpTo(top);
+    } else if (position.pixels < bottom) {
+      position.jumpTo(bottom);
+    }
+  }
+
+  void _showCurrentTrack() {
+    final id = player.track?.id;
+    if (id == null) return;
+    final index = _showsSongs ? model.ids.inner.indexOf(id) : -1;
+    if (index >= 0) {
+      _select(index);
+    } else {
+      _revealWhenLoaded = id;
+      _show(LibraryView.songs);
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final action = HardwareKeyboard.instance.isControlPressed
+        ? _controlKey(event.logicalKey)
+        : _searchFocus.hasFocus
+        ? _searchKey(event.logicalKey)
+        : _listFocus.hasPrimaryFocus
+        ? _listKey(event.logicalKey)
+        : null;
+    if (action == null) return KeyEventResult.ignored;
+    action();
+    return KeyEventResult.handled;
+  }
+
+  VoidCallback? _controlKey(LogicalKeyboardKey key) => switch (key) {
+    LogicalKeyboardKey.keyA when _listFocus.hasPrimaryFocus && _showsSongs => () => setState(
+      _selection.all,
+    ),
+    LogicalKeyboardKey.keyF => () {
+      _searchFocus.requestFocus();
+      _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
+    },
+    LogicalKeyboardKey.arrowRight => player.next,
+    LogicalKeyboardKey.arrowLeft => player.previous,
+    LogicalKeyboardKey.arrowUp => () => player.setVolume(player.volume + 5),
+    LogicalKeyboardKey.arrowDown => () => player.setVolume(player.volume - 5),
+    _ => null,
+  };
+
+  VoidCallback? _searchKey(LogicalKeyboardKey key) => switch (key) {
+    LogicalKeyboardKey.escape => () {
+      _search.clear();
+      _setQuery('');
+      _listFocus.requestFocus();
+    },
+    LogicalKeyboardKey.arrowDown => () => _select(0),
+    LogicalKeyboardKey.enter ||
+    LogicalKeyboardKey.numpadEnter => model.length == 0 ? null : () => _play(0),
+    _ => null,
+  };
+
+  VoidCallback? _listKey(LogicalKeyboardKey key) {
+    if (key == LogicalKeyboardKey.space) return player.toggle;
+    // Albums and artists use the ordinary keys for moving between buttons.
+    if (!_showsSongs) return null;
+    final cursor = _selection.cursor;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isAltPressed) return _altKey(key);
+    if (_stars[key] case final stars?) {
+      return _selection.isEmpty ? null : () => _rate(_selectedIds, stars);
+    }
+    void go(int index) => _select(index, extend: keyboard.isShiftPressed);
+    int page() =>
+        _scroll.hasClients ? (_scroll.position.viewportDimension / trackRowHeight).floor() : 1;
+    return switch (key) {
+      LogicalKeyboardKey.escape ||
+      LogicalKeyboardKey.backspace => model.opened == null ? null : () => _open(null),
+      LogicalKeyboardKey.delete =>
+        !model.arrangeable || _selection.isEmpty ? null : () => _removePlaces(_selection.keys),
+      LogicalKeyboardKey.enter ||
+      LogicalKeyboardKey.numpadEnter => cursor == null ? null : () => _play(cursor),
+      LogicalKeyboardKey.arrowDown => () => go(cursor == null ? 0 : cursor + 1),
+      LogicalKeyboardKey.arrowUp => () => go((cursor ?? 0) - 1),
+      LogicalKeyboardKey.pageDown => () => go((cursor ?? 0) + page()),
+      LogicalKeyboardKey.pageUp => () => go((cursor ?? 0) - page()),
+      LogicalKeyboardKey.home => () => go(0),
+      LogicalKeyboardKey.end => () => go(model.length - 1),
+      _ => null,
+    };
+  }
+
+  static final _stars = {
+    LogicalKeyboardKey.digit0: 0,
+    LogicalKeyboardKey.digit1: 1,
+    LogicalKeyboardKey.digit2: 2,
+    LogicalKeyboardKey.digit3: 3,
+    LogicalKeyboardKey.digit4: 4,
+    LogicalKeyboardKey.digit5: 5,
+  };
+
+  /// Alt and an arrow key move the selected songs of a playlist.
+  VoidCallback? _altKey(LogicalKeyboardKey key) {
+    final rows = _selection.indexes;
+    if (!model.arrangeable || rows.isEmpty) return null;
+    return switch (key) {
+      LogicalKeyboardKey.arrowUp when rows.first > 0 => () => _move(rows.first, rows.first - 1),
+      LogicalKeyboardKey.arrowDown when rows.last < model.length - 1 => () => _move(
+        rows.last,
+        rows.last + 2,
+      ),
+      _ => null,
+    };
+  }
+
+  Widget _content() {
+    final searching = model.query.isNotEmpty;
+    if (!_showsSongs && model.length > 0) {
+      return GroupGrid(
+        key: PageStorageKey(model.view),
+        groups: model.groups,
+        round: model.view == LibraryView.artists,
+        onOpen: _open,
+        onMenu: (group, position) =>
+            _showMenu(group.ids, position, onPlay: () => player.playIds(group.ids)),
+      );
+    }
+    final list = model.length == 0
+        ? _Empty(model: model)
+        : TrackTable(
+            model: model,
+            player: player,
+            controller: _scroll,
+            selection: _selection,
+            onSelect: _click,
+            onPlay: _play,
+            onOrder: (order) => _show(LibraryView.songs, order: order),
+            onMenu: (index, position) {
+              if (!_selection.containsKey(model.keys[index])) _select(index);
+              final ids = _selectedIds;
+              _showMenu(
+                ids,
+                position,
+                // A single song brings the rest of the list along, like a double click.
+                onPlay: () => ids.length == 1 ? _play(index) : player.playIds(ids),
+                places: model.arrangeable ? _selection.keys : null,
+              );
+            },
+            onRate: (index, stars) => _rate(Int64List.fromList([model.ids.inner[index]]), stars),
+            onMove: _move,
+          );
+    final header = searching ? null : _header();
+    if (header == null) return list;
+    return Column(
+      children: [
+        header,
+        Expanded(child: list),
+      ],
+    );
+  }
+
+  /// What is above the songs of an album, artist or playlist.
+  Widget? _header() {
+    if (model.opened case final opened?) {
+      return _ListHeader(
+        title: opened.title,
+        subtitle: opened.subtitle,
+        cover: Cover(path: opened.cover, size: 112),
+        onBack: () => _open(null),
+        onPlay: () => _play(0),
+        onEnqueue: () => player.enqueue(opened.ids),
+      );
+    }
+    final playlist = model.playlist;
+    if (model.view != LibraryView.playlist || playlist == null) return null;
+    final empty = model.length == 0;
+    return _ListHeader(
+      title: playlist.name,
+      subtitle: [
+        playlist.smart ? 'Smart playlist' : 'Playlist',
+        if (model.loaded) countSongs(model.length),
+      ].join(' · '),
+      cover: _PlaylistCover(smart: playlist.smart),
+      onPlay: empty ? null : () => _play(0),
+      onEnqueue: empty ? null : () => player.enqueue(model.ids),
+      onEditRules: playlist.smart ? () => editRules(context, model, playlist) : null,
+      onMenu: (position) =>
+          showContextMenu(context, position, playlistMenu(context, model, player, playlist)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    onKeyEvent: _onKey,
+    skipTraversal: true,
+    child: Scaffold(
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 232,
+            child: Sidebar(
+              model: model,
+              player: player,
+              onShow: _show,
+              onPhones: () => PhonesDialog.show(context, widget.sync),
+              updater: widget.updater,
+              onUpdates: (updater) => UpdateDialog.show(context, updater),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: SearchField(
+                          controller: _search,
+                          focusNode: _searchFocus,
+                          onChanged: _setQuery,
+                        ),
+                      ),
+                      if (model.length > 0)
+                        Text(
+                          _selection.length > 1
+                              ? '${_selection.length} of ${countSongs(model.length)} selected'
+                              : countSongs(model.length),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Focus(focusNode: _listFocus, autofocus: true, child: _content()),
+                ),
+              ],
+            ),
+          ),
+          if (_panel != null)
+            SizedBox(
+              width: 300,
+              child: _panel == SidePanel.queue
+                  ? QueuePanel(model: model, player: player)
+                  : LyricsPanel(
+                      model: model,
+                      player: player,
+                      onEdit: (track) => editTags(
+                        context,
+                        model,
+                        player,
+                        Int64List.fromList([track]),
+                        lyrics: true,
+                      ),
+                    ),
+            ),
+        ],
+      ),
+      // Below the body and not in it, so that messages show above it.
+      bottomNavigationBar: DesktopPlayerBar(
+        player: player,
+        onShowTrack: _showCurrentTrack,
+        panel: _panel,
+        onTogglePanel: (panel) => setState(() => _panel = _panel == panel ? null : panel),
+        onRate: (stars) {
+          if (player.track?.id case final id?) _rate(Int64List.fromList([id]), stars);
+        },
+      ),
+    ),
+  );
+}
+
+/// What is open, above its songs.
+class _ListHeader extends StatelessWidget {
+  const _ListHeader({
+    required this.title,
+    required this.subtitle,
+    required this.cover,
+    required this.onPlay,
+    required this.onEnqueue,
+    this.onBack,
+    this.onEditRules,
+    this.onMenu,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget cover;
+  final VoidCallback? onPlay;
+  final VoidCallback? onEnqueue;
+  final VoidCallback? onBack;
+  final VoidCallback? onEditRules;
+
+  /// Called with the place of the button on the screen.
+  final ValueChanged<Offset>? onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final onMenu = this.onMenu;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 16, 12),
+      child: Row(
+        children: [
+          if (onBack != null)
+            IconButton(tooltip: 'Back', onPressed: onBack, icon: const Icon(Icons.arrow_back)),
+          const SizedBox(width: 8),
+          cover,
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.headlineSmall,
+                ),
+                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 12),
+                Row(
+                  spacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: onPlay,
+                      icon: const Icon(Icons.play_arrow),
+                      label: const Text('Play'),
+                    ),
+                    TextButton(onPressed: onEnqueue, child: const Text('Add to queue')),
+                    if (onEditRules != null)
+                      TextButton(onPressed: onEditRules, child: const Text('Edit rules')),
+                    if (onMenu != null)
+                      Builder(
+                        builder: (context) => IconButton(
+                          tooltip: 'More',
+                          icon: const Icon(Icons.more_horiz),
+                          onPressed: () {
+                            final button = context.findRenderObject()! as RenderBox;
+                            onMenu(button.localToGlobal(button.size.bottomLeft(Offset.zero)));
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlaylistCover extends StatelessWidget {
+  const _PlaylistCover({required this.smart});
+
+  final bool smart;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox.square(
+      dimension: 112,
+      child: ColoredBox(
+        color: colors.secondaryContainer,
+        child: Icon(
+          smart ? Icons.auto_awesome : Icons.queue_music,
+          size: 48,
+          color: colors.onSecondaryContainer,
+        ),
+      ),
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty({required this.model});
+
+  final LibraryModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!model.loaded || model.busy) return const SizedBox.shrink();
+    if (model.query.isNotEmpty) return const Center(child: Text('No matches'));
+    if (model.view == LibraryView.playlist) {
+      return Center(
+        child: Text(
+          model.playlist?.smart ?? false
+              ? 'No songs match the rules at the moment'
+              : 'Right-click songs and choose "Add to playlist" to put them here',
+        ),
+      );
+    }
+    if (model.folders.isNotEmpty) {
+      return const Center(child: Text('There is no music in your folders'));
+    }
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: [
+          Text('Where is your music?', style: Theme.of(context).textTheme.titleLarge),
+          const Text(
+            'Choose a folder. Everything in it shows up here, and new songs are added on their own.',
+          ),
+          FilledButton.icon(
+            onPressed: () => pickFolder(model),
+            icon: const Icon(Icons.create_new_folder_outlined),
+            label: const Text('Choose a folder'),
+          ),
+        ],
+      ),
+    );
+  }
+}

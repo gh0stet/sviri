@@ -1,0 +1,102 @@
+//! Music library: scanning, tags, covers, search, playlists, ratings and play counts.
+//!
+//! Knows nothing about the UI. All methods take `&self` and are safe to call from any thread.
+//! Reads use their own database connection, so they never wait for a running scan.
+
+mod art;
+mod audio;
+mod browse;
+mod catalog;
+mod db;
+mod edit;
+mod error;
+mod index;
+mod lyrics;
+mod m3u;
+mod merge;
+mod model;
+mod native;
+mod own_files;
+mod playlist;
+mod query;
+mod queue;
+mod remote;
+mod smart;
+mod stats;
+#[cfg(feature = "stress")]
+pub mod stress;
+mod tags;
+mod text;
+#[cfg(feature = "watch")]
+mod watch;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rusqlite::Connection;
+
+pub use browse::{Album, Artist};
+pub use catalog::{CatalogChanges, CatalogTrack, file_version, version_on_disk};
+pub use edit::{CommonTags, SongTags, TagEdit};
+pub use error::{Error, Result};
+pub use index::{ScanProgress, ScanReport};
+pub use lyrics::{LyricLine, Lyrics, LyricsSource};
+pub use m3u::PlaylistImport;
+pub use merge::{ItemState, PlayState, PlaylistState, RatingState, SyncSide, UserChanges};
+pub use model::{SortOrder, Track};
+pub use own_files::OwnFileCandidate;
+pub use playlist::{Playlist, PlaylistItem};
+pub use queue::{Queue, Repeat};
+pub use remote::{Availability, OfflineSummary, RemoteTrack};
+pub use smart::{
+    DateField, DateOp, Match, NumberField, NumberOp, Rule, RuleGroup, SmartRules, SmartSort, TextField,
+    TextOp,
+};
+pub use stats::{PlayCounter, TrackStats, counts_as_play};
+#[cfg(feature = "watch")]
+pub use watch::{FolderWatcher, WatchTiming};
+
+/// An open music library.
+pub struct Library {
+    writer: Mutex<Connection>,
+    reader: Mutex<Connection>,
+    /// Held for a whole scan, so two scans never run at once.
+    scanning: Mutex<()>,
+    art: art::ArtStore,
+}
+
+impl Library {
+    /// Opens the library stored in `dir`, creating it if needed.
+    pub fn open(dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(dir)?;
+        let file = dir.join("library.db");
+        let writer = db::open_writer(&file)?;
+        let reader = db::open_reader(&file)?;
+        Ok(Self {
+            writer: Mutex::new(writer),
+            reader: Mutex::new(reader),
+            scanning: Mutex::new(()),
+            art: art::ArtStore::new(dir.join("covers")),
+        })
+    }
+
+    /// Path of the square cover thumbnail for a [`Track::art_key`].
+    pub fn cover_path(&self, art_key: &str) -> PathBuf {
+        self.art.path(art_key)
+    }
+
+    // A panic while holding a lock cannot leave SQLite inconsistent: an open transaction rolls
+    // back when it is dropped. So a poisoned lock is safe to reuse.
+    pub(crate) fn writer(&self) -> MutexGuard<'_, Connection> {
+        self.writer.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn reader(&self) -> MutexGuard<'_, Connection> {
+        self.reader.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+pub(crate) fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}

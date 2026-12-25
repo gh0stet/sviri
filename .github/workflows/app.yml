@@ -1,0 +1,346 @@
+name: App
+
+on:
+  pull_request:
+    paths: &paths
+      - app/**
+      - core/**
+      - player/**
+      - sync/**
+      - update/**
+      - installer/**
+      - CHANGELOG.md
+      - firewall/**
+      - Cargo.*
+      - rust-toolchain.toml
+      - .github/affected.sh
+      - .github/workflows/app.yml
+      - .github/workflows/libmpv.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  # On main a run may be publishing a release.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FLUTTER_VERSION: 3.50.4
+  INNO_VERSION: 7.1.1
+
+defaults:
+  run:
+    shell: bash
+    working-directory: app
+
+# A job runs only if the change can break it, and compiled dependencies are cached. Flutter is not: fetching it takes
+# seconds, and unpacking two gigabytes would not.
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      windows: ${{ steps.plan.outputs.windows }}
+      android: ${{ steps.plan.outputs.android }}
+      linux: ${{ steps.plan.outputs.linux }}
+      installer: ${{ steps.plan.outputs.installer }}
+      release: ${{ steps.release.outputs.release }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Merging a version that is not published yet publishes it. See docs/releasing.md.
+      - name: Look whether this is a release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.RELEASES_TOKEN || '' }}
+          GH_REPO: gh0stet/music-app-downloads
+        run: |
+          version=$(sed -nE 's/^version: ([0-9.]+)\+.*/\1/p' app/pubspec.yaml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            echo "Only main is released"
+          elif [ -z "$GH_TOKEN" ] || [ "${{ secrets.UPDATE_SIGNING_KEY != '' }}" != true ]; then
+            echo "::warning::$version is not released, because RELEASES_TOKEN or UPDATE_SIGNING_KEY is missing"
+          elif ! gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.draft | not) | .tag_name' > released.txt; then
+            echo "::error::Cannot see what is released. RELEASES_TOKEN may have expired."
+          elif ! grep -qxF "v$version" released.txt; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Choose the jobs
+        id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The first push to a new repository has nothing to compare with.
+          if [ "${{ steps.release.outputs.release }}" = true ] || [ -z "${BEFORE//0/}" -a "$GITHUB_EVENT_NAME" = push ]; then
+            echo .github/everything | .github/affected.sh
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD | .github/affected.sh
+          else
+            git diff --name-only --no-renames "$BEFORE" HEAD | .github/affected.sh
+          fi | tee -a "$GITHUB_OUTPUT"
+
+  libmpv:
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
+    uses: ./.github/workflows/libmpv.yml
+
+  windows:
+    needs: [plan, libmpv]
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      MUSIC_PLAYER_LIBMPV: ${{ github.workspace }}\libmpv\libmpv-2.dll
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-windows
+          path: libmpv
+      - name: Cache compiled dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+            app/.dart_tool/hooks_runner/shared/*/build/*/target
+          key: app-windows-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: app-windows-
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          cygpath -w "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter test
+      # Replacing a song works differently here than on Linux.
+      - run: cargo test -p music_core --all-features
+      - run: cargo test -p music_firewall -- --include-ignored --nocapture
+      - run: flutter test integration_test -d windows
+      - run: flutter build windows --release
+      - name: Put the app together
+        shell: pwsh
+        env:
+          # Signs only what goes to users. Nothing is signed while the secret does not exist.
+          SIGN_COMMAND: ${{ github.event_name == 'push' && secrets.SIGN_COMMAND || '' }}
+        run: ../installer/package.ps1 -Out Music -Libmpv ../libmpv
+      - name: Start it the way a user does
+        shell: pwsh
+        run: |
+          $app = Start-Process Music/music_app.exe -PassThru
+          Start-Sleep 10
+          $app.Refresh()
+          if ($app.HasExited -or $app.MainWindowTitle -ne 'Music') { throw 'The app did not open its window' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$pwd/screenshot.png")
+          $second = Start-Process Music/music_app.exe -PassThru
+          if (-not $second.WaitForExit(10000)) { throw 'A second copy started' }
+          $app.CloseMainWindow() | Out-Null
+          if (-not $app.WaitForExit(10000)) { throw 'The app did not close' }
+      - name: Let phones through the firewall, and take that back
+        shell: pwsh
+        run: |
+          $path = Resolve-Path Music/music_app.exe
+          function Rules { @(Get-NetFirewallApplicationFilter -Program $path -ErrorAction SilentlyContinue | Get-NetFirewallRule) }
+          New-NetFirewallRule -DisplayName music_app -Program $path -Protocol TCP -Action Block | Out-Null
+          if ((Start-Process $path --allow-phones -Wait -PassThru).ExitCode) { throw 'Allowing failed' }
+          Rules | Format-Table DisplayName, Action, Profile
+          if ((Rules).Count -ne 1 -or (Rules).Action -ne 'Allow') { throw 'Phones are not let in' }
+          if ((Start-Process $path --forget-phones -Wait -PassThru).ExitCode) { throw 'Forgetting failed' }
+          if ((Rules).Count) { throw 'A rule is left' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-windows
+          path: app/screenshot.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-windows
+          path: app/Music
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/is-$("$env:INNO_VERSION" -replace '\.', '_')/innosetup-$env:INNO_VERSION-x64.exe" -OutFile $setup
+          $signature = Get-AuthenticodeSignature $setup
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O="?Pyrsys B\.V\.') {
+            throw "Not signed by the makers of Inno Setup: $($signature.Status) $($signature.SignerCertificate.Subject)"
+          }
+          Start-Process $setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/ALLUSERS', "/DIR=$env:RUNNER_TEMP\inno" -Wait
+          "$env:RUNNER_TEMP\inno" >> $env:GITHUB_PATH
+      - name: Build the installer
+        id: installer
+        shell: pwsh
+        env:
+          SIGN_COMMAND: ${{ github.event_name == 'push' && secrets.SIGN_COMMAND || '' }}
+        run: |
+          $version = (Select-String -Path pubspec.yaml '^version: ([\d.]+)\+').Matches[0].Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
+          ../installer/build.ps1 -Version $version -Source Music -Out site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-windows-installer
+          path: app/site/Music-Setup-*.exe
+      # The key is made up here. Only the release job has the real one.
+      - name: Build an old version that will update itself
+        if: needs.plan.outputs.installer == 'true'
+        run: |
+          cargo build -q -p music_update
+          notice=$(cygpath -a ../target/debug/update-notice.exe)
+          "$notice" new-key | tr -d '\r' > key.txt
+          setup=Music-Setup-${{ steps.installer.outputs.version }}.exe
+          echo "Test" | UPDATE_SIGNING_KEY=$(head -1 key.txt) "$notice" sign ${{ steps.installer.outputs.version }} "http://127.0.0.1:8123/$setup" "site/$setup" > site/windows-x64.json
+          flutter build windows --release -t tool/old_version.dart --build-name 0.0.1 --dart-define "UPDATE_KEY=$(tail -1 key.txt)"
+      - name: Pack and sign it with a certificate that is made up here
+        if: needs.plan.outputs.installer == 'true'
+        shell: pwsh
+        env:
+          SIGN_TEST: 1
+        run: |
+          $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Music test' -CertStoreLocation Cert:\CurrentUser\My
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          $env:SIGN_COMMAND = "& '$signtool' sign /q /fd sha256 /sha1 $($certificate.Thumbprint) `$args[0]"
+          ../installer/package.ps1 -Out Old -Libmpv ../libmpv
+          ../installer/build.ps1 -Version 0.0.1 -Source Old -Out old-setup
+      - uses: actions/upload-artifact@v4
+        if: needs.plan.outputs.installer == 'true'
+        with:
+          name: installer-test
+          retention-days: 7
+          path: |
+            app/site
+            app/old-setup
+
+  # On its own machine, which has nothing that only a developer has.
+  installer:
+    needs: [plan, windows]
+    if: needs.plan.outputs.installer == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-test
+          path: test
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: installer/test.ps1 -Old test/old-setup -New test/site
+
+  linux:
+    needs: plan
+    if: needs.plan.outputs.linux == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache compiled dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+            app/.dart_tool/hooks_runner/shared/*/build/*/target
+          key: app-linux-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: app-linux-
+      - name: Install Flutter and what a Linux build needs
+        run: |
+          git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -q
+          sudo apt-get install -qy clang ninja-build libgtk-3-dev libmpv2 xvfb
+      # The generated bridge code has its own formatting.
+      - run: cargo fmt --check -p music_core -p music_player -p music_sync -p music_update -p music_firewall && rustfmt --check --edition 2024 rust/src/api/*.rs rust/src/media_keys.rs rust/src/session.rs rust/src/android.rs rust/src/firewall_command.rs
+      - run: flutter analyze
+      - run: flutter test
+      - run: cargo test -p music_core -p music_sync -p music_update -p music_firewall --all-features
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: xvfb-run flutter test integration_test -d linux
+
+  android:
+    needs: plan
+    if: needs.plan.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache compiled dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+            app/.dart_tool/hooks_runner/shared/*/build/*/target
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: app-android-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'app/pubspec.lock', 'app/android/**/*.gradle*', 'app/android/**/gradle-wrapper.properties') }}
+          restore-keys: app-android-
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 -b $FLUTTER_VERSION https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter build apk --release --target-platform android-arm64
+      # Android refuses to install an update that is signed with another key.
+      - name: Check who signed it
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          "$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee signer.txt
+          grep -q 'CN=Music test builds' signer.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-android
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+
+  release:
+    needs: [plan, installer, linux, android]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      GH_REPO: gh0stet/music-app-downloads
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: music-windows-installer
+          path: release
+      - name: Sign and publish
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          setup=Music-Setup-$VERSION.exe
+          awk -v title="## $VERSION" '$0 == title { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.txt
+          notice() { cargo run -q -p music_update --bin update-notice -- "$@"; }
+          notice sign "$VERSION" "https://github.com/$GH_REPO/releases/download/v$VERSION/$setup" "release/$setup" < notes.txt > release/windows-x64.json
+          notice check release/windows-x64.json "release/$setup"
+          # The license of libmpv asks for the way it was built.
+          cp player/libmpv/build-windows.sh release/libmpv-build-windows.sh
+          gh release create "v$VERSION" release/* --title "Music $VERSION" --notes-file notes.txt
+      - name: Fetch it the way the app does
+        run: |
+          mkdir public
+          curl -sSfL --retry 5 --retry-all-errors -o public/notice.json "https://github.com/$GH_REPO/releases/latest/download/windows-x64.json"
+          curl -sSfL --retry 5 --retry-all-errors -o public/setup.exe "$(jq -r '.notice | fromjson | .url' public/notice.json)"
+          cargo run -q -p music_update --bin update-notice -- check public/notice.json public/setup.exe
+          [ "$(jq -r '.notice | fromjson | .version' public/notice.json)" = "${{ needs.plan.outputs.version }}" ]

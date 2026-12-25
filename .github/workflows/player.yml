@@ -1,0 +1,73 @@
+name: Player
+
+on:
+  pull_request:
+    paths: &paths
+      - player/**
+      - Cargo.*
+      - rust-toolchain.toml
+      - .github/workflows/player.yml
+      - .github/workflows/libmpv.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  libmpv:
+    uses: ./.github/workflows/libmpv.yml
+
+  windows:
+    needs: libmpv
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      MUSIC_PLAYER_LIBMPV: ${{ github.workspace }}\dist\libmpv-2.dll
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: player-windows-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: player-windows-
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-windows
+          path: dist
+      - run: cargo test -p music_player -- --nocapture
+      - run: |
+          cargo build --release -p music_player --example play
+          cp target/release/examples/play.exe dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player-windows
+          path: dist
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MUSIC_PLAYER_LIBMPV: libmpv.so.2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: player-linux-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: player-linux-
+      - run: sudo apt-get update -q && sudo apt-get install -qy libmpv2
+      - run: cargo fmt -p music_player --check
+      - run: cargo clippy -p music_player --all-targets -- -D warnings
+      - run: cargo test -p music_player -- --nocapture

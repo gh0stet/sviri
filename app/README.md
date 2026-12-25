@@ -1,0 +1,34 @@
+# App
+
+Flutter UI for `music_core`. `lib/src/rust/` and `rust/src/frb_generated.rs` are generated: after changing `rust/src/api/`, run `flutter_rust_bridge_codegen generate` (version 2.13.0) in this folder.
+
+Building needs Flutter 3.50 and rustup. The Rust code is compiled by `hook/build.dart` as part of every build.
+
+```
+flutter test
+flutter test integration_test -d linux      # or -d windows: the whole desktop app
+flutter build apk --release --target-platform android-arm64
+flutter build windows --release
+```
+
+## Desktop
+
+`lib/src/desktop/` is the desktop UI. It plays through `player/`, follows folders through `Library::watch`, and keeps its data in `%LOCALAPPDATA%\Music App` on Windows and `~/.local/share/Music App` on Linux.
+
+`rust/src/session.rs` runs next to the player. It saves the queue, and every five seconds the position in it, and it counts plays. Tags are written through `DesktopPlayer.editTags`, not through the library: Windows may refuse to replace a song while it plays, and then the player lets go of the file for a moment.
+
+Keys in the list of songs: Ctrl and Shift select several, Ctrl+A all. 1 to 5 rate, 0 removes the rating. Delete takes songs out of a playlist, Alt with an arrow key moves them in it.
+
+On Windows, `libmpv-2.dll` must be next to `music_app.exe`. The "App" workflow on GitHub puts everything together and offers it as the artifacts `music-windows` and `music-windows-installer`. `updater.dart` installs new versions, see [releasing](../docs/releasing.md). Linux is only for development: it uses the system's `libmpv.so.2`.
+
+`desktop_sync.dart` runs the server for phones and `phones_dialog.dart` is its screen. The server is off until the user turns it on, and then starts with the app.
+
+Windows asks only once whether a program may be reached from the network, and after a "no" it keeps a rule that blocks it. `firewall/` finds that out for the Phones screen. "Fix firewall" starts `music_app.exe --allow-phones` as an administrator, which replaces our own block rules with one that lets in devices on the same private network. `--forget-phones` removes all our rules and also needs an administrator. Both return 0 or the error.
+
+## Android
+
+`PlaybackService.kt` owns the player, `Queue.kt` keeps ExoPlayer's playlist small, `Plays.kt` counts plays until the library can record them, and `LockTest.kt` measures playback while the screen is off.
+
+`sync_page.dart` connects the phone to a computer. The work happens in Rust, which keeps running when Android closes the UI. `DownloadService.kt` keeps the phone awake for it, and asks Rust for the progress directly through `rust/src/android.rs`. `ScanActivity.kt` reads the pairing code with CameraX and ZXing, without Google's services.
+
+All builds are signed with `android/app/test-builds.keystore`, so they install over each other. That key is public to everyone who can read the repository. A real release needs its own key, kept out of the repository, and will not install over a test build.
