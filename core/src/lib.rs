@@ -10,6 +10,7 @@ mod catalog;
 mod db;
 mod edit;
 mod error;
+mod in_place;
 mod index;
 mod lyrics;
 mod m3u;
@@ -69,6 +70,8 @@ pub struct Library {
     /// Held for a whole scan, so two scans never run at once.
     scanning: Mutex<()>,
     art: art::ArtStore,
+    /// Backups of songs that are being edited in place.
+    edits: PathBuf,
 }
 
 impl Library {
@@ -83,6 +86,7 @@ impl Library {
             reader: Mutex::new(reader),
             scanning: Mutex::new(()),
             art: art::ArtStore::new(dir.join("covers")),
+            edits: dir.join("edits"),
         })
     }
 

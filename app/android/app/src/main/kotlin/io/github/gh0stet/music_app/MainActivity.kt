@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import android.provider.Settings
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -25,6 +24,8 @@ class MainActivity : FlutterActivity() {
     private val background = Executors.newSingleThreadExecutor()
     private var permissionResult: MethodChannel.Result? = null
     private var scanResult: MethodChannel.Result? = null
+    private var writeResult: MethodChannel.Result? = null
+    private val songs by lazy { SongFiles(this) }
 
     /** Scanned while Android replaced this activity, so nobody was there to take it. */
     private var missedCode: String? = null
@@ -103,15 +104,10 @@ class MainActivity : FlutterActivity() {
     private fun onPlayerCall(call: MethodCall, result: MethodChannel.Result) = withService { service ->
         when (call.method) {
             "setQueue" -> service.queue.play(
-                Tracks(
-                    ids = call.argument("ids")!!,
-                    paths = call.argument("paths")!!,
-                    titles = call.argument("titles")!!,
-                    artists = call.argument("artists")!!,
-                    covers = call.argument("covers")!!,
-                ),
+                tracks(call),
                 index = call.argument("index")!!,
             )
+            "updateTracks" -> service.queue.update(tracks(call))
             "jumpTo" -> service.queue.jumpTo(call.arguments as Int)
             "toggle" -> service.toggle()
             "next" -> service.player.seekToNext()
@@ -123,14 +119,30 @@ class MainActivity : FlutterActivity() {
         result.success(null)
     }
 
+    private fun tracks(call: MethodCall) = Tracks(
+        ids = call.argument("ids")!!,
+        paths = call.argument("paths")!!,
+        titles = call.argument("titles")!!,
+        artists = call.argument("artists")!!,
+        covers = call.argument("covers")!!,
+    )
+
     private fun onPlatformCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "dataDir" -> result.success(filesDir.path)
             "requestAudioPermission" -> requestAudioPermission(result)
-            "audioFiles" -> background.execute {
-                val files = runCatching(::audioFiles)
+            "audioFiles" -> inBackground(result) { songs.paths() }
+            "requestWriteAccess" -> requestWriteAccess(call.arguments<List<String>>()!!, result)
+            "openSong" -> {
+                val path = call.arguments<String>()!!
+                PlaybackService.instance?.letGoOf(path)
+                inBackground(result) { songs.open(path) }
+            }
+            "closeSong" -> background.execute {
+                val closed = runCatching(songs::close)
                 main.post {
-                    files.fold(result::success) { result.error("media_store", it.message, null) }
+                    PlaybackService.instance?.letGoOf(null)
+                    result.finish(closed.map { null })
                 }
             }
             "deviceName" -> result.success(deviceName())
@@ -147,6 +159,14 @@ class MainActivity : FlutterActivity() {
             else -> result.notImplemented()
         }
     }
+
+    private fun <T> inBackground(result: MethodChannel.Result, work: () -> T) = background.execute {
+        val done = runCatching(work)
+        main.post { result.finish(done) }
+    }
+
+    private fun MethodChannel.Result.finish(outcome: Result<Any?>) =
+        outcome.fold(::success) { error("media_store", it.message, null) }
 
     private fun deviceName(): String {
         val chosen = if (Build.VERSION.SDK_INT >= 25) {
@@ -166,6 +186,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(code: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(code, resultCode, data)
+        if (code == WRITE_ACCESS) return finishWriteRequest(resultCode == RESULT_OK)
         if (code != SCAN) return
         val error = data?.getStringExtra(ScanActivity.ERROR)
         val found = data?.getStringExtra(ScanActivity.CODE)
@@ -187,6 +208,38 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Asks if the songs at [paths] may be changed. */
+    private fun requestWriteAccess(paths: List<String>, result: MethodChannel.Result) {
+        finishWriteRequest(false)
+        writeResult = result
+        if (Build.VERSION.SDK_INT < 30) {
+            val permission = Manifest.permission.WRITE_EXTERNAL_STORAGE
+            if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+                return finishWriteRequest(true)
+            }
+            return requestPermissions(arrayOf(permission), WRITE_ACCESS)
+        }
+        background.execute {
+            val question = runCatching { songs.askToWrite(paths) }
+            main.post {
+                if (writeResult !== result) return@post
+                question.mapCatching {
+                    // Opening the songs will say what is wrong with them.
+                    if (it == null) finishWriteRequest(true)
+                    else startIntentSenderForResult(it, WRITE_ACCESS, null, 0, 0, 0)
+                }.onFailure {
+                    writeResult = null
+                    result.error("media_store", it.message, null)
+                }
+            }
+        }
+    }
+
+    private fun finishWriteRequest(allowed: Boolean) {
+        writeResult?.success(allowed)
+        writeResult = null
+    }
+
     private fun requestAudioPermission(result: MethodChannel.Result) {
         val permission = if (Build.VERSION.SDK_INT >= 33) {
             Manifest.permission.READ_MEDIA_AUDIO
@@ -204,31 +257,18 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, permissions, grants)
+        if (code == WRITE_ACCESS) {
+            return finishWriteRequest(grants.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        }
         if (code != AUDIO_PERMISSION) return
         permissionResult?.success(grants.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         permissionResult = null
-    }
-
-    private fun audioFiles(): List<String> {
-        val volume = if (Build.VERSION.SDK_INT >= 29) MediaStore.VOLUME_EXTERNAL else "external"
-        // Deprecated for opening files, but still the only way to get a path for the Rust core.
-        @Suppress("DEPRECATION")
-        val pathColumn = MediaStore.Audio.Media.DATA
-        return contentResolver.query(
-            MediaStore.Audio.Media.getContentUri(volume),
-            arrayOf(pathColumn),
-            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-            null,
-            null,
-        ).use { cursor ->
-            checkNotNull(cursor) { "The media index did not answer" }
-            buildList(cursor.count) { while (cursor.moveToNext()) cursor.getString(0)?.let(::add) }
-        }
     }
 
     private companion object {
         const val AUDIO_PERMISSION = 1
         const val NOTIFICATION_PERMISSION = 2
         const val SCAN = 3
+        const val WRITE_ACCESS = 4
     }
 }

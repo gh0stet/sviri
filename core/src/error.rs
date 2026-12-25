@@ -13,6 +13,9 @@ pub enum Error {
     /// keeps open.
     #[error("another program is using the song")]
     InUse,
+    /// The song is damaged until [`crate::Library::repair_edit`] succeeds.
+    #[error("the song was only partly written, and will be repaired from a backup: {0}")]
+    HalfWritten(String),
     #[error("image error: {0}")]
     Image(#[from] image::ImageError),
     #[error("path is not valid Unicode: {0}")]

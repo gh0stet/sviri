@@ -393,6 +393,28 @@ fn tag_edit_on_the_desktop_shows_on_the_merged_song() {
 }
 
 #[test]
+fn only_songs_that_the_desktop_does_not_have_are_edited_on_the_phone() {
+    let (_, phone) = merged();
+    let edit = TagEdit { title: Some("New".into()), ..TagEdit::default() };
+    let edit_song = |name: &str, id| {
+        let song = phone.music(name);
+        let before = fs::read(&song).unwrap();
+        let open = fs::File::options().read(true).write(true).open(&song).unwrap();
+        let edited = phone.library.edit_tags_in_place(id, &edit, &open).is_ok();
+        assert_eq!(fs::read(&song).unwrap() != before, edited);
+        edited
+    };
+    assert!(!edit_song("copy of a.wav", phone.id("a")));
+    phone.song("own.wav", 900);
+    phone.scan();
+    let own = phone.id("own");
+    phone.library.queue_uploads(&[own]).unwrap();
+    assert!(!edit_song("own.wav", own), "it is being copied");
+    phone.library.cancel_uploads().unwrap();
+    assert!(edit_song("own.wav", own));
+}
+
+#[test]
 fn downloaded_and_different_songs_are_not_offered_for_merging() {
     let (desktop, phone) = (Device::new(), Device::new());
     phone.song("own.wav", 800);

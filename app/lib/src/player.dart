@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 
 import 'library_model.dart';
+import 'rust/api/tags.dart';
 
 /// What the UI needs from a player. Phones play through the system, desktops through libmpv.
 abstract class Player extends ChangeNotifier {
@@ -27,4 +29,16 @@ abstract class Player extends ChangeNotifier {
   Future<void> next();
   Future<void> previous();
   Future<void> seek(Duration to);
+
+  /// Asks for what the system wants before [tracks] are edited. Returns false if the user refused.
+  Future<bool> prepareEdits(Int64List tracks) async => true;
+
+  /// Writes tags into the file of a track. If this fails, the song is as it was, unless it is in
+  /// [MusicLibrary.interruptedEdits] afterwards.
+  ///
+  /// Here and not in the library, because the player may have the song open.
+  Future<void> editTags(int track, TagChanges changes);
+
+  /// Call this after the last of [tracks] was edited, also if that failed.
+  Future<void> finishEdits(Int64List tracks) async {}
 }

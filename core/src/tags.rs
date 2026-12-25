@@ -59,7 +59,13 @@ pub fn file_type(path: &Path) -> Result<FileType> {
 }
 
 pub fn read(path: &Path) -> Result<Tags> {
-    let file = open(BufReader::new(File::open(path)?), file_type(path)?)?;
+    read_from(BufReader::new(File::open(path)?), path)
+}
+
+/// Reads the song at `path`, which is already open.
+pub fn read_from(mut reader: impl Read + Seek, path: &Path) -> Result<Tags> {
+    reader.rewind()?;
+    let file = open(reader, file_type(path)?)?;
     let text = |key| text(&file, key);
     let artist = text(ItemKey::TrackArtist).unwrap_or_default();
     Ok(Tags {

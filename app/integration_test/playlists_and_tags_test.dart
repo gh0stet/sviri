@@ -11,7 +11,7 @@ import 'package:music_app/main.dart';
 import 'package:music_app/src/desktop/desktop_page.dart';
 import 'package:music_app/src/desktop/desktop_player.dart';
 import 'package:music_app/src/desktop/lyrics_panel.dart';
-import 'package:music_app/src/desktop/tag_editor.dart';
+import 'package:music_app/src/tag_editor.dart';
 import 'package:music_app/src/desktop/track_table.dart';
 import 'package:music_app/src/library_model.dart';
 import 'package:music_app/src/rust/frb_generated.dart';

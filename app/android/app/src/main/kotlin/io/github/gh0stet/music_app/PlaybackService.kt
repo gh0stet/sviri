@@ -87,6 +87,24 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Closed the song files while they are edited. The music goes on afterwards. */
+    private var letGo = false
+
+    /**
+     * Closes the file at [path] if the player reads it, because it is about to be written to. The
+     * music stops until this is called for a file that the player does not read, or for none.
+     */
+    fun letGoOf(path: String?) {
+        val reads = path != null && queue.isReading(path)
+        if (reads && player.playbackState != Player.STATE_IDLE) {
+            letGo = true
+            player.stop()
+        } else if (!reads && letGo) {
+            letGo = false
+            player.prepare()
+        }
+    }
+
     /** Sends the current state to the UI, if there is one. */
     fun publish() {
         val metadata = player.currentMediaItem?.mediaMetadata
@@ -112,7 +130,7 @@ class PlaybackService : MediaSessionService() {
 
     /** Also true during the moments when the player is still loading. */
     private fun wantsToPlay() = player.playWhenReady &&
-        player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE
+        player.playbackState != Player.STATE_ENDED && (player.playbackState != Player.STATE_IDLE || letGo)
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish()
