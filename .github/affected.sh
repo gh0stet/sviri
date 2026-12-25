@@ -8,6 +8,8 @@ windows=false android=false linux=false installer=false
 while IFS= read -r file; do
     case $file in
         CHANGELOG.md) linux=true ;;
+        # An update has to bring the library along.
+        core/src/db.rs) windows=true android=true linux=true installer=true ;;
         docs/* | *.md) ;;
         app/android/*) android=true ;;
         app/linux/*) linux=true ;;
