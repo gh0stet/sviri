@@ -13,7 +13,7 @@ There is one owner, so there is nothing to merge. A remote never decides what pl
 What is decided:
 
 - The bigger device plays. A phone can start the computer's songs there, and its own songs too.
-- The computer does not play on the phone, and playback does not move onto the phone. Songs go there by download only.
+- The computer does not play on the phone. Songs go there by download only, and only a song that is on the phone can go on there.
 - Android TV is the first TV platform.
 
 ## On the phone
@@ -24,11 +24,12 @@ The user picks where music plays: on the computer or on this phone. The computer
 |---|---|
 | The computer is picked and connected | Plays on the computer, whatever device has the song |
 | This phone is picked, and the song is on it | Plays on the phone |
-| The song is only on the computer, and that is connected | Plays on the computer, which is picked from then on |
+| This phone is picked, and the song is only on the computer | Nothing starts. The phone says why, and offers to download the song or to play it on the computer |
 | The song is on the phone, and the computer is out of reach | Plays on the phone |
 | The song is only on the computer, and that is out of reach | Says so |
 
 - Picking the computer while the phone plays moves the music over, with the queue and the position. The phone then goes quiet.
+- Picking this phone while the computer plays moves the music over too, with the songs of the queue that are on the phone. The computer then pauses. If the current song is only on the computer, nothing changes there: the phone says why, says how many of the songs after it could play here, and offers to download them. A song that is downloaded this way moves over once it has arrived.
 - While the phone itself plays, connecting does not change anything. Music in someone's headphones must not jump to the speakers.
 - The lock screen, the notification and the volume keys control what the app shows. Headset buttons do too, but Android sends them to the app that last made sound on the phone itself.
 

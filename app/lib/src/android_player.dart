@@ -99,14 +99,17 @@ class AndroidPlayer extends Player {
     _list = model.ids;
   }
 
-  /// Plays those of [ids] that are on this phone, from [index] on.
+  /// Plays those of [ids] that are on this phone, from [index] on. [movedAt] is how far the song was
+  /// on the device that played it before.
   Future<void> playSongs(
     Int64List ids,
     int index, {
     String source = '',
     bool shuffled = false,
+    ({int positionMs, bool playing})? movedAt,
   }) async {
     error = null;
+    if (movedAt != null) _list = null;
     if (shuffled) {
       shuffle = true;
       _list = null;
@@ -139,6 +142,8 @@ class AndroidPlayer extends Player {
       'levelling': levelling.name,
       'index': start,
       'source': source,
+      'positionMs': ?movedAt?.positionMs,
+      'playing': ?movedAt?.playing,
       'unshuffled': unshuffled == null ? null : Int64List.fromList(unshuffled).inner,
     });
     _list = ids;

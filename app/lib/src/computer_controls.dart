@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'phone/only_there.dart';
 import 'phone/phone_theme.dart';
 import 'phone_player.dart';
 import 'rust/api/sync.dart';
@@ -91,13 +92,17 @@ class OutputChoice extends StatelessWidget {
             text: !onComputer
                 ? 'Plays the songs that are on this phone'
                 : there != null && there.playing
-                ? 'New songs play here. $title plays on until you pause it.'
+                ? 'The music goes on here, if the song is on this phone'
                 : 'Only songs that are on this phone',
             picked: !onComputer,
             playing: !onComputer && player.here.playing,
-            onPick: () {
-              player.pickHere();
+            onPick: () async {
+              final navigator = Navigator.of(context, rootNavigator: true);
+              final problem = await player.pickHere();
               onPicked?.call();
+              if (problem != null && navigator.mounted) {
+                await showOnlyThere(navigator.context, player, problem);
+              }
             },
             volume: onComputer || there != null ? null : player,
           ),

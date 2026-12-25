@@ -95,12 +95,20 @@ class Queue(private val player: Player) : Player.Listener {
         player.addListener(this)
     }
 
-    fun play(tracks: Tracks, index: Int, source: String, unshuffled: LongArray?) {
+    /** From [positionMs] in the song at [index]. Only gets ready if [playing] is false. */
+    fun play(
+        tracks: Tracks,
+        index: Int,
+        source: String,
+        unshuffled: LongArray?,
+        positionMs: Long = 0,
+        playing: Boolean = true,
+    ) {
         this.tracks = tracks
         this.source = source
         this.unshuffled = unshuffled
         version++
-        load(index)
+        load(index, positionMs, playing)
     }
 
     /**
@@ -177,14 +185,14 @@ class Queue(private val player: Player) : Player.Listener {
         )
     }
 
-    private fun load(index: Int) {
+    private fun load(index: Int, positionMs: Long = 0, playing: Boolean = true) {
         if (index !in 0 until tracks.size) return
         start = (index - AHEAD).coerceAtLeast(0)
         val end = (index + AHEAD).coerceAtMost(tracks.size - 1)
-        player.setMediaItems(tracks.items(start..end), index - start, 0)
+        player.setMediaItems(tracks.items(start..end), index - start, positionMs)
         applyRepeat()
         player.prepare()
-        player.play()
+        player.playWhenReady = playing
     }
 
     /** Extends the window when playback gets close to either end of it. */

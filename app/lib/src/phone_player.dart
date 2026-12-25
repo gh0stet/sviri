@@ -12,11 +12,28 @@ import 'rust/api/player.dart' show Levelling, PlayerRepeat;
 import 'rust/api/sync.dart';
 import 'rust/api/tags.dart';
 
+/// Why the music of the computer cannot go on here: this phone does not have the song.
+class OnlyThere {
+  const OnlyThere({required this.title, required this.track, required this.rest, this.start});
+
+  final String title;
+
+  /// Null if this phone does not know the song, and so cannot download it either.
+  final int? track;
+
+  /// The songs behind it in the list, as far as this phone knows them.
+  final ({Int64List here, Int64List missing}) rest;
+
+  /// Plays it on the computer after all. Null if it plays there already.
+  final Future<void> Function()? start;
+}
+
 /// What the phone app shows and controls: the player on the computer while the phone is its
 /// remote, and the phone's own player otherwise.
 class PhonePlayer extends Player {
   PhonePlayer(this.here, this._sync, this._link) {
     here.addListener(_onHere);
+    _link.addListener(_checkAwaited);
     _updates = _sync.computerUpdates().listen(_onComputer);
     _lifecycle = AppLifecycleListener(
       onShow: () => _sync.setVisible(visible: true),
@@ -38,6 +55,17 @@ class PhonePlayer extends Player {
 
   /// Things for the user to read, such as why a tap did nothing.
   Stream<String> get notices => _notices.stream;
+
+  final _questions = StreamController<OnlyThere>.broadcast();
+
+  /// Asks the user what to do about a song that was tapped but cannot play on this phone.
+  Stream<OnlyThere> get questions => _questions.stream;
+
+  /// What this phone last started on the computer.
+  Int64List _sent = Int64List(0);
+
+  /// The song that moves here from the computer as soon as it is downloaded.
+  int? _awaited;
 
   bool get paired => _link.paired;
   String get computerName => _link.state?.computer ?? 'your computer';
@@ -131,7 +159,19 @@ class PhonePlayer extends Player {
   Future<void> _play(Int64List ids, int index, String source) async {
     final onlyThere = _link.isElsewhere(ids.inner[index]);
     final connected = computerLink == ComputerLink.connected;
-    if (connected && (onlyThere || computerPicked)) return _startOnComputer(ids, index);
+    if (connected && computerPicked) return _startOnComputer(ids, index);
+    if (connected && onlyThere) {
+      final song = ids.inner[index];
+      return _questions.add(
+        OnlyThere(
+          title:
+              here.library.rows(ids: Int64List.fromList([song])).firstOrNull?.title ?? 'This song',
+          track: song,
+          rest: await _behind(ids, index),
+          start: () => _attempt(() => _startOnComputer(ids, index)),
+        ),
+      );
+    }
     if (!onlyThere) return here.playSongs(ids, index, source: source);
     _tell(
       computerLink == ComputerLink.tooOld
@@ -162,6 +202,8 @@ class PhonePlayer extends Player {
       (await here.library.playableOffline(ids: ids)).isNotEmpty;
 
   Future<void> _startOnComputer(Int64List ids, int index, {int? movedAtMs}) async {
+    _awaited = null;
+    _sent = ids;
     await _sync.startOnComputer(ids: ids, index: index, movedAtMs: movedAtMs);
     if (here.playing) await here.pause();
   }
@@ -174,11 +216,93 @@ class PhonePlayer extends Player {
         return _startOnComputer(queue.ids, queue.index, movedAtMs: queue.positionMs);
       }
     }
+    _awaited = null;
     _sync.pickComputer(computer: true);
   });
 
-  /// The computer goes on with what it plays.
-  void pickHere() => _sync.pickComputer(computer: false);
+  /// Makes this phone the place where music plays. What the computer plays goes on here, at the same
+  /// position. If this phone does not have the song, nothing changes, and the answer says so.
+  Future<OnlyThere?> pickHere() async {
+    final playing = computer;
+    if (playing == null) {
+      _sync.pickComputer(computer: false);
+      return null;
+    }
+    final track = playing.song!.trackId;
+    final list = track != null && _sent.inner.contains(track)
+        ? _sent
+        : Int64List.fromList([?track]);
+    final index = track == null ? 0 : list.inner.indexOf(track);
+    if (track != null && await _isHere(track)) {
+      await _attempt(() => _moveHere(list, index));
+      return null;
+    }
+    return OnlyThere(title: playing.song!.title, track: track, rest: await _behind(list, index));
+  }
+
+  Future<bool> _isHere(int track) async =>
+      (await here.library.playableOffline(ids: Int64List.fromList([track]))).isNotEmpty;
+
+  Future<void> _moveHere(Int64List list, int index) async {
+    final playing = computer;
+    if (playing == null) return;
+    await here.playSongs(
+      list,
+      index,
+      movedAt: (positionMs: position.inMilliseconds, playing: playing.playing),
+    );
+    if (playing.playing) _sync.computerToggle();
+    _sync.pickComputer(computer: false);
+  }
+
+  /// Which songs behind the one at [index] are on this phone.
+  Future<({Int64List here, Int64List missing})> _behind(Int64List list, int index) async {
+    final rest = Int64List.fromList([...list.inner.skip(index + 1)]);
+    final here = await this.here.library.playableOffline(ids: rest);
+    final known = here.inner.toSet();
+    return (
+      here: here,
+      missing: Int64List.fromList([
+        for (final id in rest.inner)
+          if (!known.contains(id)) id,
+      ]),
+    );
+  }
+
+  /// Downloads the song, and [more] after it, and moves the music here once the song is there. Until
+  /// then the computer plays on.
+  Future<void> downloadThenPlayHere(OnlyThere song, {Int64List? more}) => _attempt(() async {
+    _awaited = song.track;
+    _fromTap = song.start != null;
+    await _link.download(Int64List.fromList([song.track!, ...?more?.inner]));
+    notifyListeners();
+    _tell('Downloading ${song.title}. It plays here as soon as it is on this phone.');
+    await _checkAwaited();
+  });
+
+  /// The awaited song was tapped, and does not play on the computer.
+  bool _fromTap = false;
+
+  Future<void> _checkAwaited() async {
+    final track = _awaited;
+    if (track == null || !await _isHere(track) || _awaited != track) return;
+    _awaited = null;
+    final song = Int64List.fromList([track]);
+    if (_fromTap) return _attempt(() => here.playSongs(song, 0));
+    if (computer?.song!.trackId == track) {
+      final list = _sent.inner.contains(track) ? _sent : song;
+      return _attempt(() => _moveHere(list, list.inner.indexOf(track)));
+    }
+    // It took longer than the song.
+    _tell('The song is on this phone now. $computerName already plays the next one.');
+  }
+
+  /// Plays what this phone has, and pauses the computer.
+  Future<void> playHereInstead(Int64List ids) => _attempt(() async {
+    if (computer?.playing ?? false) _sync.computerToggle();
+    _sync.pickComputer(computer: false);
+    await here.playSongs(ids, 0);
+  });
 
   /// Behind the current song, or at the end of what is up next. Returns whether it worked.
   Future<bool> addToQueue(Int64List ids, {required bool next}) async {
@@ -254,6 +378,8 @@ class PhonePlayer extends Player {
   @override
   void dispose() {
     here.removeListener(_onHere);
+    _link.removeListener(_checkAwaited);
+    unawaited(_questions.close());
     _lifecycle.dispose();
     _sync.setVisible(visible: false);
     unawaited(_updates.cancel());
