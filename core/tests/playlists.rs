@@ -422,7 +422,7 @@ fn a_mix_prefers_what_fits_and_leaves_out_what_the_user_dislikes() {
 #[test]
 fn songs_without_tags_are_mixed_by_folder_and_playlist() {
     let (f, _) = Fixture::new(&["A", "B", "C"]);
-    let other = f.dir.path().join("music/other");
+    let other = f.dir.path().join("music").join("other");
     fs::create_dir(&other).unwrap();
     for i in 0..10 {
         fs::copy(f.file("A"), other.join(format!("X{i}.wav"))).unwrap();
