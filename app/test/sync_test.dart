@@ -425,7 +425,8 @@ void main() {
       'the music there',
       () => desktop.playing && desktop.title == 'Bravo' && desktop.position.inSeconds ~/ 10 == 2,
     );
-    expect(desktop.queueInfo.own, 2);
+    // The computer announces the song before its queue.
+    await waitFor(tester, 'its queue', () => desktop.queueInfo.own == 2);
     expect(playerCalls.last.method, 'pause');
     expect(player.computer, isNotNull);
 
