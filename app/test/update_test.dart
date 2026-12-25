@@ -13,13 +13,21 @@ import 'package:music_app/src/settings/settings_page.dart';
 import 'package:music_app/src/settings/updates_group.dart';
 import 'package:music_app/src/version.dart';
 
-/// Version 2.0.0 at http://updates.test/setup.exe, which contains "installer". Made with
-/// `update-notice sign` and a key that is used nowhere else.
-const _key = 'TcjEjoGLjCMxydUk9np3sHtDkNyhcNCyhLAAUmTlo9g=';
+/// Version 2.0.0 at http://updates.test/setup.exe, which contains "installer". Signed with
+/// a key that is used nowhere else, and with a library that is newer than that of any app.
+const _key = 'ip8u8qg3QTYrmwHPrUQETzTF54vHDzONwjlx5+zTsE0=';
 const _notice = r'''
 {
-  "notice": "{\"version\":\"2.0.0\",\"url\":\"http://updates.test/setup.exe\",\"size\":9,\"sha256\":\"9c0d294c05fc1d88d698034609bb81c0c69196327594e4c69d2915c80fd9850c\",\"notes\":\"Faster search\"}",
-  "signature": "vkQaKVQ2t8frV4k0Tno5qBO9UFwCZjvu0vaGqjrTczzd4eh9GGt9sDcldiCLF1cKeUxsPFDnE+IjhJ16r3FnDQ=="
+  "notice": "{\"version\":\"2.0.0\",\"url\":\"http://updates.test/setup.exe\",\"size\":9,\"sha256\":\"9c0d294c05fc1d88d698034609bb81c0c69196327594e4c69d2915c80fd9850c\",\"notes\":\"Faster search\",\"library\":1000}",
+  "signature": "PNPZ3GAgNOXrRxPsLjQ8sN/zwTNmK+GXfmvvtOliMfmAzNs/ByN8CV/0DJV0rnHWBziuIumAaDvNDksjmVmHCw=="
+}
+''';
+
+/// The same, but with a library that is older than that of any app since.
+const _noticeForOldLibrary = r'''
+{
+  "notice": "{\"version\":\"2.0.0\",\"url\":\"http://updates.test/setup.exe\",\"size\":9,\"sha256\":\"9c0d294c05fc1d88d698034609bb81c0c69196327594e4c69d2915c80fd9850c\",\"notes\":\"Faster search\",\"library\":1}",
+  "signature": "31z9Akhl6vqecPBvGz4Gam6oUPz8ynfm8R8+ECBuJZj0AZHggd+PCxYq7cGPxLdokeIV651YNZdPRuFZMe1NDA=="
 }
 ''';
 
@@ -40,6 +48,7 @@ void main() {
   late HttpServer server;
   var installer = '';
   var status = HttpStatus.ok;
+  var notice = _notice;
   final requests = <HttpRequest>[];
   var quits = 0;
 
@@ -63,7 +72,7 @@ void main() {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) {
       requests.add(request);
-      final body = request.uri.path == '/notice.json' ? _notice : installer;
+      final body = request.uri.path == '/notice.json' ? notice : installer;
       request.response
         ..statusCode = status
         ..add(utf8.encode(body))
@@ -75,6 +84,7 @@ void main() {
     HttpOverrides.global = _LocalServer(server.port);
     requests.clear();
     status = HttpStatus.ok;
+    notice = _notice;
   });
 
   tearDownAll(() async {
@@ -125,6 +135,15 @@ void main() {
     final it = updater();
     await it.check();
     expect(it.error, 'Could not check for updates: nothing is published there yet');
+    it.dispose();
+  });
+
+  test('offers no version that cannot open the library', () async {
+    notice = _noticeForOldLibrary;
+    final it = updater();
+    await it.check();
+    expect(it.release, isNull);
+    expect(it.error, contains('2.0.0 is out, but it cannot open the library'));
     it.dispose();
   });
 

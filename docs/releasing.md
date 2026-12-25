@@ -21,6 +21,8 @@ Each release has the installer and `windows-x64.json`, the notice. The notice na
 
 The installer (`installer/music.iss`) waits until the app is closed, replaces the program folder, and opens the app. If it fails, it opens the old version. `installer/test.ps1` runs all of this on Windows before every release, and for every change to the installer or the updates. `installer/test_update.py` then updates versions that users really have, and checks that their songs, playlists, ratings, queue and settings are still there. Add a version to it in `app.yml` when it is the last one before a change to the library.
 
+The notice also says which version of the library a release makes. An app with a later one, which only test builds have, does not take that release. After a change to the database, raise `LIBRARY` in `update/src/lib.rs`: the app does not build otherwise.
+
 Things that installed copies rely on, so they must not change: the address of the notice, its format, `RELEASE_KEYS` without a transition, `Id` in `music.iss`, the name of the mutex in `single_copy.cpp`, and the data folder `%LOCALAPPDATA%\Music App`.
 
 ## Keys

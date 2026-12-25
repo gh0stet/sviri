@@ -320,6 +320,9 @@ const MIGRATIONS: &[&str] = &[
     ",
 ];
 
+/// Goes up with every change to the database. An app cannot open a library with a higher one.
+pub const LIBRARY_VERSION: u32 = MIGRATIONS.len() as u32;
+
 pub fn open_writer(file: &Path) -> Result<Connection> {
     let mut conn = Connection::open(file)?;
     conn.busy_timeout(Duration::from_secs(5))?;

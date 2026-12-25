@@ -49,6 +49,7 @@ use rusqlite::Connection;
 
 pub use browse::{Album, Artist};
 pub use catalog::{CatalogChanges, CatalogTrack, file_version, version_on_disk};
+pub use db::LIBRARY_VERSION;
 pub use discover::{Found, Place, Recent, SongFolder, SongsInFolder};
 pub use disks::{Disk, Disks, SystemDisks};
 pub use edit::{CommonTags, SongTags, TagEdit};

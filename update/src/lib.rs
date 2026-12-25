@@ -22,6 +22,10 @@ use serde::{Deserialize, Serialize};
 pub const RELEASE_KEYS: [&str; 2] =
     ["/98D1AhKOaddZCqQJPjmXg07m64RDNTwQTtPeFwCXBs=", "DcTrOcBnKt4rXBjubDDfpXLi8Xm88NksPXHrr5PKDVg="];
 
+/// The version of the library that this app makes. The app does not build when this is not the one
+/// of `music_core`.
+pub const LIBRARY: u32 = 8;
+
 /// Goes in front of what is signed, so that a signature can never mean anything else.
 const PURPOSE: &str = "music app update notice 1\n";
 
@@ -56,6 +60,15 @@ pub struct Release {
     /// What is new, as plain text.
     #[serde(default)]
     pub notes: String,
+    /// The version of the library that it makes. It cannot open a later one, which test versions of
+    /// the app can have.
+    #[serde(default = "library_before_notices_said_it")]
+    pub library: u32,
+}
+
+/// That of 0.5.0. The versions before it are older, but nobody is offered those any more.
+fn library_before_notices_said_it() -> u32 {
+    7
 }
 
 /// What the file of a release looks like. `notice` is a [`Release`] as JSON inside a string, so
@@ -161,6 +174,7 @@ mod tests {
             size: 5,
             sha256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824".into(),
             notes: "Ünïcode\nand a second line".into(),
+            library: 9,
         }
     }
 
@@ -185,6 +199,12 @@ mod tests {
         for junk in ["", "{}", "<html>Not found</html>"] {
             assert!(matches!(open(junk.as_bytes(), &keys), Err(Error::Unreadable)), "{junk}");
         }
+    }
+
+    #[test]
+    fn a_notice_of_an_old_version_opens() {
+        let old = r#"{"version":"0.5.0","url":"https://example.com","size":5,"sha256":"","notes":""}"#;
+        assert_eq!(serde_json::from_str::<Release>(old).unwrap().library, 7);
     }
 
     #[test]
