@@ -67,9 +67,10 @@ void main() {
   });
 
   /// Rust answers on real threads, which the fake clock of a widget test does not wait for.
-  Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 4; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+  /// A slow disk can need longer than that: [until] waits for what the test is about, up to 10 s.
+  Future<void> settle(WidgetTester tester, {bool Function()? until}) async {
+    for (var i = 0; i < 4 || (until != null && !until() && i < 100); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 400));
     }
   }
@@ -303,7 +304,7 @@ void main() {
     final now = DateTime.now().millisecondsSinceEpoch;
     // The first song no longer exists, which must not hold up the others.
     playing('Alpha', plays: [987654, now, idOf('Charlie'), now]);
-    await settle(tester);
+    await settle(tester, until: () => calls.isNotEmpty);
     expect(calls.last.method, 'playsRecorded');
     expect(calls.last.arguments, 4);
     model.refreshRows();
