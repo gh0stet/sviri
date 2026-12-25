@@ -270,11 +270,7 @@ void main() {
     await tester.tap(find.byTooltip('Options for Bravo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download to this phone'));
-    await waitFor(
-      tester,
-      'the download',
-      () => model.row(1)?.place == TrackPlace.downloaded,
-    );
+    await waitFor(tester, 'the download', () => model.row(1)?.place == TrackPlace.downloaded);
     expect(platformCalls, contains('keepDownloading'));
     await tester.tap(find.text('On this phone'));
     await waitFor(tester, 'the shorter list', () => model.length == 1);
