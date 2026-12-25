@@ -263,14 +263,15 @@ jobs:
       - name: Install, update and uninstall
         shell: pwsh
         run: installer/test.ps1 -Old test/old-setup -New test/site
-      # The first version that users got, and the last one before the library changed for good.
+      # The first version that users got, and the last ones before the library changed for good.
       - name: Update released versions with a library in them
         shell: bash
         run: |
           downloads=https://github.com/gh0stet/music-app-downloads
           python installer/test_update.py test/site/Music-Setup-*.exe \
             $downloads/raw/main/Music-Setup-0.3.0.exe \
-            $downloads/releases/download/v0.4.0/Music-Setup-0.4.0.exe
+            $downloads/releases/download/v0.4.0/Music-Setup-0.4.0.exe \
+            $downloads/releases/download/v0.5.0/Music-Setup-0.5.0.exe
 
   linux:
     needs: plan
