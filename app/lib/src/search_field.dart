@@ -32,6 +32,7 @@ class SearchField extends StatelessWidget {
           ? OutlineInputBorder(borderRadius: BorderRadius.circular(10))
           : InputBorder.none,
       filled: outlined,
+      fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
       isDense: outlined,
       // The default density puts the text below the middle of the icons on desktop.
       visualDensity: VisualDensity.standard,

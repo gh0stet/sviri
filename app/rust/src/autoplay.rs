@@ -40,6 +40,8 @@ struct State {
     on: bool,
     filter: MixFilter,
     info: Info,
+    /// `info` has its topic, or there is none.
+    topic_known: bool,
     /// The items that `info` is about. Others were queued by a phone or from Explorer, which do not
     /// say what they are.
     items: Range<u64>,
@@ -50,6 +52,25 @@ struct State {
     exhausted: Option<(ItemId, ItemId)>,
     /// The user has put work into the queue, and would miss it.
     edited: bool,
+}
+
+impl State {
+    /// The songs that say what should follow.
+    fn seeds(&self, own: &[i64]) -> Vec<i64> {
+        match self.info.source.mix {
+            true => own.iter().take(1).copied().collect(),
+            false => own.iter().step_by(own.len().div_ceil(SEEDS).max(1)).copied().collect(),
+        }
+    }
+
+    fn set_topic(&mut self, library: &Library, own: &[i64]) -> Result<()> {
+        self.info.topic = match self.seeds(own).first() {
+            Some(seed) => library.mix_topic(*seed)?.unwrap_or_default(),
+            None => String::new(),
+        };
+        self.topic_known = true;
+        Ok(())
+    }
 }
 
 impl Autoplay {
@@ -118,6 +139,11 @@ impl Autoplay {
             return Ok(());
         }
         if queue.len() - own >= FEWEST || state.exhausted == Some((first.id, last.id)) {
+            // A queue from the last session comes with its songs, but without this.
+            if !state.topic_known {
+                let own = tracks_of(library, &queue[..own])?;
+                state.set_topic(library, &own)?;
+            }
             return Ok(());
         }
         // Still what the user started, or something that a phone or Explorer has put there?
@@ -129,18 +155,12 @@ impl Autoplay {
         // Asks the player, because the published queue can be older than its last change.
         let queue = player.snapshot();
         let own = tracks_of(library, &queue.items)?;
-        let seeds: Vec<i64> = match state.info.source.mix {
-            true => own.iter().take(1).copied().collect(),
-            false => own.iter().step_by(own.len().div_ceil(SEEDS).max(1)).copied().collect(),
-        };
+        let seeds = state.seeds(&own);
         let mut exclude: HashSet<i64> = own.iter().copied().collect();
         exclude.extend(tracks_of(library, &queue.autoplay)?);
         exclude.extend(&state.rejected);
         let picks = library.mix(&seeds, &exclude, state.filter, missing)?;
-        state.info.topic = match seeds.first() {
-            Some(seed) => library.mix_topic(*seed)?.unwrap_or_default(),
-            None => String::new(),
-        };
+        state.set_topic(library, &own)?;
         if picks.len() < missing {
             let last = queue.autoplay.last().or(queue.items.last());
             state.exhausted = last.map(|last| (first.id, last.id));

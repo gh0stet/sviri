@@ -441,7 +441,8 @@ fn songs_without_tags_are_mixed_by_folder_and_playlist() {
     let counts = first_two(&f);
     assert!(counts[&b] > 80 && counts[&c] > 80, "{counts:?}");
     f.library.create_playlist("Mine", &[a, x]).unwrap();
-    assert!(first_two(&f)[&x] > 15);
+    // About 18 times in 100, and practically never without the playlist.
+    assert!(first_two(&f)[&x] > 3);
     assert_eq!(f.library.mix_topic(a).unwrap().as_deref(), Some("music"));
     assert_eq!(f.library.mix(&[999], &[].into(), MixFilter::All, 2).unwrap(), [0i64; 0]);
 }

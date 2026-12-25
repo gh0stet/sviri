@@ -428,13 +428,18 @@ impl DesktopPlayer {
         self.player.jump_to(item_id(item));
     }
 
+    /// Autoplay does not bring the song back.
     #[frb(sync)]
     pub fn remove_from_queue(&self, item: i64) {
         let (queue, own) = self.player.queue_and_own();
-        let picked = queue[own..].iter().find(|other| other.id == item_id(item));
-        match picked.and_then(|item| self.library.track_at(item.path.to_str()?).ok()?) {
-            Some(track) => self.autoplay.reject(track.id),
-            None => self.autoplay.edited(),
+        if let Some(index) = queue.iter().position(|other| other.id == item_id(item)) {
+            let path = queue[index].path.to_str();
+            if let Ok(Some(track)) = path.map_or(Ok(None), |path| self.library.track_at(path)) {
+                self.autoplay.reject(track.id);
+            }
+            if index < own {
+                self.autoplay.edited();
+            }
         }
         self.player.remove(item_id(item));
     }
