@@ -367,6 +367,14 @@ impl Phone {
             None => Ok(self.shared.library.lyrics(track)?),
         }
     }
+
+    /// The cover of `track` in its full size. See [`Client::picture`].
+    pub fn picture(&self, track: i64) -> Result<Option<Vec<u8>>> {
+        match self.shared.client() {
+            Some(client) => client.picture(track),
+            None => Ok(self.shared.library.picture(track)?),
+        }
+    }
 }
 
 impl Drop for Phone {

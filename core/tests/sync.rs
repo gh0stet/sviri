@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
 use music_core::{
-    CatalogChanges, Library, LyricLine, Lyrics, LyricsSource, SortOrder, Sound, SyncSide, TagEdit,
+    CatalogChanges, Library, LyricLine, Lyrics, LyricsSource, Place, Recent, SongsInFolder, SortOrder, Sound,
+    SyncSide, TagEdit,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -623,4 +624,49 @@ fn playlist_entries_of_a_song_that_was_away_arrive_later() {
     desktop.scan();
     sync(&phone, &desktop);
     assert_eq!(phone.playlists(), ["P/a"]);
+}
+
+#[test]
+fn the_phone_shows_the_folders_of_the_desktop() {
+    let (desktop, phone) = (Device::new(), Device::new());
+    for name in ["Trips/2/b10.wav", "Trips/2/b9.wav", "Trips/a.wav", "top.wav", "Night/x.wav"] {
+        fs::create_dir_all(desktop.music(name).parent().unwrap()).unwrap();
+        desktop.song(name, 800 + name.len() as u32);
+    }
+    phone.song("own.wav", 700);
+    desktop.scan();
+    phone.scan();
+    sync(&phone, &desktop);
+
+    let names = |f: &SongsInFolder| {
+        f.folders.iter().map(|f| (f.path.clone(), f.folder_count, f.track_count)).collect::<Vec<_>>()
+    };
+    let titles =
+        |ids: &[i64]| phone.library.tracks(ids).unwrap().into_iter().map(|t| t.title).collect::<Vec<_>>();
+    // The only library folder is left out.
+    let top = phone.library.top_folders(Place::Computer).unwrap();
+    assert_eq!(names(&top), [("music/Night".into(), 0, 1), ("music/Trips".into(), 1, 3)]);
+    assert_eq!(titles(&top.track_ids), ["top"]);
+    let folder = phone.library.songs_in_folder(Place::Computer, "music/Trips/2").unwrap();
+    assert_eq!((names(&folder), titles(&folder.track_ids)), (vec![], vec!["b9".into(), "b10".into()]));
+    let all = phone.library.all_songs_in_folder(Place::Computer, "music/Trips").unwrap();
+    assert_eq!(titles(&all), ["a", "b9", "b10"]);
+    assert_eq!(names(&phone.library.top_folders(Place::Here).unwrap()), [("music".into(), 0, 1)]);
+
+    let found = phone.library.find("TRI").unwrap();
+    assert_eq!((found.folders.len(), found.folders[0].name.as_str()), (1, "Trips"));
+    assert_eq!(phone.library.folder_of(phone.id("b9")).unwrap().unwrap().path, "music/Trips/2");
+    assert_eq!(phone.library.folder_on_desktop(phone.id("a")).unwrap().unwrap(), "Trips");
+    phone.library.record_play(phone.id("a"), 5).unwrap();
+    phone.library.record_play(phone.id("x"), 6).unwrap();
+    phone.library.record_play(phone.id("a"), 4).unwrap();
+    let recent = phone.library.recently_played(5).unwrap();
+    let recent: Vec<_> = recent.iter().map(|r| matches!(r, Recent::Folder(f) if f.name.len() == 5)).collect();
+    assert_eq!(recent, [true, true]);
+
+    // A folder around the old one changes what every song's path looks like.
+    desktop.library.add_folder(desktop.dir.path()).unwrap();
+    sync(&phone, &desktop);
+    let found = phone.library.find("Night").unwrap();
+    assert!(found.folders[0].path.ends_with("/music/Night"), "{}", found.folders[0].path);
 }

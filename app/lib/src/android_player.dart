@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -8,14 +9,14 @@ import 'library_model.dart';
 import 'platform.dart';
 import 'player.dart';
 import 'rust/api/library.dart';
-import 'rust/api/player.dart' show Levelling;
+import 'rust/api/player.dart' show Levelling, PlayerRepeat;
 import 'rust/api/tags.dart';
 import 'settings.dart';
 
 /// Mirror of the native player in `PlaybackService.kt`. The native side owns the queue and keeps
 /// playing when Flutter is gone, so this class only sends commands and shows what it is told.
 class AndroidPlayer extends Player {
-  AndroidPlayer(this._library, this._settings) {
+  AndroidPlayer(this.library, this._settings) {
     _events.receiveBroadcastStream().listen(
       _onEvent,
       onError: (Object e) {
@@ -25,7 +26,7 @@ class AndroidPlayer extends Player {
     );
   }
 
-  final MusicLibrary _library;
+  final MusicLibrary library;
   final Settings _settings;
 
   static const _commands = MethodChannel('music_app/player');
@@ -56,9 +57,26 @@ class AndroidPlayer extends Player {
   int trackChanges = 0;
   bool _recording = false;
 
-  /// The list that the queue was made of, and those of its songs that are in the queue.
+  /// The list that was last sent, to tell a jump in it from another list.
   Int64List? _list;
-  List<int> _queue = const [];
+
+  /// What plays here and is up next, also from before this app was opened. Empty for test tracks.
+  List<int> queueIds = const [];
+  int queueIndex = 0;
+
+  /// The order from before the queue was shuffled.
+  List<int>? _unshuffled;
+  int? _queueVersion;
+
+  /// What the queue was started from, such as the name of an album.
+  String source = '';
+  PlayerRepeat repeat = PlayerRepeat.off;
+
+  /// Stays on for the next list.
+  bool shuffle = false;
+
+  /// Of all music on this phone, 0 to 100.
+  double volume = 0;
 
   @override
   Duration get position {
@@ -68,35 +86,159 @@ class AndroidPlayer extends Player {
 
   @override
   Future<void> playFrom(LibraryModel model, int index) async {
+    if (!model.showsTestLibrary) return playSongs(model.ids, index);
     error = null;
-    final list = model.ids;
+    // Test tracks have ids of another library.
+    if (identical(_list, model.ids)) return _commands.invokeMethod('jumpTo', index);
+    await _commands.invokeMethod<void>('setQueue', {
+      ..._fields(await model.queueItems(model.ids)),
+      'ids': Int64List(0).inner,
+      'levelling': levelling.name,
+      'index': index,
+    });
+    _list = model.ids;
+  }
+
+  /// Plays those of [ids] that are on this phone, from [index] on.
+  Future<void> playSongs(
+    Int64List ids,
+    int index, {
+    String source = '',
+    bool shuffled = false,
+  }) async {
+    error = null;
+    if (shuffled) {
+      shuffle = true;
+      _list = null;
+    }
     // The queue is only sent when the list changed. Otherwise a tap is just a jump.
-    if (identical(_list, list)) {
-      if (_queue.length == list.length) return _commands.invokeMethod('jumpTo', index);
+    if (identical(_list, ids) && !shuffle && _unshuffled == null) {
       // Not there if it was downloaded since. Twice if it is in a playlist twice.
-      final place = _queue.indexOf(list.inner[index]);
-      if (place >= 0 && _queue.lastIndexOf(list.inner[index]) == place) {
+      final song = ids.inner[index];
+      final place = queueIds.indexOf(song);
+      if (place >= 0 && queueIds.lastIndexOf(song) == place) {
         return _commands.invokeMethod('jumpTo', place);
       }
     }
-    var (queue, start) = (list, index);
-    if (!model.showsTestLibrary) {
-      // Songs that are only on the computer play there, not here.
-      queue = await _library.playableOffline(ids: list);
-      final here = queue.inner.toSet();
-      start = list.inner.take(index).where(here.contains).length;
+    // Songs that are only on the computer play there, not here.
+    final here = await library.playableOffline(ids: ids);
+    if (here.isEmpty) return;
+    final playable = here.inner.toSet();
+    var start = ids.inner.take(index).where(playable.contains).length;
+    if (start >= here.length) start = 0;
+    List<int> queue = here.inner;
+    List<int>? unshuffled;
+    if (shuffle) {
+      unshuffled = queue;
+      queue = _shuffled(queue, start);
+      start = 0;
     }
-    final items = await model.queueItems(queue);
+    final items = await library.queueItems(ids: Int64List.fromList(queue));
     await _commands.invokeMethod<void>('setQueue', {
       ..._fields(items),
-      // Test tracks have ids of another library.
-      if (model.showsTestLibrary) 'ids': Int64List(0).inner,
       'levelling': levelling.name,
       'index': start,
+      'source': source,
+      'unshuffled': unshuffled == null ? null : Int64List.fromList(unshuffled).inner,
     });
-    _list = list;
-    _queue = queue.inner;
+    _list = ids;
+    queueIds = items.ids.inner;
+    _unshuffled = unshuffled;
+    this.source = source;
   }
+
+  /// The song at [first], then the others in random order.
+  static List<int> _shuffled(List<int> ids, int first) => [
+    ids[first],
+    ...([...ids]
+      ..removeAt(first)
+      ..shuffle()),
+  ];
+
+  /// Changes what is up next while the current song, now at [index], plays on.
+  Future<void> _change(List<int> ids, int index, {List<int>? unshuffled}) async {
+    final items = await library.queueItems(ids: Int64List.fromList(ids));
+    await _commands.invokeMethod<void>('changeQueue', {
+      ..._fields(items),
+      // Songs that are gone from the library are left out.
+      'index': items.ids.length == ids.length ? index : items.ids.inner.indexOf(ids[index]),
+      'unshuffled': unshuffled == null ? null : Int64List.fromList(unshuffled).inner,
+    });
+    _list = null;
+    queueIds = items.ids.inner;
+    queueIndex = index;
+    _unshuffled = unshuffled;
+    shuffle = unshuffled != null;
+    notifyListeners();
+  }
+
+  Future<void> toggleShuffle() async {
+    if (queueIds.isEmpty) {
+      shuffle = !shuffle;
+      return notifyListeners();
+    }
+    final current = queueIds[queueIndex];
+    if (_unshuffled case final order?) {
+      return _change(order, max(order.indexOf(current), 0));
+    }
+    await _change(_shuffled(queueIds, queueIndex), 0, unshuffled: queueIds);
+  }
+
+  Future<void> setRepeat(PlayerRepeat value) async {
+    repeat = value;
+    notifyListeners();
+    await _commands.invokeMethod<void>('repeat', value.name);
+  }
+
+  Future<void> setVolume(double value) async {
+    volume = value;
+    notifyListeners();
+    await _commands.invokeMethod<void>('volume', value);
+  }
+
+  /// Puts songs right behind the current one, or at the end. Plays them if there is no queue.
+  Future<void> addToQueue(Int64List ids, {required bool next}) async {
+    if (queueIds.isEmpty) return playSongs(ids, 0);
+    final here = (await library.playableOffline(ids: ids)).inner;
+    final order = _unshuffled;
+    List<int> added(List<int> queue, int current) {
+      final at = next ? current + 1 : queue.length;
+      return [...queue.take(at), ...here, ...queue.skip(at)];
+    }
+
+    await _change(
+      added(queueIds, queueIndex),
+      queueIndex,
+      unshuffled: order == null ? null : added(order, order.indexOf(queueIds[queueIndex])),
+    );
+  }
+
+  /// Takes a place out of the queue. Not the current one.
+  Future<void> removeFromQueue(int place) async {
+    if (place == queueIndex) return;
+    final song = queueIds[place];
+    await _change(
+      [...queueIds]..removeAt(place),
+      place < queueIndex ? queueIndex - 1 : queueIndex,
+      unshuffled: _unshuffled == null ? null : ([..._unshuffled!]..remove(song)),
+    );
+  }
+
+  /// Moves a song that is up next to another place behind the current one.
+  Future<void> moveInQueue(int from, int to) async {
+    final queue = [...queueIds];
+    queue.insert(to, queue.removeAt(from));
+    // Shown at once. Waiting for Android would let the rows jump back for a moment.
+    queueIds = queue;
+    notifyListeners();
+    await _change(queue, queueIndex, unshuffled: _unshuffled);
+  }
+
+  /// Only the current song stays.
+  Future<void> clearQueue() =>
+      queueIds.isEmpty ? Future.value() : _change([queueIds[queueIndex]], 0);
+
+  Future<void> jumpInQueue(int place) => _commands.invokeMethod('jumpTo', place);
 
   /// What plays and is up next, also from before this app was opened. Null if there is nothing
   /// from the library.
@@ -124,18 +266,18 @@ class AndroidPlayer extends Player {
 
   @override
   Future<bool> prepareEdits(Int64List tracks) async =>
-      Platform.requestWriteAccess((await _library.queueItems(ids: tracks)).paths);
+      Platform.requestWriteAccess((await library.queueItems(ids: tracks)).paths);
 
   @override
   Future<void> editTags(int track, TagChanges changes) async =>
-      _library.editOpenSong(track: track, descriptor: await _open(track), changes: changes);
+      library.editOpenSong(track: track, descriptor: await _open(track), changes: changes);
 
   /// Undoes an edit that was cut short.
   Future<void> repair(int track) async =>
-      _library.repairOpenSong(track: track, descriptor: await _open(track));
+      library.repairOpenSong(track: track, descriptor: await _open(track));
 
   Future<int> _open(int track) async {
-    final song = await _library.queueItems(ids: Int64List.fromList([track]));
+    final song = await library.queueItems(ids: Int64List.fromList([track]));
     return Platform.openSong(song.paths.single);
   }
 
@@ -144,7 +286,7 @@ class AndroidPlayer extends Player {
     await Platform.closeSong();
     await _commands.invokeMethod<void>(
       'updateTracks',
-      _fields(await _library.queueItems(ids: tracks)),
+      _fields(await library.queueItems(ids: tracks)),
     );
     trackChanges++;
     notifyListeners();
@@ -183,6 +325,15 @@ class AndroidPlayer extends Player {
     _sinceEvent
       ..reset()
       ..start();
+    queueIndex = map['index'] as int? ?? 0;
+    source = map['source'] as String? ?? '';
+    repeat = PlayerRepeat.values.asNameMap()[map['repeat']] ?? repeat;
+    volume = map['volume'] as double? ?? volume;
+    if (map['queue'] case final int version when version != _queueVersion) {
+      final first = _queueVersion == null;
+      _queueVersion = version;
+      if (first) unawaited(_readQueue());
+    }
     if (map['lock'] case final Map<Object?, Object?> lock) {
       lockReport = LockReport(
         locked: Duration(milliseconds: lock['lockedMs']! as int),
@@ -195,6 +346,16 @@ class AndroidPlayer extends Player {
     notifyListeners();
   }
 
+  /// Learns about a queue that is older than this app window.
+  Future<void> _readQueue() async {
+    final queue = await _commands.invokeMapMethod<String, Object?>('queue');
+    if (queue == null || queueIds.isNotEmpty) return;
+    queueIds = queue['ids']! as List<int>;
+    _unshuffled = queue['unshuffled'] as List<int>?;
+    shuffle = _unshuffled != null;
+    notifyListeners();
+  }
+
   /// Moves plays that the native side has counted to the library.
   Future<void> _record(List<int> plays) async {
     if (_recording) return;
@@ -202,7 +363,7 @@ class AndroidPlayer extends Player {
     try {
       for (var i = 0; i + 1 < plays.length; i += 2) {
         try {
-          await _library.recordPlay(track: plays[i], playedAtMs: plays[i + 1]);
+          await library.recordPlay(track: plays[i], playedAtMs: plays[i + 1]);
         } on Object catch (e) {
           // The song may be gone from the library by now.
           debugPrint('Could not record a play: $e');

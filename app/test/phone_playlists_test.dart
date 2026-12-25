@@ -75,7 +75,11 @@ void main() {
     }
   }
 
-  Future<void> start(WidgetTester tester, {Future<void> Function()? prepare}) async {
+  Future<void> start(
+    WidgetTester tester, {
+    Future<void> Function()? prepare,
+    bool library_ = true,
+  }) async {
     tester.view
       ..physicalSize = const Size(1080, 2400)
       ..devicePixelRatio = 2.75;
@@ -131,6 +135,10 @@ void main() {
       ),
     );
     await settle(tester);
+    if (library_) {
+      await tester.tap(find.text('Library'));
+      await settle(tester);
+    }
     addTearDown(() {
       link.dispose();
       sync.dispose();
@@ -156,6 +164,15 @@ void main() {
     await settle(tester);
   }
 
+  /// Opens everything that can be done with a song.
+  Future<void> menu(WidgetTester tester, String title) =>
+      tap(tester, find.byTooltip('Options for $title'));
+
+  Future<void> rate(WidgetTester tester, int stars) => tap(
+    tester,
+    find.descendant(of: find.byType(StarRating), matching: find.byType(InkResponse)).at(stars - 1),
+  );
+
   List<String> titles() => [for (var i = 0; i < model.length; i++) model.row(i)!.title];
   int idOf(String title) => model.ids.inner[titles().indexOf(title)];
 
@@ -176,7 +193,7 @@ void main() {
   /// Makes a playlist of Alpha, Bravo and Charlie, and leaves it open.
   Future<void> makePlaylist(WidgetTester tester) async {
     await tap(tester, find.text('Playlists'));
-    await tap(tester, find.widgetWithText(FilledButton, 'New playlist'));
+    await tap(tester, find.text('New playlist'));
     await tester.enterText(find.byType(TextField), 'Road trip');
     await tester.pump();
     await tap(tester, find.text('Create'));
@@ -186,7 +203,7 @@ void main() {
       await tap(tester, find.text(song));
     }
     expect(find.text('3 for Road trip'), findsOneWidget);
-    await tap(tester, find.text('Add'));
+    await tap(tester, find.text('Add 3 songs to Road trip'));
   }
 
   testWidgets('a playlist is made, filled, rearranged and emptied by touch', (tester) async {
@@ -196,6 +213,7 @@ void main() {
     expect(titles(), ['Alpha', 'Bravo', 'Charlie']);
 
     // One row down.
+    await tap(tester, find.byTooltip('Move songs'));
     final gesture = await tester.startGesture(
       tester.getCenter(find.byIcon(Icons.drag_handle).first),
     );
@@ -208,19 +226,20 @@ void main() {
     await settle(tester);
     expect(titles(), ['Bravo', 'Alpha', 'Charlie']);
 
+    await tap(tester, find.text('Done'));
+    expect(find.byIcon(Icons.drag_handle), findsNothing);
     await tap(tester, find.text('Play'));
     expect(calls.last.method, 'setQueue');
     expect((calls.last.arguments as Map)['titles'], ['Bravo', 'Alpha', 'Charlie']);
     expect((calls.last.arguments as Map)['ids'], model.ids.inner);
 
-    await tester.longPress(find.text('Alpha'));
-    await settle(tester);
+    await menu(tester, 'Alpha');
     await tap(tester, find.text('Remove from this playlist'));
     expect(titles(), ['Bravo', 'Charlie']);
     await tap(tester, find.text('Undo'));
     expect(titles(), ['Bravo', 'Alpha', 'Charlie']);
 
-    // Back leads to all playlists, then to the songs.
+    // Back leads to all playlists, then to the start.
     await tester.binding.handlePopRoute();
     await settle(tester);
     await tap(tester, find.byTooltip('Playlist options'));
@@ -238,36 +257,32 @@ void main() {
   testWidgets('several songs are picked across a search', (tester) async {
     await start(tester);
     await makePlaylist(tester);
-    await tap(tester, find.text('Songs'));
+    await tap(tester, find.text('Library'));
     await tester.longPress(find.text('Delta'));
     await settle(tester);
-    await tap(tester, find.text('Select several songs'));
+    await tap(tester, find.byTooltip('Search'));
     await tester.enterText(find.byType(TextField), 'brav');
     await settle(tester);
     await tap(tester, find.text('Bravo'));
     expect(find.text('2 selected'), findsOneWidget);
-    await tap(tester, find.byTooltip('Add to playlist'));
+    await tap(tester, find.text('Playlist'));
     await tap(tester, find.text('Road trip'));
     expect(find.text('2 selected'), findsNothing);
-    await tap(tester, find.text('Playlists'));
-    await tap(tester, find.text('Road trip'));
+    await tap(tester, find.text('Playlists').last);
+    if (model.playlist == null) await tap(tester, find.text('Road trip'));
     expect(titles(), ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Bravo']);
   });
 
-  testWidgets('a rating shows in the list and fills a smart playlist', (tester) async {
+  testWidgets('a rating fills a smart playlist', (tester) async {
     await start(tester);
-    await tester.longPress(find.text('Bravo'));
-    await settle(tester);
-    await tap(
-      tester,
-      find.descendant(of: find.byType(StarRating), matching: find.byType(InkResponse)).at(4),
-    );
+    await menu(tester, 'Bravo');
+    await rate(tester, 5);
     await tester.tapAt(const Offset(200, 40)); // Closes the sheet.
     await settle(tester);
-    expect(find.text('5★'), findsOneWidget);
+    expect(model.ratingOf(idOf('Bravo')), 5);
 
     await tap(tester, find.text('Playlists'));
-    await tap(tester, find.text('New smart playlist'));
+    await tap(tester, find.text('New smart'));
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Best');
     await tap(tester, find.text('Genre'));
     await tap(tester, find.text('Rating').last);
@@ -284,18 +299,18 @@ void main() {
     await settle(tester);
     await tap(tester, find.text('Alpha').last);
     expect(find.byType(NowPlayingPage), findsOneWidget);
+    await tap(tester, find.text('Lyrics'));
     expect(find.byType(LyricsView), findsOneWidget);
     await tap(tester, find.text('Second line'));
     expect(calls.last.method, 'seek');
     expect(calls.last.arguments, 5000);
-    await tap(
-      tester,
-      find.descendant(of: find.byType(StarRating), matching: find.byType(InkResponse)).at(2),
-    );
+    await tap(tester, find.text('Lyrics'));
+    await tap(tester, find.byTooltip('Rate'));
+    await rate(tester, 3);
     expect(model.ratingOf(idOf('Alpha')), 3);
 
     playing('Bravo');
-    await settle(tester);
+    await tap(tester, find.text('Lyrics'));
     expect(find.text('This song has no lyrics'), findsOneWidget);
   });
 
@@ -321,7 +336,6 @@ void main() {
     expect(calls.last.arguments, 'off');
     expect(find.text('Off'), findsOneWidget);
     expect(theme(), ThemeMode.dark);
-    await tap(tester, find.text('Theme'));
     await tap(tester, find.text('Light'));
     expect(theme(), ThemeMode.light);
     final kept = Settings.load(dir.path);
@@ -331,7 +345,7 @@ void main() {
     await tap(tester, find.text('Licenses'));
     await tester.pageBack();
     await settle(tester);
-    await tester.pageBack();
+    await tap(tester, find.text('Back'));
     await settle(tester);
     await tap(tester, find.text('Alpha'));
     final queue = calls.last.arguments as Map;
@@ -340,8 +354,7 @@ void main() {
   });
 
   Future<void> openEditor(WidgetTester tester, String title) async {
-    await tester.longPress(find.text(title));
-    await settle(tester);
+    await menu(tester, title);
     await tap(tester, find.text('Edit tags'));
   }
 
@@ -375,9 +388,8 @@ void main() {
 
   testWidgets('several songs are edited together, and a bad one is named', (tester) async {
     await start(tester);
-    await tester.longPress(find.text('Alpha'));
-    await settle(tester);
-    await tap(tester, find.text('Select several songs'));
+    await menu(tester, 'Alpha');
+    await tap(tester, find.text('Select several'));
     await tap(tester, find.text('Bravo'));
     await tap(tester, find.byTooltip('More'));
     await tap(tester, find.text('Edit tags'));
@@ -415,6 +427,7 @@ void main() {
     late Uint8List before;
     await start(
       tester,
+      library_: false,
       prepare: () {
         final id = library.search(text: 'Bravo');
         return id.then((ids) {

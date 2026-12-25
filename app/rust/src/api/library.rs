@@ -43,7 +43,7 @@ pub struct TrackRow {
     pub title: String,
     pub artist: String,
     pub album: String,
-    /// The name of the folder that the file is in. Empty for songs that are not on this device.
+    /// The name of the folder that the file is in.
     pub folder: String,
     pub duration_ms: i32,
     pub cover: Option<String>,
@@ -151,25 +151,12 @@ impl MusicLibrary {
 
     /// All albums by title.
     pub fn albums(&self) -> Result<Vec<Album>> {
-        let albums = self.library.albums()?.into_iter().map(|a| Album {
-            title: a.title,
-            artist: a.artist,
-            year: a.year.and_then(|year| year.try_into().ok()),
-            cover: cover(&self.library, a.art_key),
-            track_ids: a.track_ids,
-        });
-        Ok(albums.collect())
+        Ok(self.library.albums()?.into_iter().map(|a| album(&self.library, a)).collect())
     }
 
     /// All artists by name.
     pub fn artists(&self) -> Result<Vec<Artist>> {
-        let artists = self.library.artists()?.into_iter().map(|a| Artist {
-            name: a.name,
-            album_count: a.album_count as u32,
-            cover: cover(&self.library, a.art_key),
-            track_ids: a.track_ids,
-        });
-        Ok(artists.collect())
+        Ok(self.library.artists()?.into_iter().map(|a| artist(&self.library, a)).collect())
     }
 
     /// Rows for the visible part of a list. Synchronous, so a list never shows blank rows. Keep
@@ -302,19 +289,44 @@ pub(crate) fn row(library: &Library, track: Track, stats: TrackStats) -> TrackRo
     // Covers from the computer arrive after the songs do.
     let cover = cover(library, track.art_key)
         .filter(|path| matches!(place, TrackPlace::Here | TrackPlace::Copying) || Path::new(path).exists());
-    let folder = Path::new(&track.path).parent().and_then(Path::file_name);
+    // A download is in a folder of the app, which means nothing to the user.
+    let folder = match place {
+        TrackPlace::Computer | TrackPlace::Waiting | TrackPlace::Downloaded => {
+            library.folder_on_desktop(track.id).ok().flatten()
+        }
+        _ => Path::new(&track.path).parent().and_then(Path::file_name).map(|f| f.to_string_lossy().into()),
+    };
     TrackRow {
         id: track.id,
         title: track.title,
         artist: track.artist,
         album: track.album,
-        folder: folder.map_or(String::new(), |name| name.to_string_lossy().into_owned()),
+        folder: folder.unwrap_or_default(),
         duration_ms: track.duration_ms.try_into().unwrap_or(i32::MAX),
         cover,
         place,
         unavailable: library.is_unavailable(&track.path),
         rating: stats.rating.unwrap_or(0),
         play_count: stats.play_count.try_into().unwrap_or(0),
+    }
+}
+
+pub(crate) fn album(library: &Library, album: music_core::Album) -> Album {
+    Album {
+        title: album.title,
+        artist: album.artist,
+        year: album.year.and_then(|year| year.try_into().ok()),
+        cover: cover(library, album.art_key),
+        track_ids: album.track_ids,
+    }
+}
+
+pub(crate) fn artist(library: &Library, artist: music_core::Artist) -> Artist {
+    Artist {
+        name: artist.name,
+        album_count: artist.album_count as u32,
+        cover: cover(library, artist.art_key),
+        track_ids: artist.track_ids,
     }
 }
 

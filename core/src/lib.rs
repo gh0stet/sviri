@@ -8,6 +8,7 @@ mod audio;
 mod browse;
 mod catalog;
 mod db;
+mod discover;
 mod disks;
 mod edit;
 mod error;
@@ -48,6 +49,7 @@ use rusqlite::Connection;
 
 pub use browse::{Album, Artist};
 pub use catalog::{CatalogChanges, CatalogTrack, file_version, version_on_disk};
+pub use discover::{Found, Place, Recent, SongFolder, SongsInFolder};
 pub use disks::{Disk, Disks, SystemDisks};
 pub use edit::{CommonTags, SongTags, TagEdit};
 pub use error::{Error, Result};

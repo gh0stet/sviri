@@ -274,6 +274,18 @@ impl Client {
         }
     }
 
+    /// The cover of a track in its full size, still encoded. `None` if it has none or the desktop
+    /// cannot be asked.
+    pub fn picture(&self, track: i64) -> Result<Option<Vec<u8>>> {
+        if let Some(picture) = self.library.picture(track)? {
+            return Ok(Some(picture));
+        }
+        // A download lacks a picture that was next to the song and not in it.
+        let Some(id) = self.library.remote_track(track)?.and_then(|t| t.remote_id) else { return Ok(None) };
+        let answer = async { read(self.desktop.get(&format!("/v1/tracks/{id}/picture"), &[]).await?).await };
+        Ok(self.run(&self.closed, answer).ok().map(Into::into))
+    }
+
     /// Downloads everything that is marked with [`Library::set_offline`]. Stops when the desktop
     /// is out of reach. The next call continues where this one ended.
     pub fn download_pending(

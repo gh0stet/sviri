@@ -211,10 +211,12 @@ void main() {
     await waitFor(tester, 'the phone on the computer', () => shows('Test phone'));
     expect(shows('Copy as text'), isFalse);
     expect(shows('Add a phone'), isTrue);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.text('Back'));
+    await waitFor(tester, 'the tabs', () => shows('Library'));
+    await tester.tap(find.text('Library'));
     await waitFor(tester, 'the songs', () => shows('Alpha') && shows('Charlie'));
     expect(
-      find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'On your computer'),
+      find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Only on your computer'),
       findsNWidgets(3),
     );
 
@@ -227,7 +229,7 @@ void main() {
     await waitFor(tester, 'the song there', () => desktop.playing && desktop.title == 'Bravo');
     await waitFor(tester, 'the song here', () => player.computer?.playing ?? false);
     expect(playerCalls.map((call) => call.method), isNot(contains('setQueue')));
-    expect(shows('On ${Platform.localHostname}'), isTrue);
+    expect(shows('Laptop'), isTrue);
     expect(player.trackId, model.ids.inner[1]);
     expect(player.duration, const Duration(seconds: 60));
 
@@ -238,7 +240,7 @@ void main() {
     await waitFor(tester, 'the music again', () => desktop.playing && player.playing);
     await tester.runAsync(desktop.next);
     await waitFor(tester, 'the next song', () => player.title == 'Charlie');
-    await tester.tap(left(find.byTooltip('Previous')));
+    await tester.runAsync(player.previous);
     await waitFor(tester, 'the song before', () => desktop.title == 'Bravo');
     await tester.runAsync(() => player.seek(const Duration(seconds: 30)));
     await waitFor(tester, 'the jump', () => desktop.position.inSeconds >= 30);
@@ -250,28 +252,31 @@ void main() {
 
     // The lyrics are only on the computer too.
     await tester.tap(find.text('Bravo').last);
+    await tester.pumpAndSettle();
+    expect(shows(Platform.localHostname), isTrue);
+    await tester.tap(find.text('Lyrics'));
     await waitFor(tester, 'the lyrics', () => shows('First line') && shows('Last line'));
     expect(find.byType(LyricsView), findsOneWidget);
+    await tester.tap(find.text('Lyrics'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Shuffle is off'));
     await waitFor(tester, 'shuffle', () => desktop.shuffle);
     await tester.tap(find.byTooltip('Shuffle is on'));
     await waitFor(tester, 'no shuffle', () => !desktop.shuffle);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
     // Download one song and see only what is on the phone.
-    await tester.longPress(find.text('Bravo').first);
+    await tester.tap(find.byTooltip('Options for Bravo'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Download'));
+    await tester.tap(find.text('Download to this phone'));
     await waitFor(
       tester,
       'the download',
-      () => find.byIcon(Icons.download_done).evaluate().isNotEmpty,
+      () => model.row(1)?.place == TrackPlace.downloaded,
     );
     expect(platformCalls, contains('keepDownloading'));
-    await tester.tap(find.byIcon(Icons.sort));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(CheckedPopupMenuItem<TrackOrder>));
+    await tester.tap(find.text('On this phone'));
     await waitFor(tester, 'the shorter list', () => model.length == 1);
     expect(shows('Bravo') && !shows('Alpha'), isTrue);
 
@@ -287,7 +292,7 @@ void main() {
     expect([for (var i = 0; i < 3; i++) model.row(i)!.title], ['Charlie', 'Bravo', 'Alpha']);
     expect(model.keys[1], place);
     expect([for (final id in model.ids.inner) model.isElsewhere(id)], [true, false, true]);
-    await tester.tap(find.text('Songs'));
+    await tester.tap(find.text('Library'));
     await waitFor(tester, 'the whole list', () => !model.arrangeable && model.length == 3);
 
     // A song of the phone's own goes to the computer, and is one song with its copy afterwards.
@@ -310,7 +315,7 @@ void main() {
     // With this phone picked, songs that are here play here. The computer goes on.
     await tester.tap(find.byTooltip('Choose where to play'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Play on this phone'));
+    await tester.tap(find.text('This phone'));
     await tester.pumpAndSettle();
     await waitFor(tester, 'the choice', () => player.computer == null);
     playerCalls.clear();
@@ -349,10 +354,10 @@ void main() {
     expect(playerCalls.last.method, 'pause');
     expect(player.computer, isNotNull);
 
-    await tester.longPress(find.text('Delta').first);
+    await tester.tap(find.byTooltip('Options for Delta'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Copy to my computer'));
-    await waitFor(tester, 'the copy', () => find.byIcon(Icons.devices).evaluate().isNotEmpty);
+    await waitFor(tester, 'the copy', () => model.row(3)?.place == TrackPlace.both);
     expect(File('${dir.path}/music/From phone/Delta.wav').existsSync(), isTrue);
     expect(model.length, 4);
     await tester.runAsync(() => sharing.setPhoneFolder('${dir.path}/own'));
@@ -365,7 +370,9 @@ void main() {
     await tester.tap(find.text('Alpha'));
     await waitFor(tester, 'the reason', () => shows('which cannot be reached now'));
     link.syncNow();
-    await tester.tap(find.byTooltip('My computer'));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My computer'));
     await waitFor(tester, 'the reason', () => shows('no longer accepts this phone'));
     await tester.tap(find.text('Disconnect from this computer'));
     await tester.pumpAndSettle();

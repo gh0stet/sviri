@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
@@ -124,27 +125,41 @@ class PhonePlayer extends Player {
       _sync.pickComputer(computer: false);
       return here.playFrom(model, index);
     }
-    final onlyThere = model.isElsewhere(model.ids.inner[index]);
-    final connected = computerLink == ComputerLink.connected;
-    if (connected && (onlyThere || computerPicked)) {
-      return _startOnComputer(model.ids, index);
-    }
-    if (!onlyThere) return here.playFrom(model, index);
-    _tell(
-      computerLink == ComputerLink.tooOld
-          ? 'This song is only on $computerName. Update Music there to play it from here.'
-          : 'This song is only on $computerName, which cannot be reached now.',
-    );
+    await _play(model.ids, index, model.playlist?.name ?? 'Library');
   });
 
-  /// Plays the whole list on screen. Out of reach of the computer, that is what this phone has of it.
-  Future<void> playAll(LibraryModel model) => _attempt(() async {
-    if (!playsOnComputer && !model.showsTestLibrary) {
-      final offline = await model.library.playableOffline(ids: model.ids);
-      if (offline.isNotEmpty) return here.playFrom(model, 0);
+  Future<void> _play(Int64List ids, int index, String source) async {
+    final onlyThere = _link.isElsewhere(ids.inner[index]);
+    final connected = computerLink == ComputerLink.connected;
+    if (connected && (onlyThere || computerPicked)) return _startOnComputer(ids, index);
+    if (!onlyThere) return here.playSongs(ids, index, source: source);
+    _tell(
+      computerLink == ComputerLink.tooOld
+          ? 'This song is only on $computerName. Update Sviri there to play it from here.'
+          : 'This song is only on $computerName, which cannot be reached now.',
+    );
+  }
+
+  /// Plays [ids] from [index] on. [source] is where they are from, such as the name of an album.
+  /// With [all], a first song that is out of reach is skipped.
+  Future<void> playSongs(Int64List ids, int index, {required String source, bool all = false}) =>
+      _attempt(() async {
+        if (all && !playsOnComputer && await _someHere(ids)) {
+          return here.playSongs(ids, index, source: source);
+        }
+        await _play(ids, index, source);
+      });
+
+  /// Plays all of [ids] in random order.
+  Future<void> shuffleSongs(Int64List ids, {required String source}) => _attempt(() async {
+    if (!playsOnComputer && await _someHere(ids)) {
+      return here.playSongs(ids, Random().nextInt(ids.length), source: source, shuffled: true);
     }
-    await playFrom(model, 0);
+    await _play(Int64List.fromList([...ids.inner]..shuffle()), 0, source);
   });
+
+  Future<bool> _someHere(Int64List ids) async =>
+      (await here.library.playableOffline(ids: ids)).isNotEmpty;
 
   Future<void> _startOnComputer(Int64List ids, int index, {int? movedAtMs}) async {
     await _sync.startOnComputer(ids: ids, index: index, movedAtMs: movedAtMs);
@@ -165,10 +180,24 @@ class PhonePlayer extends Player {
   /// The computer goes on with what it plays.
   void pickHere() => _sync.pickComputer(computer: false);
 
-  Future<void> playNextOnComputer(Int64List ids) =>
-      _attempt(() => _sync.playNextOnComputer(ids: ids));
-  Future<void> enqueueOnComputer(Int64List ids) =>
-      _attempt(() => _sync.enqueueOnComputer(ids: ids));
+  /// Behind the current song, or at the end of what is up next. Returns whether it worked.
+  Future<bool> addToQueue(Int64List ids, {required bool next}) async {
+    var worked = false;
+    await _attempt(() async {
+      if (playsOnComputer) {
+        await (next ? _sync.playNextOnComputer(ids: ids) : _sync.enqueueOnComputer(ids: ids));
+      } else if (await _someHere(ids)) {
+        await here.addToQueue(ids, next: next);
+      } else {
+        return _tell(
+          '${ids.length == 1 ? 'This song is' : 'These songs are'} only on $computerName, '
+          'which cannot be reached now.',
+        );
+      }
+      worked = true;
+    });
+    return worked;
+  }
 
   @override
   Future<void> toggle() => computer == null ? here.toggle() : _attempt(_sync.computerToggle);
@@ -195,20 +224,31 @@ class PhonePlayer extends Player {
   @override
   Future<void> finishEdits(Int64List tracks) => here.finishEdits(tracks);
 
-  /// 0 to 100. Only for the computer: the phone has its own volume keys.
-  Future<void> setVolume(double volume) => _attempt(() => _sync.computerVolume(volume: volume));
+  /// What the queue was started from. Empty if that is not known.
+  String get source => computer == null ? here.source : '';
 
-  Future<void> toggleShuffle() => _attempt(() {
-    if (computer case final computer?) _sync.computerShuffle(shuffle: !computer.shuffle);
-  });
+  /// Of the device that plays, 0 to 100.
+  double get volume => switch (computer) {
+    null => here.volume,
+    final computer => computer.muted ? 0 : computer.volume,
+  };
+  Future<void> setVolume(double volume) => _attempt(
+    () => computer == null ? here.setVolume(volume) : _sync.computerVolume(volume: volume),
+  );
+
+  bool get shuffle => computer?.shuffle ?? here.shuffle;
+  Future<void> toggleShuffle() => _attempt(
+    () => computer == null
+        ? here.toggleShuffle()
+        : _sync.computerShuffle(shuffle: !computer!.shuffle),
+  );
+
+  PlayerRepeat get repeat => computer?.repeat ?? here.repeat;
 
   /// Off, then the whole queue, then one track.
   Future<void> cycleRepeat() => _attempt(() {
-    final repeat = computer?.repeat;
-    if (repeat == null) return;
-    _sync.computerRepeat(
-      repeat: PlayerRepeat.values[(repeat.index + 1) % PlayerRepeat.values.length],
-    );
+    final next = PlayerRepeat.values[(repeat.index + 1) % PlayerRepeat.values.length];
+    return computer == null ? here.setRepeat(next) : _sync.computerRepeat(repeat: next);
   });
 
   @override

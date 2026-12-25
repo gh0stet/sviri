@@ -3,9 +3,10 @@
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::discover::Roots;
 use crate::{Library, Result};
 
-/// Everything a phone needs to list, search and play a track. Paths stay private.
+/// Everything a phone needs to list, search and play a track.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CatalogTrack {
     pub id: i64,
@@ -26,6 +27,10 @@ pub struct CatalogTrack {
     pub track_gain_db: Option<f64>,
     pub album_gain_db: Option<f64>,
     pub added_at: i64,
+    /// Where the file is, from the library folder on, with `/` between the names. What is above
+    /// that folder stays private. Missing from an older desktop.
+    #[serde(default)]
+    pub file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,6 +60,7 @@ impl Library {
     /// Up to `limit` tracks that changed after `cursor`, oldest change first. Pass an empty
     /// `library` and 0 for a first sync.
     pub fn catalog_since(&self, library: &str, cursor: i64, limit: usize) -> Result<CatalogChanges> {
+        let roots = Roots::new(self.folders()?);
         let conn = self.reader();
         let id = device_id(&conn)?;
         let newest: i64 =
@@ -108,6 +114,7 @@ impl Library {
                 track_gain_db: r.get(16)?,
                 album_gain_db: r.get(17)?,
                 added_at: r.get(18)?,
+                file: Some(roots.shown(&path)),
             });
         }
         Ok(page)

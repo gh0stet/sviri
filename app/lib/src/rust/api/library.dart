@@ -4,13 +4,14 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'discover.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'playlists.dart';
 import 'tags.dart';
 
-// These functions are ignored because they are not marked as `pub`: `cover`, `row`, `send_summary`, `send`, `shared_library`, `with_reasons`
+// These functions are ignored because they are not marked as `pub`: `album`, `artist`, `cover`, `row`, `send_summary`, `send`, `shared_library`, `with_reasons`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MusicLibrary>>
 abstract class MusicLibrary implements RustOpaqueInterface {
@@ -22,6 +23,9 @@ abstract class MusicLibrary implements RustOpaqueInterface {
 
   /// All albums by title.
   Future<List<Album>> albums();
+
+  /// All songs of a folder and the folders inside it, folder by folder.
+  Future<Int64List> allSongsInFolder({required bool onComputer, required String path});
 
   /// All artists by name.
   Future<List<Artist>> artists();
@@ -59,6 +63,11 @@ abstract class MusicLibrary implements RustOpaqueInterface {
   /// Fills this library with synthetic tracks, to test scrolling.
   Stream<ScanUpdate> fillWithTestTracks({required String dir, required int count});
 
+  /// Searches songs, albums, artists, folders and playlists.
+  Future<Found> find({required String text});
+
+  Future<SongFolder?> folderOf({required PlatformInt64 track});
+
   Future<List<String>> folders();
 
   Future<PlaylistImport> importPlaylist({required String file});
@@ -81,6 +90,10 @@ abstract class MusicLibrary implements RustOpaqueInterface {
   static Future<MusicLibrary> open({required String dir}) =>
       RustLib.instance.api.crateApiLibraryMusicLibraryOpen(dir: dir);
 
+  /// The cover of a song in its full size, still encoded. Missing if there is none, or if it is
+  /// on the paired computer and that does not answer. The library only keeps small ones.
+  Future<Uint8List?> picture({required PlatformInt64 track});
+
   /// Those of `ids` that this device can play without the paired computer.
   Future<Int64List> playableOffline({required Int64List ids});
 
@@ -97,6 +110,9 @@ abstract class MusicLibrary implements RustOpaqueInterface {
 
   /// Reads the tags from the files.
   Future<TagSheet> readTags({required Int64List tracks});
+
+  /// Newest first.
+  Future<List<Recent>> recentlyPlayed({required int limit});
 
   /// Adds a play that the system's player has counted.
   Future<void> recordPlay({required PlatformInt64 track, required PlatformInt64 playedAtMs});
@@ -140,6 +156,12 @@ abstract class MusicLibrary implements RustOpaqueInterface {
 
   /// The rules of a smart playlist, or nothing if the playlist is filled by hand.
   Future<SmartRules?> smartRules({required PlatformInt64 playlist});
+
+  /// Empty if the folder is gone.
+  Future<SongsInFolder> songsInFolder({required bool onComputer, required String path});
+
+  /// The folders at the top of a device.
+  Future<SongsInFolder> topFolders({required bool onComputer});
 
   Future<Int64List> trackIds({required TrackOrder order});
 
@@ -369,7 +391,7 @@ class TrackRow {
   final String artist;
   final String album;
 
-  /// The name of the folder that the file is in. Empty for songs that are not on this device.
+  /// The name of the folder that the file is in.
   final String folder;
   final int durationMs;
   final String? cover;

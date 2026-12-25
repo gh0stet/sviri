@@ -8,6 +8,7 @@ import 'package:music_app/main.dart';
 import 'package:music_app/src/library_model.dart';
 import 'package:music_app/src/android_player.dart';
 import 'package:music_app/src/home_page.dart';
+import 'package:music_app/src/phone/song_tile.dart';
 import 'package:music_app/src/phone_link.dart';
 import 'package:music_app/src/phone_player.dart';
 import 'package:music_app/src/rust/api/library.dart';
@@ -80,6 +81,10 @@ void main() {
         ),
       ),
     );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+    await tester.tap(find.text('Library'));
+    await tester.pump();
     await tester.pump();
   }
 
@@ -103,16 +108,20 @@ void main() {
 
   testWidgets('search narrows the list and clearing it brings everything back', (tester) async {
     await start(tester);
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'emigre 77');
     await settle(tester);
-    expect(model.length, greaterThan(0));
-    expect(model.length, lessThan(30));
+    expect(find.byType(SongTile), findsWidgets);
     await tester.enterText(find.byType(TextField), 'no such song');
     await settle(tester);
     expect(find.text('No matches'), findsOneWidget);
+    expect(find.byType(SongTile), findsNothing);
     await tester.tap(find.byTooltip('Clear search'));
     await settle(tester);
-    expect(model.length, 1000);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text(model.row(0)!.title), findsOneWidget);
   });
 
   testWidgets('tapping a track sends the queue once, then only jumps', (tester) async {

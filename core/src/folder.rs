@@ -37,7 +37,7 @@ pub fn songs_in_folder_of(file: &Path) -> (Vec<PathBuf>, usize) {
 /// Orders names by the numbers in them, so that "2" comes before "10". Punctuation comes first,
 /// then numbers, then letters.
 #[derive(PartialEq, Eq)]
-struct NaturalOrder(String);
+pub(crate) struct NaturalOrder(pub String);
 
 impl Ord for NaturalOrder {
     fn cmp(&self, other: &Self) -> Ordering {

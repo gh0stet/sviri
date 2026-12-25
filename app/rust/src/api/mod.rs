@@ -1,3 +1,4 @@
+pub mod discover;
 pub mod firewall;
 pub mod library;
 pub mod player;

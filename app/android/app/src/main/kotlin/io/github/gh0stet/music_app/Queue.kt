@@ -69,13 +69,73 @@ class Queue(private val player: Player) : Player.Listener {
     /** Position in [tracks] of the player's first item. */
     private var start = 0
 
+    /** What the list was started from, such as the name of an album. For the UI. */
+    var source = ""
+        private set
+
+    /** The ids in the order from before they were shuffled, or null if they are not. */
+    var unshuffled: LongArray? = null
+        private set
+
+    /** Goes up when the list changes, not when another song of it plays. */
+    var version = 0
+        private set
+
+    /** Position in the list of what plays. */
+    val index get() = start + player.currentMediaItemIndex
+
+    /** One of the player's repeat modes, for the whole list and not just for what the player knows. */
+    var repeat = Player.REPEAT_MODE_OFF
+        set(value) {
+            field = value
+            applyRepeat()
+        }
+
     init {
         player.addListener(this)
     }
 
-    fun play(tracks: Tracks, index: Int) {
+    fun play(tracks: Tracks, index: Int, source: String, unshuffled: LongArray?) {
         this.tracks = tracks
+        this.source = source
+        this.unshuffled = unshuffled
+        version++
         load(index)
+    }
+
+    /**
+     * Replaces the list around the current song, which plays on. [index] is where that is in the new
+     * list. Does nothing if another song plays by now and is not in it.
+     */
+    fun change(tracks: Tracks, index: Int, unshuffled: LongArray?) {
+        val current = player.currentMediaItem?.trackId ?: return
+        val place = if (tracks.ids.getOrNull(index) == current) index else tracks.ids.indexOf(current)
+        if (place < 0) return
+        this.tracks = tracks
+        this.unshuffled = unshuffled
+        version++
+        player.removeMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount)
+        player.removeMediaItems(0, player.currentMediaItemIndex)
+        start = place
+        extend()
+    }
+
+    /** Skips. Starts over behind the last song if the list repeats. */
+    fun next() {
+        if (!player.hasNextMediaItem() && repeat == Player.REPEAT_MODE_ALL) load(0) else player.seekToNext()
+    }
+
+    private fun applyRepeat() {
+        player.repeatMode = when {
+            repeat != Player.REPEAT_MODE_ALL -> repeat
+            // Only then does the player know what comes after the last song.
+            player.mediaItemCount == tracks.size -> Player.REPEAT_MODE_ALL
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    override fun onPlaybackStateChanged(state: Int) {
+        if (state == Player.STATE_ENDED && repeat == Player.REPEAT_MODE_ALL) load(0)
     }
 
     /** Shows edited tags. Does not interrupt the music. */
@@ -113,6 +173,7 @@ class Queue(private val player: Player) : Player.Listener {
             "ids" to tracks.ids,
             "index" to start + player.currentMediaItemIndex,
             "positionMs" to player.currentPosition,
+            "unshuffled" to unshuffled,
         )
     }
 
@@ -121,12 +182,15 @@ class Queue(private val player: Player) : Player.Listener {
         start = (index - AHEAD).coerceAtLeast(0)
         val end = (index + AHEAD).coerceAtMost(tracks.size - 1)
         player.setMediaItems(tracks.items(start..end), index - start, 0)
+        applyRepeat()
         player.prepare()
         player.play()
     }
 
     /** Extends the window when playback gets close to either end of it. */
-    override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+    override fun onMediaItemTransition(item: MediaItem?, reason: Int) = extend()
+
+    private fun extend() {
         val end = start + player.mediaItemCount
         val current = start + player.currentMediaItemIndex
         if (end - current <= AHEAD / 2 && end < tracks.size) {
@@ -145,6 +209,7 @@ class Queue(private val player: Player) : Player.Listener {
         }
         val extra = start + player.mediaItemCount - (current + 2 * AHEAD)
         if (extra > 0) player.removeMediaItems(player.mediaItemCount - extra, player.mediaItemCount)
+        applyRepeat()
     }
 
     private companion object {

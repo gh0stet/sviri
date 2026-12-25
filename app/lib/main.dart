@@ -12,6 +12,7 @@ import 'src/desktop/tray.dart';
 import 'src/desktop/updater.dart';
 import 'src/home_page.dart';
 import 'src/library_model.dart';
+import 'src/phone/phone_theme.dart';
 import 'src/phone_link.dart';
 import 'src/phone_player.dart';
 import 'src/platform.dart';
@@ -108,8 +109,9 @@ class MusicApp extends StatelessWidget {
   /// For the theme. Without them it is the default one.
   final Settings? settings;
 
-  static final _light = sviriTheme(Brightness.light);
-  static final _dark = sviriTheme(Brightness.dark);
+  static final _theme = Platform.isDesktop ? sviriTheme : phoneTheme;
+  static final _light = _theme(Brightness.light);
+  static final _dark = _theme(Brightness.dark);
 
   @override
   Widget build(BuildContext context) {

@@ -303,6 +303,21 @@ const MIGRATIONS: &[&str] = &[
     -- 1 if it was started from a single song, which source then names.
     ALTER TABLE queue_state ADD COLUMN mix INTEGER NOT NULL DEFAULT 0;
     ",
+    // 8: the desktop's folders on the phone
+    "
+    -- Where the desktop has the file, from the library folder on. NULL from an older desktop.
+    ALTER TABLE remote_tracks ADD COLUMN file TEXT;
+    -- Both sides start over, because either may be updated first.
+    UPDATE track_changes SET revision = revision + (SELECT max(revision) FROM track_changes);
+    UPDATE sync_source SET catalog_cursor = 0;
+    -- What a phone sees of a path depends on the folders of the library.
+    CREATE TRIGGER track_changes_folder_added AFTER INSERT ON folders BEGIN
+        UPDATE track_changes SET revision = revision + (SELECT max(revision) FROM track_changes);
+    END;
+    CREATE TRIGGER track_changes_folder_removed AFTER DELETE ON folders BEGIN
+        UPDATE track_changes SET revision = revision + (SELECT max(revision) FROM track_changes);
+    END;
+    ",
 ];
 
 pub fn open_writer(file: &Path) -> Result<Connection> {

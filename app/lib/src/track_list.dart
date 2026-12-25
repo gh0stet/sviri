@@ -1,11 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'cover.dart';
-import 'format.dart';
 import 'library_model.dart';
+import 'phone/song_tile.dart';
 import 'rust/api/library.dart';
-
-const _rowHeight = 64.0;
 
 class TrackList extends StatelessWidget {
   const TrackList({
@@ -14,6 +11,7 @@ class TrackList extends StatelessWidget {
     required this.controller,
     required this.onTap,
     this.onLongPress,
+    this.onMore,
     this.onMove,
     this.isSelected,
   });
@@ -22,6 +20,7 @@ class TrackList extends StatelessWidget {
   final ScrollController controller;
   final void Function(int index) onTap;
   final void Function(int index)? onLongPress;
+  final void Function(int index)? onMore;
 
   /// Moves a row in front of the one at `to`. Adds handles to drag the rows with.
   final void Function(int index, int to)? onMove;
@@ -34,18 +33,19 @@ class TrackList extends StatelessWidget {
     final key = ValueKey(model.keys[index]);
     final track = model.row(index);
     if (track == null) return SizedBox(key: key);
-    return _TrackTile(
+    return SongTile(
       key: key,
       track: track,
       selected: isSelected?.call(index),
       onTap: () => onTap(index),
       onLongPress: onLongPress == null ? null : () => onLongPress!(index),
+      onMore: onMore == null || isSelected != null ? null : () => onMore!(index),
       handle: onMove == null || isSelected != null
           ? null
           : ReorderableDragStartListener(
               index: index,
               child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 18),
                 child: Icon(Icons.drag_handle, semanticLabel: 'Move'),
               ),
             ),
@@ -58,7 +58,8 @@ class TrackList extends StatelessWidget {
       if (onMove case final onMove?)
         ReorderableListView.builder(
           scrollController: controller,
-          itemExtent: _rowHeight,
+          itemExtent: songHeight,
+          proxyDecorator: raisedRow,
           itemCount: model.length,
           buildDefaultDragHandles: false,
           // `to` counts without the moved row.
@@ -68,111 +69,21 @@ class TrackList extends StatelessWidget {
       else
         ListView.builder(
           controller: controller,
-          itemExtent: _rowHeight,
+          itemExtent: songHeight,
           itemCount: model.length,
           itemBuilder: _row,
         ),
       Positioned.fill(
         left: null,
-        child: _FastScroller(model: model, controller: controller),
+        child: _FastScroller(key: ObjectKey(controller), model: model, controller: controller),
       ),
     ],
   );
 }
 
-class _TrackTile extends StatelessWidget {
-  const _TrackTile({
-    super.key,
-    required this.track,
-    required this.onTap,
-    this.onLongPress,
-    this.selected,
-    this.handle,
-  });
-
-  final TrackRow track;
-  final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-
-  /// Null when songs are not being picked.
-  final bool? selected;
-  final Widget? handle;
-
-  static (IconData, String)? _place(TrackPlace place) => switch (place) {
-    TrackPlace.here => null,
-    TrackPlace.copying => (Icons.upload, 'Waiting to be copied to your computer'),
-    TrackPlace.both => (Icons.devices, 'Also on your computer'),
-    TrackPlace.computer => (Icons.computer, 'On your computer'),
-    TrackPlace.waiting => (Icons.downloading, 'Waiting to be downloaded'),
-    TrackPlace.downloaded => (Icons.download_done, 'Downloaded'),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final secondary = theme.textTheme.bodySmall!.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final byline = [track.artist, track.album].where((s) => s.isNotEmpty).join(' · ');
-    return InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 16, right: 28),
-        child: Row(
-          children: [
-            if (selected case final selected?) ...[
-              IgnorePointer(
-                child: Checkbox(value: selected, onChanged: (_) {}),
-              ),
-              const SizedBox(width: 4),
-            ],
-            Cover(path: track.cover, size: 48),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    track.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                  Text(byline, maxLines: 1, overflow: TextOverflow.ellipsis, style: secondary),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            if (_place(track.place) case (final icon, final label)?) ...[
-              Icon(icon, size: 16, color: secondary.color, semanticLabel: label),
-              const SizedBox(width: 6),
-            ],
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(formatDuration(Duration(milliseconds: track.durationMs)), style: secondary),
-                if (track.rating > 0)
-                  Text(
-                    '${track.rating}★',
-                    style: secondary,
-                    semanticsLabel: '${track.rating} of 5 stars',
-                  ),
-              ],
-            ),
-            ?handle,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Drag handle on the right edge. Shows the first letter of the track it is on.
 class _FastScroller extends StatefulWidget {
-  const _FastScroller({required this.model, required this.controller});
+  const _FastScroller({super.key, required this.model, required this.controller});
 
   final LibraryModel model;
   final ScrollController controller;
@@ -193,7 +104,7 @@ class _FastScrollerState extends State<_FastScroller> {
 
   String _letter(double offset) {
     if (widget.model.length == 0) return '';
-    final index = (offset / _rowHeight).round().clamp(0, widget.model.length - 1);
+    final index = (offset / songHeight).round().clamp(0, widget.model.length - 1);
     final track = widget.model.row(index);
     final text = switch (widget.model.order) {
       TrackOrder.artist => track?.artist,

@@ -1,20 +1,21 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'computer_controls.dart';
 import 'format.dart';
+import 'phone/parts.dart';
+import 'phone/phone_page.dart';
+import 'phone/phone_theme.dart';
 import 'phone_link.dart';
-import 'phone_player.dart';
 import 'platform.dart';
-import 'player_bar.dart';
 import 'rust/api/sync.dart';
+import 'settings/settings_page.dart';
+import 'theme.dart';
 
-/// The user's computer: what plays there, and copying songs between it and this phone.
+/// The user's computer: connecting it, and copying songs between it and this phone.
 class SyncPage extends StatefulWidget {
-  const SyncPage({super.key, required this.link, required this.player, this.code});
+  const SyncPage({super.key, required this.link, this.code});
 
   final PhoneLink link;
-  final PhonePlayer player;
 
   /// Pair with this code right away.
   final String? code;
@@ -59,7 +60,7 @@ class _SyncPageState extends State<SyncPage> {
     null => null,
     ProblemKind.unreachable =>
       'Your computer did not answer. Check that both devices are on the same Wi-Fi, and that '
-          'the firewall on your computer allows Music on private networks.',
+          'the firewall on your computer allows Sviri on private networks.',
     ProblemKind.codeRefused => 'This code was already used or is too old. Scan the new one.',
     _ => 'Could not connect: ${problem!.text}',
   };
@@ -79,121 +80,180 @@ class _SyncPageState extends State<SyncPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('My computer')),
-    body: ListenableBuilder(
-      listenable: link,
-      builder: (context, _) {
-        final state = link.state;
-        if (state == null) return const SizedBox.shrink();
-        final computer = state.computer;
-        final lostPairing = state.syncProblem?.kind == ProblemKind.notPaired;
-        return ListView(
-          children: [
-            if (_pairing) const LinearProgressIndicator(),
-            if (computer == null || lostPairing) ..._connect(lostPairing ? computer : null),
-            if (computer != null) ...[
-              ListTile(
-                leading: const Icon(Icons.computer),
-                title: Text(computer),
-                subtitle: Text(_syncText(state)),
-                trailing: IconButton(
-                  tooltip: 'Sync now',
-                  icon: const Icon(Icons.sync),
-                  onPressed: state.syncing ? null : link.syncNow,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: link,
+    builder: (context, _) {
+      final state = link.state;
+      if (state == null) return const Scaffold();
+      final computer = state.computer;
+      final lostPairing = state.syncProblem?.kind == ProblemKind.notPaired;
+      final pairing = computer == null || lostPairing;
+      return PhonePage(
+        title: computer == null ? 'Connect my computer' : 'My computer',
+        bottom: pairing ? _scan() : null,
+        children: [
+          if (computer != null) _computer(computer, state, lost: lostPairing),
+          if (pairing) ..._steps(lostPairing ? computer : null),
+          if (computer != null || state.downloaded > 0)
+            SettingsGroup(title: 'Copy songs to this phone', children: _downloads(state)),
+          if (computer != null) ...[
+            SettingsGroup(title: 'Copy songs to $computer', children: _uploads(state)),
+            SettingsGroup(
+              title: 'Connection',
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.link_off),
+                  title: const Text('Disconnect from this computer'),
+                  subtitle: const Text('Downloaded songs stay on this phone'),
+                  onTap: () => _confirm(
+                    'Songs you have downloaded stay on this phone. The others disappear from it.',
+                    'Disconnect',
+                    link.unpair,
+                  ),
                 ),
-              ),
-              if (state.comparing case final comparing?)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: LinearProgressIndicator(value: comparing),
-                ),
-              if (!lostPairing) ...[
-                OutputChoice(player: widget.player),
-                _Playing(player: widget.player),
               ],
-              const Divider(),
-            ],
-            if (computer != null || state.downloaded > 0) ...[
-              const _Heading('Copy songs to this phone'),
-              ..._downloads(state),
-            ],
-            if (computer != null) ...[
-              const _Heading('Copy songs to the computer'),
-              ..._uploads(state),
-            ],
-            if (computer != null) ...[
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.link_off),
-                title: const Text('Disconnect from this computer'),
-                onTap: () => _confirm(
-                  'Songs you have downloaded stay on this phone. The others disappear from it.',
-                  'Disconnect',
-                  link.unpair,
-                ),
-              ),
-            ],
+            ),
           ],
-        );
-      },
+        ],
+      );
+    },
+  );
+
+  Widget _computer(String name, PhoneState state, {required bool lost}) => Container(
+    margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    padding: const EdgeInsets.fromLTRB(20, 16, 8, 16),
+    decoration: BoxDecoration(color: SviriColors.burgundy, borderRadius: BorderRadius.circular(20)),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.laptop_rounded, size: 32, color: SviriColors.peach),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: onBurgundy,
+                    ),
+                  ),
+                  Text(
+                    lost ? 'No longer accepts this phone' : _syncText(state),
+                    style: const TextStyle(fontSize: 14.5, color: SviriColors.peach),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Sync now',
+              style: IconButton.styleFrom(foregroundColor: SviriColors.peach),
+              icon: const Icon(Icons.sync),
+              onPressed: state.syncing ? null : link.syncNow,
+            ),
+          ],
+        ),
+        if (state.comparing case final comparing?)
+          Padding(
+            padding: const EdgeInsets.only(top: 14, right: 12),
+            child: LinearProgressIndicator(
+              value: comparing,
+              color: SviriColors.peach,
+              backgroundColor: unplayed,
+            ),
+          ),
+      ],
     ),
   );
 
-  List<Widget> _connect(String? lost) => [
-    Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Text(
-        lost != null
-            ? '$lost no longer accepts this phone. Scan a new code to connect again.'
-            : 'Open Music on your computer, choose Phones, turn on the switch and scan the code. '
-                  'Both devices must be on the same Wi-Fi.',
-      ),
-    ),
-    Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: FilledButton.icon(
-        onPressed: _pairing ? null : () => _pair(Platform.scanCode),
-        icon: const Icon(Icons.qr_code_scanner),
-        label: Text(_pairing ? 'Connecting' : 'Scan the code'),
-      ),
-    ),
-    Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: TextButton(
-        onPressed: _pairing
-            ? null
-            : () => _pair(
-                () async => (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '',
-              ),
-        child: const Text('Paste a copied code'),
-      ),
-    ),
-    if (_pairingProblem case final problem?)
+  /// How to connect. [lost] is a computer that no longer accepts this phone.
+  List<Widget> _steps(String? lost) => [
+    if (lost == null)
+      Container(
+        height: 150,
+        margin: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        decoration: BoxDecoration(
+          color: SviriColors.burgundy,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 28,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(bottom: 22),
+              child: Icon(Icons.laptop_rounded, size: 104, color: SviriColors.peach),
+            ),
+            Padding(
+              padding: EdgeInsets.only(bottom: 38),
+              child: Icon(Icons.smartphone_rounded, size: 58, color: SviriColors.peach),
+            ),
+          ],
+        ),
+      )
+    else
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Text(problem, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+        child: Text(
+          '$lost no longer accepts this phone. Scan a new code to connect again.',
+          style: const TextStyle(fontSize: 16, height: 1.4),
+        ),
       ),
+    const _Step(1, 'Open Sviri on your computer and choose ', 'Phones', '.'),
+    const _Step(2, 'Turn on ', 'Let my phones control this computer', '.'),
+    const _Step(3, 'Scan the code it shows. Both devices must be on the same Wi-Fi.'),
   ];
+
+  Widget _scan() => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_pairing)
+          const Padding(padding: EdgeInsets.only(bottom: 14), child: LinearProgressIndicator()),
+        if (_pairingProblem case final problem?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Text(
+              problem,
+              style: TextStyle(fontSize: 15, color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        LargeButton(
+          label: _pairing ? 'Connecting' : 'Scan the code',
+          icon: Icons.qr_code_scanner,
+          onPressed: _pairing ? null : () => _pair(Platform.scanCode),
+        ),
+        TextButton(
+          onPressed: _pairing
+              ? null
+              : () => _pair(
+                  () async => (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '',
+                ),
+          child: const Text('Paste a copied code'),
+        ),
+      ],
+    ),
+  );
 
   List<Widget> _downloads(PhoneState state) {
     final download = state.download;
+    final more = state.computer != null && state.notDownloaded > state.waiting;
     return [
-      ListTile(
-        leading: const Icon(Icons.download_done),
-        title: Text(
-          state.downloaded == 0
-              ? 'Nothing downloaded yet'
-              : '${_songs(state.downloaded)} downloaded (${formatBytes(state.downloadedBytes)})',
-        ),
-        subtitle: const Text('To download a song or a search result, press and hold a song'),
-      ),
       ..._progress(download, 'Downloading', state.downloadProblem, link.cancelDownloads),
       if (download == null && state.downloadProblem != null && state.waiting > 0)
         ListTile(title: Text('${_songs(state.waiting)} still waiting. The next sync tries again.')),
-      if (state.computer != null && state.notDownloaded > state.waiting)
+      if (more)
         ListTile(
-          leading: const Icon(Icons.download),
+          leading: const Icon(Icons.download_rounded),
           title: const Text('Download everything'),
           subtitle: Text(
             '${_songs(state.notDownloaded)}, ${formatBytes(state.notDownloadedBytes)}',
@@ -209,33 +269,34 @@ class _SyncPageState extends State<SyncPage> {
         ListTile(
           leading: const Icon(Icons.delete_outline),
           title: const Text('Remove all downloads'),
+          subtitle: Text(
+            '${_songs(state.downloaded)}, ${formatBytes(state.downloadedBytes)} on this phone',
+          ),
           onTap: () => _confirm(
             'Remove ${_songs(state.downloaded)} from this phone? They stay on your computer.',
             'Remove',
             link.removeAllDownloads,
           ),
-        ),
+        )
+      else if (!more && download == null)
+        const ListTile(title: Text('Nothing to download')),
     ];
   }
 
   List<Widget> _uploads(PhoneState state) => [
-    ListTile(
-      leading: const Icon(Icons.upload_file),
-      title: Text(
-        state.onlyHere == 0
-            ? 'All songs of this phone are on the computer'
-            : '${_songs(state.onlyHere)} only on this phone (${formatBytes(state.onlyHereBytes)})',
-      ),
-      subtitle: const Text(
-        'To copy a song, press and hold it. To play it on the computer, just tap it.',
-      ),
-    ),
     ..._progress(state.upload, 'Copying', state.uploadProblem, link.cancelCopying),
-    if (state.onlyHere > 0 && state.upload == null)
+    if (state.onlyHere == 0)
+      const ListTile(
+        leading: Icon(Icons.check),
+        title: Text('All songs of this phone are on the computer'),
+      )
+    else if (state.upload == null)
       ListTile(
-        leading: const Icon(Icons.upload),
+        leading: const Icon(Icons.upload_rounded),
         title: const Text('Copy everything'),
-        subtitle: Text('${_songs(state.onlyHere)}, ${formatBytes(state.onlyHereBytes)}'),
+        subtitle: Text(
+          '${_songs(state.onlyHere)} only on this phone, ${formatBytes(state.onlyHereBytes)}',
+        ),
         onTap: () => _confirm(
           'Copy ${_songs(state.onlyHere)} to the computer? '
               'This takes ${formatBytes(state.onlyHereBytes)} there.',
@@ -260,7 +321,7 @@ class _SyncPageState extends State<SyncPage> {
       SyncProblem(kind: ProblemKind.noFolder) =>
         'The computer has no folder for songs from phones. Choose one there, under Phones.',
       SyncProblem(kind: ProblemKind.computerFull) => 'The computer has no space left',
-      SyncProblem(kind: ProblemKind.computerTooOld) => 'Update Music on the computer first',
+      SyncProblem(kind: ProblemKind.computerTooOld) => 'Update Sviri on the computer first',
       SyncProblem(:final text) => text,
     };
     if (running == null) {
@@ -270,7 +331,7 @@ class _SyncPageState extends State<SyncPage> {
     }
     return [
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
         child: LinearProgressIndicator(
           value: running.bytesTotal == 0 ? null : running.bytesDone / running.bytesTotal,
         ),
@@ -306,45 +367,56 @@ class _SyncPageState extends State<SyncPage> {
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
+class _Step extends StatelessWidget {
+  const _Step(this.number, this.text, [this.name = '', this.end = '']);
 
+  final int number;
   final String text;
+
+  /// Something to look for on the computer.
+  final String name;
+  final String end;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
-  );
-}
-
-/// What the computer plays, with buttons for it.
-class _Playing extends StatelessWidget {
-  const _Playing({required this.player});
-
-  final PhonePlayer player;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: player,
-    builder: (context, _) => player.computer == null
-        ? const SizedBox.shrink()
-        : Column(
-            children: [
-              ListTile(
-                title: Text(player.title!, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(
-                  player.error ?? player.artist ?? '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              ComputerModes(
-                player: player,
-                child: PlayerButtons(player: player),
-              ),
-              ComputerVolume(player: player),
-            ],
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 14,
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: context.quietButton, shape: BoxShape.circle),
+          child: Text(
+            '$number',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: context.colors.primary,
+            ),
           ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: text),
+                  TextSpan(
+                    text: name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(text: end),
+                ],
+              ),
+              style: const TextStyle(fontSize: 16, height: 1.45),
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }

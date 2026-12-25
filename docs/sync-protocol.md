@@ -52,6 +52,7 @@ Android apps must hold a `MulticastLock` while looking. iOS must use the system'
 | `GET /v1/tracks/{id}/file` | The file. Supports `Range` and `If-Range`, with a strong `ETag` |
 | `GET /v1/tracks/{id}/hash` | `{"version", "blake3"}` of the whole file |
 | `GET /v1/tracks/{id}/sound` | `{"version", "sound"}`. The text is the same for two files with the same sound, whatever their tags. Compare it, do not take it apart |
+| `GET /v1/tracks/{id}/picture` | The cover in its full size, as it is in the song. 404 if it has none |
 | `GET /v1/tracks/{id}/lyrics` | `{"lyrics"}`, null when it has none |
 | `POST /v1/uploads` | Offers a song of the phone: `{"name", "size", "blake3", "duration_ms", "sound"}`. The answer is `{"track"}` if the desktop has it, or else `{"id", "received"}` |
 | `PUT /v1/uploads/{id}?offset=` | A piece of the file, at most 1 MiB |
@@ -76,7 +77,7 @@ The phone sends the library id and cursor it last saw. The answer holds changed 
 
 The phone applies everything in one transaction, so it never shows half a sync.
 
-File paths are never sent, only the file extension.
+Of the path of a file, only the part from the library folder on is sent, such as `Music/Road Trips/01.mp3` for `D:\Private\Music\Road Trips\01.mp3`. The phone shows its folders. Adding or removing a library folder can change that part, so it counts as a change of every track.
 
 ## Tracks on the phone
 

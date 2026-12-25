@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/phone_page.dart';
 import '../settings.dart';
 import 'settings_page.dart';
 
@@ -16,17 +17,42 @@ class AppearanceGroup extends StatelessWidget {
     children: [
       ListenableBuilder(
         listenable: settings,
-        builder: (context, _) => ChoiceTile(
-          title: 'Theme',
+        builder: (context, _) => SettingsCards.of(context)
+            ? _segments(context)
+            : ChoiceTile(
+                title: 'Theme',
+                value: settings.get(themeSetting),
+                choices: const {
+                  ThemeMode.dark: 'Black',
+                  ThemeMode.light: 'Light',
+                  ThemeMode.system: 'Same as the system',
+                },
+                onChanged: (theme) => settings.set(themeSetting, theme),
+              ),
+      ),
+    ],
+  );
+
+  Widget _segments(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(left: 4),
+          child: Text('Theme', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+        ),
+        SegmentedChoice(
           value: settings.get(themeSetting),
           choices: const {
             ThemeMode.dark: 'Black',
             ThemeMode.light: 'Light',
-            ThemeMode.system: 'Same as the system',
+            ThemeMode.system: 'System',
           },
           onChanged: (theme) => settings.set(themeSetting, theme),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
