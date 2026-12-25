@@ -12,7 +12,9 @@ use std::error::Error;
 use std::io::{Read, Write};
 use std::path::Path;
 
-use music_update::{RELEASE_KEYS, Release, check_installer, measure, new_secret_key, open, public_key, sign};
+use music_update::{
+    LIBRARY, RELEASE_KEYS, Release, check_installer, measure, new_secret_key, open, public_key, sign,
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,6 +34,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 size,
                 sha256,
                 notes: notes.trim().into(),
+                library: LIBRARY,
             };
             let signed = sign(&release, &secret)?;
             // Catches a mistake here before users would.
