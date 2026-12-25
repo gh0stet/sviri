@@ -4,6 +4,7 @@
 //! the crate build on machines without libmpv.
 
 use std::ffi::{c_char, c_int, c_ulong, c_void};
+use std::mem::ManuallyDrop;
 use std::path::Path;
 
 use libloading::Library;
@@ -67,8 +68,9 @@ macro_rules! api {
     ($($field:ident = $symbol:literal: fn($($arg:ty),*) $(-> $ret:ty)?;)*) => {
         pub struct Api {
             $(pub $field: unsafe extern "C" fn($($arg),*) $(-> $ret)?,)*
-            /// Keeps the function pointers above valid.
-            _library: Library,
+            /// Never unloaded. The function pointers above stay valid, and so does the code that
+            /// libmpv's own threads run: some still finish after `mpv_terminate_destroy`.
+            _library: ManuallyDrop<Library>,
         }
 
         impl Api {
@@ -80,7 +82,7 @@ macro_rules! api {
                     let library = Library::new(path).map_err(error)?;
                     let api = Self {
                         $($field: *library.get($symbol).map_err(error)?,)*
-                        _library: library,
+                        _library: ManuallyDrop::new(library),
                     };
                     let version = (api.version)() as u32;
                     match (version >> 16, version & 0xffff) {

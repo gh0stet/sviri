@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show File;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/android_player.dart';
@@ -117,7 +118,47 @@ class MusicApp extends StatelessWidget {
         theme: _light,
         darkTheme: _dark,
         themeMode: settings?.get(themeSetting),
+        builder: (context, child) => _SystemBars(child: child!),
         home: home,
+      ),
+    );
+  }
+}
+
+/// Android colours its bars for the theme of the system, but the app can have another one.
+class _SystemBars extends StatelessWidget {
+  const _SystemBars({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final icons = theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark;
+    final bottom = MediaQuery.viewPaddingOf(context).bottom;
+    return AnnotatedRegion(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: icons,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: icons,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Stack(
+        children: [
+          child,
+          // Behind the three buttons. The line for gestures is lower and needs nothing.
+          if (bottom >= 40)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: bottom,
+              child: IgnorePointer(
+                child: ColoredBox(color: theme.colorScheme.surface.withValues(alpha: 0.8)),
+              ),
+            ),
+        ],
       ),
     );
   }

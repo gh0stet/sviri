@@ -128,8 +128,8 @@ begin
   end;
   Result := True;
   while Result and CheckForMutexes('{#AppIsOpen}') do
-    Result := SuppressibleMsgBox('{#Name} is open. Close it, then choose OK to go on.'
-      #13#10#13#10 'If you see no window, right-click its icon next to the clock and choose Quit.',
+    Result := SuppressibleMsgBox('{#Name} is open. Close it, then choose OK to go on.' #13#10#13#10
+      'If you see no window, right-click its icon next to the clock and choose Quit.',
       mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
 end;
 

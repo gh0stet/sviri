@@ -60,7 +60,8 @@ impl Library {
     /// same order.
     pub fn gains(&self, tracks: &[i64]) -> Result<Vec<(Option<f64>, Option<f64>)>> {
         let conn = self.reader();
-        let mut stmt = conn.prepare_cached("SELECT track_gain_db, album_gain_db FROM tracks WHERE id = ?1")?;
+        let mut stmt =
+            conn.prepare_cached("SELECT track_gain_db, album_gain_db FROM tracks WHERE id = ?1")?;
         tracks
             .iter()
             .map(|id| {

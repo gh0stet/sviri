@@ -10,6 +10,16 @@
 #include "start_entry.h"
 #include "utils.h"
 
+namespace {
+
+// Flutter wakes up every 14 ms for touchpad gestures, also without a visible
+// window. The number and interval are from flutter_window.cc in its engine. If
+// they change there, this does nothing.
+constexpr UINT_PTR kGestureTimer = 1;
+constexpr UINT kGestureTimerMs = 14;
+
+}  // namespace
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
                              bool start_in_tray)
     : project_(project), start_in_tray_(start_in_tray) {}
@@ -41,6 +51,9 @@ bool FlutterWindow::OnCreate() {
   tray_ = std::make_unique<Tray>(
       GetHandle(), icon, [this](Tray::Command c) { OnTrayCommand(c); });
   tray_->SetEnabled(start_in_tray_);
+  if (start_in_tray_) {
+    SetIdle(true);
+  }
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "music_app/tray",
       &flutter::StandardMethodCodec::GetInstance());
@@ -132,6 +145,19 @@ void FlutterWindow::Open() {
   ::SetForegroundWindow(window);
 }
 
+void FlutterWindow::SetIdle(bool idle) {
+  if (!flutter_controller_ || idle == idle_) {
+    return;
+  }
+  HWND view = flutter_controller_->view()->GetNativeWindow();
+  if (idle) {
+    idle_ = ::KillTimer(view, kGestureTimer);
+  } else {
+    ::SetTimer(view, kGestureTimer, kGestureTimerMs, nullptr);
+    idle_ = false;
+  }
+}
+
 LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
@@ -148,6 +174,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     quitting_ = true;
     if (lparam & ENDSESSION_CLOSEAPP) {
       ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+    }
+  }
+  if (message == WM_WINDOWPOSCHANGED) {
+    const UINT flags = reinterpret_cast<const WINDOWPOS*>(lparam)->flags;
+    if (flags & (SWP_SHOWWINDOW | SWP_HIDEWINDOW)) {
+      SetIdle(flags & SWP_HIDEWINDOW);
     }
   }
   if (message == WM_COPYDATA && HandleOpenFile(lparam)) {

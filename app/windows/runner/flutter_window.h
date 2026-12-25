@@ -37,6 +37,9 @@ class FlutterWindow : public Win32Window {
   // Brings the window to the front, also out of the tray.
   void Open();
 
+  // Uses as little of the processor as possible while the window is hidden.
+  void SetIdle(bool idle);
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -49,6 +52,7 @@ class FlutterWindow : public Win32Window {
 
   // Closing the window ends the app, even with the icon in the tray.
   bool quitting_ = false;
+  bool idle_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
