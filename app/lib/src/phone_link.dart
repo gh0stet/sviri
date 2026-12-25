@@ -37,7 +37,10 @@ class PhoneLink extends ChangeNotifier {
       _model.refreshRows();
     }
     // Android stops the app soon after the screen is off, unless a service says what it is doing.
-    if (next.download != null && last?.download == null) unawaited(Platform.keepDownloading());
+    final starts =
+        (next.download != null && last?.download == null) ||
+        (next.upload != null && last?.upload == null);
+    if (starts) unawaited(Platform.keepDownloading());
     notifyListeners();
   }
 
@@ -54,6 +57,12 @@ class PhoneLink extends ChangeNotifier {
   Future<void> removeDownloads(Int64List ids) => _sync.removeDownloads(ids: ids);
   Future<void> removeAllDownloads() => _sync.removeAllDownloads();
   Future<void> cancelDownloads() => _sync.cancelDownloads();
+
+  /// Copies songs from this phone to the computer. Those that it has already are left out.
+  Future<void> copyToComputer(Int64List ids) => _sync.copyToComputer(ids: ids);
+  Future<void> copyAllToComputer() => _sync.copyAllToComputer();
+  Future<void> doNotCopy(Int64List ids) => _sync.doNotCopy(ids: ids);
+  Future<void> cancelCopying() => _sync.cancelCopying();
 
   @override
   void dispose() {

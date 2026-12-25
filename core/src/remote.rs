@@ -10,6 +10,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::catalog::{CatalogChanges, CatalogTrack};
 use crate::index::store;
 use crate::tags::Tags;
+use crate::uploads::ONLY_HERE;
 use crate::{Error, Library, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +35,10 @@ pub struct RemoteTrack {
 pub enum Availability {
     /// An ordinary file on this device that the app did not download.
     Own,
+    /// The same, waiting to be copied to the desktop.
+    Uploading,
+    /// The user's own file, and the desktop has the song too.
+    Both,
     /// Only on the desktop.
     Desktop,
     /// Only on the desktop, and waiting to be downloaded.
@@ -51,6 +56,9 @@ pub struct OfflineSummary {
     pub not_downloaded_bytes: i64,
     /// Tracks for [`Library::pending_downloads`].
     pub waiting: usize,
+    /// The user's own songs that the desktop does not have. All of them without a desktop.
+    pub only_here: usize,
+    pub only_here_bytes: i64,
 }
 
 const REMOTE_COLUMNS: &str = "r.track_id, iif(r.gone, NULL, r.remote_id), r.version, r.extension, t.size, \
@@ -120,6 +128,7 @@ impl Library {
         let tx = conn.transaction()?;
         release_desktop(&tx)?;
         tx.execute("DELETE FROM sync_source", [])?;
+        tx.execute("DELETE FROM uploads", [])?;
         hide_gone(&tx)?;
         tx.commit()?;
         Ok(())
@@ -180,22 +189,30 @@ impl Library {
     pub fn availability(&self, id: i64) -> Result<Availability> {
         let conn = self.reader();
         let mut stmt = conn.prepare_cached(
-            "SELECT CASE WHEN own_duration_ms IS NOT NULL THEN 0
+            "SELECT CASE WHEN own_duration_ms IS NOT NULL THEN 4
                          WHEN local_version IS NOT NULL THEN 3
                          WHEN wanted THEN 2 ELSE 1 END
-             FROM remote_tracks WHERE track_id = ?1",
+             FROM remote_tracks WHERE track_id = ?1
+             UNION ALL SELECT 5 FROM uploads WHERE track_id = ?1",
         )?;
         let state: Option<i64> = stmt.query_row([id], |r| r.get(0)).optional()?;
         Ok(match state {
             Some(1) => Availability::Desktop,
             Some(2) => Availability::Waiting,
             Some(3) => Availability::Downloaded,
+            Some(4) => Availability::Both,
+            Some(5) => Availability::Uploading,
             _ => Availability::Own,
         })
     }
 
     pub fn offline_summary(&self) -> Result<OfflineSummary> {
         let conn = self.reader();
+        let (only_here, only_here_bytes) = conn
+            .prepare_cached(&format!(
+                "SELECT count(*), coalesce(sum(t.size), 0) FROM tracks t WHERE {ONLY_HERE}"
+            ))?
+            .query_row([], |r| Ok((r.get::<_, i64>(0)? as usize, r.get(1)?)))?;
         let mut stmt = conn.prepare_cached(
             "SELECT count(r.local_version), coalesce(sum(iif(r.local_version IS NULL, 0, t.size)), 0),
                     count(*) - count(r.local_version),
@@ -211,6 +228,8 @@ impl Library {
                 not_downloaded: r.get::<_, i64>(2)? as usize,
                 not_downloaded_bytes: r.get(3)?,
                 waiting: r.get::<_, i64>(4)? as usize,
+                only_here,
+                only_here_bytes,
             })
         })?)
     }

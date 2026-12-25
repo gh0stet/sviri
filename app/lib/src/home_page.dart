@@ -178,20 +178,27 @@ class _HomePageState extends State<HomePage> {
           title: 'Select several songs',
           run: () => _selection.start(key: key),
         ),
-        ..._downloadActions(track),
+        ..._transferActions(track),
       ],
     );
   }
 
-  /// Downloads for one song, or for the whole list on screen.
-  List<SheetAction> _downloadActions(TrackRow track) {
+  /// Moves one song, or the whole list on screen, between this phone and the computer.
+  List<SheetAction> _transferActions(TrackRow track) {
     final link = widget.link;
     final (one, all) = (Int64List.fromList([track.id]), model.ids);
     SheetAction action(IconData icon, String title, Future<void> Function() run) =>
         (icon: icon, title: title, run: () => orShowError(context, run));
     return [
       ...switch (track.place) {
-        TrackPlace.here => const [],
+        TrackPlace.here => [
+          if (link.paired)
+            action(Icons.upload, 'Copy to my computer', () => link.copyToComputer(one)),
+        ],
+        TrackPlace.copying => [
+          action(Icons.close, 'Do not copy to my computer', () => link.doNotCopy(one)),
+        ],
+        TrackPlace.both => const [],
         TrackPlace.computer => [action(Icons.download, 'Download', () => link.download(one))],
         TrackPlace.waiting => [
           action(Icons.close, 'Do not download', () => link.removeDownloads(one)),
@@ -207,6 +214,12 @@ class _HomePageState extends State<HomePage> {
           () => link.download(all),
         ),
     ];
+  }
+
+  /// Starts [transfer] for the picked songs. It leaves out those that are there already.
+  Future<void> _transfer(Future<void> Function(Int64List) transfer) async {
+    await orShowError(context, () => transfer(_selection.tracks(model)));
+    _selection.end();
   }
 
   void _back() {
@@ -246,6 +259,8 @@ class _HomePageState extends State<HomePage> {
                         _selection.end();
                       }
                     : null,
+                onCopy: widget.link.paired ? () => _transfer(widget.link.copyToComputer) : null,
+                onDownload: widget.link.paired ? () => _transfer(widget.link.download) : null,
               )
             else if (_inPlaylist)
               PlaylistHeader(

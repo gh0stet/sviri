@@ -31,7 +31,8 @@ void main() {
       final file = File('${music.path}/$name.wav');
       await file.writeAsBytes(tone(20, artist: 'Testers', album: album));
     }
-    FileSelectorPlatform.instance = FakeDialogs(music.path);
+    final dialogs = FakeDialogs(music.path);
+    FileSelectorPlatform.instance = dialogs;
 
     await RustLib.init();
     final page = await openHome(
@@ -126,6 +127,32 @@ void main() {
     // Nobody presses anything here: the folder is watched.
     await File('${music.path}/Delta.wav').writeAsBytes(tone(1));
     await waitFor(tester, 'the new song', () => shows('4 songs') && shows('Delta'));
+
+    // A second folder, like a USB drive that is pulled out and comes back.
+    final drive = await Directory('${dir.path}/Drive').create();
+    await File('${drive.path}/Echo.wav').writeAsBytes(tone(2));
+    await File('${drive.path}/Broken.flac').writeAsString('no music');
+    dialogs.answer = drive.path;
+    await tester.tap(find.byTooltip('Add a folder'));
+    await waitFor(tester, 'the drive', () => shows('5 songs') && shows('1 file could not be read'));
+    final unplugged = find.byTooltip('The drive with this song is not connected');
+    expect(unplugged, findsNothing);
+    final away = await drive.rename('${dir.path}/Away');
+    await waitFor(tester, 'the empty slot', () => shows('Not connected'));
+    expect(shows('5 songs'), isTrue);
+    expect(unplugged, findsOneWidget);
+    await away.rename(drive.path);
+    await waitFor(tester, 'the drive again', () => !shows('Not connected'));
+    expect(unplugged, findsNothing);
+    await tester.tap(find.byTooltip('More about Folders'));
+    await tester.pumpAndSettle();
+    expect(shows('Show the scan log'), isTrue);
+    await tester.tap(find.text('Scan again'));
+    await tester.pumpAndSettle();
+    await waitFor(tester, 'the end of the scan', () => !shows('Stop the scan'));
+    expect(shows('5 songs'), isTrue);
+    await tester.tap(find.byTooltip('Remove from the library. The files stay on your disk.').first);
+    await waitFor(tester, 'the first folder', () => shows('4 songs'));
 
     await tester.tap(find.byTooltip('Remove from the library. The files stay on your disk.'));
     await waitFor(tester, 'the first-run page', () => shows('Choose a folder'));

@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'playlists.dart';
 import 'tags.dart';
 
-// These functions are ignored because they are not marked as `pub`: `cover`, `row`, `send_summary`, `send`, `shared_library`
+// These functions are ignored because they are not marked as `pub`: `cover`, `row`, `send_summary`, `send`, `shared_library`, `with_reasons`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MusicLibrary>>
 abstract class MusicLibrary implements RustOpaqueInterface {
@@ -26,6 +26,8 @@ abstract class MusicLibrary implements RustOpaqueInterface {
   /// All artists by name.
   Future<List<Artist>> artists();
 
+  /// Keeps what was read so far. Changes in the folders do not start another scan until the next
+  /// call of [`MusicLibrary::scan`].
   void cancelScan();
 
   /// How many tracks match the rules now.
@@ -100,6 +102,9 @@ abstract class MusicLibrary implements RustOpaqueInterface {
 
   /// Makes the library match `paths` exactly.
   Stream<ScanUpdate> scanFiles({required List<String> paths});
+
+  /// The file that says what the last scans did.
+  String scanLog();
 
   Future<Int64List> search({required String text});
 
@@ -235,6 +240,10 @@ class ScanSummary {
   /// Folders that could not be reached, such as an unplugged drive.
   final List<String> unavailable;
 
+  /// Folders that are there but could not be read, each with the reason.
+  final List<String> unreadable;
+  final bool cancelled;
+
   const ScanSummary({
     required this.added,
     required this.updated,
@@ -242,6 +251,8 @@ class ScanSummary {
     required this.missing,
     required this.failed,
     required this.unavailable,
+    required this.unreadable,
+    required this.cancelled,
   });
 
   @override
@@ -251,7 +262,9 @@ class ScanSummary {
       unchanged.hashCode ^
       missing.hashCode ^
       failed.hashCode ^
-      unavailable.hashCode;
+      unavailable.hashCode ^
+      unreadable.hashCode ^
+      cancelled.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -263,26 +276,42 @@ class ScanSummary {
           unchanged == other.unchanged &&
           missing == other.missing &&
           failed == other.failed &&
-          unavailable == other.unavailable;
+          unavailable == other.unavailable &&
+          unreadable == other.unreadable &&
+          cancelled == other.cancelled;
 }
 
 class ScanUpdate {
+  /// The folder that is being searched. Missing once all songs are found and are being read.
+  final String? folder;
+
+  /// Songs found so far, new or not.
+  final int found;
   final int done;
   final int total;
 
   /// Set on the last update.
   final ScanSummary? summary;
 
-  const ScanUpdate({required this.done, required this.total, this.summary});
+  const ScanUpdate({
+    this.folder,
+    required this.found,
+    required this.done,
+    required this.total,
+    this.summary,
+  });
 
   @override
-  int get hashCode => done.hashCode ^ total.hashCode ^ summary.hashCode;
+  int get hashCode =>
+      folder.hashCode ^ found.hashCode ^ done.hashCode ^ total.hashCode ^ summary.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ScanUpdate &&
           runtimeType == other.runtimeType &&
+          folder == other.folder &&
+          found == other.found &&
           done == other.done &&
           total == other.total &&
           summary == other.summary;
@@ -292,8 +321,14 @@ enum TrackOrder { title, artist, album, recentlyAdded }
 
 /// Where the sound of a track is.
 enum TrackPlace {
-  /// An ordinary file on this device.
+  /// An ordinary file on this device. The paired computer does not have the song.
   here,
+
+  /// The same, waiting to be copied to the paired computer.
+  copying,
+
+  /// An ordinary file on this device, and the paired computer has the song too.
+  both,
 
   /// Only on the paired computer.
   computer,
@@ -312,6 +347,9 @@ class TrackRow {
   final String? cover;
   final TrackPlace place;
 
+  /// Its disk is unplugged.
+  final bool unavailable;
+
   /// 1 to 5 stars, or 0 when not rated.
   final int rating;
   final int playCount;
@@ -324,6 +362,7 @@ class TrackRow {
     required this.durationMs,
     this.cover,
     required this.place,
+    required this.unavailable,
     required this.rating,
     required this.playCount,
   });
@@ -337,6 +376,7 @@ class TrackRow {
       durationMs.hashCode ^
       cover.hashCode ^
       place.hashCode ^
+      unavailable.hashCode ^
       rating.hashCode ^
       playCount.hashCode;
 
@@ -352,6 +392,7 @@ class TrackRow {
           durationMs == other.durationMs &&
           cover == other.cover &&
           place == other.place &&
+          unavailable == other.unavailable &&
           rating == other.rating &&
           playCount == other.playCount;
 }

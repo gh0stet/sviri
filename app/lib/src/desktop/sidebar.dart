@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +16,14 @@ Future<void> pickFolder(LibraryModel model) async {
   // Null when the user closed the dialog.
   final path = await getDirectoryPath(confirmButtonText: 'Add folder');
   if (path != null) await model.addFolder(path);
+}
+
+/// Shows the log in the file manager, from where the user can send it.
+Future<void> showScanLog(LibraryModel model) async {
+  final log = File(model.library.scanLog());
+  await (Platform.isWindows
+      ? Process.run('explorer.exe', ['/select,', log.path])
+      : Process.run('xdg-open', [log.parent.path]));
 }
 
 /// The lists of the library, the playlists, and the folders the library is made of.
@@ -126,6 +136,10 @@ class Sidebar extends StatelessWidget {
                       title: 'Folders',
                       tooltip: 'Add a folder',
                       onAdd: (_) => pickFolder(model),
+                      onMenu: (position) => showContextMenu(context, position, [
+                        menuItem('Scan again', model.rescan),
+                        menuItem('Show the scan log', () => showScanLog(model)),
+                      ]),
                     ),
                     for (final folder in model.folders)
                       _FolderTile(
@@ -160,13 +174,26 @@ class Sidebar extends StatelessWidget {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading({required this.title, required this.tooltip, required this.onAdd});
+  const _Heading({required this.title, required this.tooltip, required this.onAdd, this.onMenu});
 
   final String title;
   final String tooltip;
 
   /// Called with the place of the button on the screen.
   final ValueChanged<Offset> onAdd;
+  final ValueChanged<Offset>? onMenu;
+
+  Widget _button(IconData icon, String tooltip, ValueChanged<Offset> onPressed) => Builder(
+    builder: (context) => IconButton(
+      tooltip: tooltip,
+      iconSize: 20,
+      icon: Icon(icon),
+      onPressed: () {
+        final button = context.findRenderObject()! as RenderBox;
+        onPressed(button.localToGlobal(button.size.bottomLeft(Offset.zero)));
+      },
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -174,17 +201,8 @@ class _Heading extends StatelessWidget {
     child: Row(
       children: [
         Expanded(child: Text(title, style: Theme.of(context).textTheme.labelMedium)),
-        Builder(
-          builder: (context) => IconButton(
-            tooltip: tooltip,
-            iconSize: 20,
-            icon: const Icon(Icons.add),
-            onPressed: () {
-              final button = context.findRenderObject()! as RenderBox;
-              onAdd(button.localToGlobal(button.size.bottomLeft(Offset.zero)));
-            },
-          ),
-        ),
+        if (onMenu case final onMenu?) _button(Icons.more_horiz, 'More about $title', onMenu),
+        _button(Icons.add, tooltip, onAdd),
       ],
     ),
   );
@@ -237,11 +255,20 @@ class _Status extends StatelessWidget {
           if (model.busy) const LinearProgressIndicator(),
           Tooltip(
             message: [
-              ...model.unreadableFiles.take(20),
-              if (model.unreadableFiles.length > 20) '…',
+              ...model.unreadable.take(20),
+              if (model.unreadable.length > 20) '…',
             ].join('\n'),
-            child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+            child: Text(
+              text,
+              maxLines: 6,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
+          if (model.scanning)
+            TextButton(onPressed: model.stopScan, child: const Text('Stop the scan'))
+          else if (model.scanStopped)
+            TextButton(onPressed: model.rescan, child: const Text('Scan again')),
         ],
       ),
     );

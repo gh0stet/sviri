@@ -23,8 +23,8 @@ import 'package:music_app/src/rust/frb_generated.dart';
 import 'package:music_app/src/settings.dart';
 
 /// The smallest sound file that the library accepts.
-List<int> _wav() {
-  final data = ByteData(44 + 8000);
+List<int> _wav({int seconds = 1}) {
+  final data = ByteData(44 + 8000 * seconds);
   void text(int at, String text) => data.buffer.asUint8List(at).setAll(0, ascii.encode(text));
   text(0, 'RIFF');
   data.setUint32(4, data.lengthInBytes - 8, Endian.little);
@@ -35,7 +35,7 @@ List<int> _wav() {
   data.setUint32(28, 8000, Endian.little);
   data.setUint32(32, 1 | 8 << 16, Endian.little);
   text(36, 'data');
-  data.setUint32(40, 8000, Endian.little);
+  data.setUint32(40, 8000 * seconds, Endian.little);
   return data.buffer.asUint8List();
 }
 
@@ -262,6 +262,24 @@ void main() {
     await tester.tap(find.text('Songs'));
     await waitFor(tester, 'the whole list', () => !model.arrangeable && model.length == 3);
 
+    // A song of the phone's own goes to the computer, and is one song with its copy afterwards.
+    await tester.runAsync(() async {
+      final own = await Directory('${dir.path}/own').create();
+      await File('${own.path}/Delta.wav').writeAsBytes(_wav(seconds: 2));
+      await phone.addFolder(path: own.path);
+      await phone.scan().drain<void>();
+      await model.reload();
+    });
+    await waitFor(tester, 'the new song', () => shows('Delta'));
+    await tester.longPress(find.text('Delta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy to my computer'));
+    await waitFor(tester, 'the copy', () => find.byIcon(Icons.devices).evaluate().isNotEmpty);
+    expect(File('${dir.path}/music/From phone/Delta.wav').existsSync(), isTrue);
+    expect(model.length, 4);
+    await tester.runAsync(() => sharing.setPhoneFolder('${dir.path}/own'));
+    expect(sharing.error, isNull);
+
     // Removing the phone on the computer locks it out. It says so, and keeps its download.
     await tester.tap(find.byTooltip('Remove this phone. It keeps the songs it has downloaded.'));
     await waitFor(tester, 'the removal', () => !shows('Test phone'));
@@ -271,8 +289,8 @@ void main() {
     await tester.tap(find.text('Disconnect from this computer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect'));
-    await waitFor(tester, 'the end', () => !link.paired && model.length == 1);
-    expect(model.row(0)!.title, 'Bravo');
+    await waitFor(tester, 'the end', () => !link.paired && model.length == 2);
+    expect([for (var i = 0; i < 2; i++) model.row(i)!.title], ['Bravo', 'Delta']);
 
     await tester.runAsync(() => sharing.setOn(false));
     await tester.pumpWidget(const SizedBox());

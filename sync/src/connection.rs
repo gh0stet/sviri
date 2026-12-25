@@ -152,6 +152,10 @@ impl Desktop {
             StatusCode::FORBIDDEN => Err(Error::PairingRefused),
             StatusCode::NOT_FOUND => Err(Error::NotFound),
             StatusCode::SERVICE_UNAVAILABLE => Err(Error::Unavailable),
+            StatusCode::CONFLICT => Err(Error::NoFolder),
+            StatusCode::INSUFFICIENT_STORAGE => Err(Error::DesktopFull),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE => Err(Error::Refused),
+            StatusCode::UNPROCESSABLE_ENTITY => Err(Error::Damaged),
             status => Err(protocol(status)),
         }
     }
@@ -228,7 +232,7 @@ pub async fn read(answer: Response<Incoming>) -> Result<Bytes> {
     Ok(body.map_err(|_| Error::Unreachable)?.to_bytes())
 }
 
-async fn json<T: DeserializeOwned>(answer: Response<Incoming>) -> Result<T> {
+pub async fn json<T: DeserializeOwned>(answer: Response<Incoming>) -> Result<T> {
     serde_json::from_slice(&read(answer).await?).map_err(protocol)
 }
 

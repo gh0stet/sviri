@@ -2,6 +2,7 @@
 <resources>
     <string name="downloads">Downloads</string>
     <string name="downloading">Downloading music</string>
+    <string name="copying">Copying music to your computer</string>
     <string name="waiting">Waiting for your computer</string>
     <string name="cancel">Cancel</string>
     <plurals name="songs_left">

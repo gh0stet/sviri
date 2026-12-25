@@ -284,6 +284,16 @@ const MIGRATIONS: &[&str] = &[
         lyrics   TEXT
     );
     ",
+    // 5: copying songs to the desktop
+    "
+    -- Songs of this phone that the user wants on the desktop as well.
+    CREATE TABLE uploads (track_id INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE);
+    ",
+    // 6: disks that change their drive letter
+    "
+    -- Serial number of the disk that the folder is on. NULL where the system cannot tell.
+    ALTER TABLE folders ADD COLUMN disk INTEGER;
+    ",
 ];
 
 pub fn open_writer(file: &Path) -> Result<Connection> {

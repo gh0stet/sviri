@@ -79,7 +79,7 @@ pub fn fill(
 
     let mut done = 0;
     while done < count {
-        progress(ScanProgress { done, total: count });
+        progress(ScanProgress { found: count, done, total: count, folder: None });
         let batch = done..(done + BATCH).min(count);
         let made: Vec<(String, String)> = batch
             .clone()
@@ -102,7 +102,7 @@ pub fn fill(
         tx.commit()?;
         done = batch.end;
     }
-    progress(ScanProgress { done, total: count });
+    progress(ScanProgress { found: count, done, total: count, folder: None });
     Ok(())
 }
 

@@ -10,7 +10,7 @@ use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Extension, Json, Router};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
@@ -26,6 +26,7 @@ use tokio_util::io::ReaderStream;
 use crate::discovery::Announcement;
 use crate::pairing::Invitation;
 use crate::range::{self, Part};
+use crate::receive::{self, Inbox};
 use crate::state::{decode, encode, load, random_text, save};
 use crate::tls::{self, Fingerprint};
 use crate::{DEFAULT_PORT, Error, Result};
@@ -79,8 +80,9 @@ struct Saved {
     devices: Vec<Device>,
 }
 
-struct Shared {
-    library: Arc<Library>,
+pub struct Shared {
+    pub library: Arc<Library>,
+    pub inbox: Inbox,
     name: String,
     file: PathBuf,
     saved: Mutex<Saved>,
@@ -137,6 +139,7 @@ impl Server {
         let port = listener.local_addr()?.port();
         let shared = Arc::new(Shared {
             library,
+            inbox: Inbox::new(dir.join("uploads"))?,
             name: name.to_owned(),
             file,
             saved: Mutex::new(saved),
@@ -171,6 +174,18 @@ impl Server {
 
     pub fn devices(&self) -> Vec<Device> {
         lock(&self.shared.saved).devices.clone()
+    }
+
+    /// Where songs from phones go. It must be in one of the library's folders. Without one, it is a
+    /// folder inside the first of them.
+    pub fn set_upload_folder(&self, folder: Option<PathBuf>) {
+        self.shared.inbox.set_folder(folder);
+    }
+
+    /// Where songs from phones go now. `None` if there is no such folder, or its drive is not
+    /// connected. Phones are told so.
+    pub fn upload_folder(&self) -> Result<Option<PathBuf>> {
+        Ok(self.shared.inbox.folder(&self.shared.library)?)
     }
 
     /// The phone is refused from its next request on.
@@ -279,13 +294,16 @@ fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/tracks/{id}/sound", get(track_sound))
         .route("/v1/tracks/{id}/lyrics", get(track_lyrics))
         .route("/v1/covers/{key}", get(cover))
+        .route("/v1/uploads", post(receive::offer))
+        .route("/v1/uploads/{id}", put(receive::piece))
+        .route("/v1/uploads/{id}/finish", post(receive::finish))
         .route_layer(axum::middleware::from_fn_with_state(shared.clone(), authorize))
         .route("/v1/pair", post(pair))
         .layer(DefaultBodyLimit::max(SMALL_BODY))
         .with_state(shared)
 }
 
-type Answer<T> = std::result::Result<T, StatusCode>;
+pub type Answer<T> = std::result::Result<T, StatusCode>;
 
 /// Runs database and file work where it cannot hold up other connections.
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Answer<T> {

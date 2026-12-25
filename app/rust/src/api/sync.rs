@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use anyhow::{Context, Result, anyhow};
 use flutter_rust_bridge::frb;
 use music_core::{Library, Lyrics, Track};
-use music_sync::{Activity, Error, Phone, PhoneStatus, Problem, Server, ServerEvent};
+use music_sync::{Activity, DownloadProgress, Error, Phone, PhoneStatus, Problem, Server, ServerEvent};
 use qrcodegen::{QrCode, QrCodeEcc};
 
 use super::library::MusicLibrary;
@@ -41,12 +41,19 @@ type Events = Arc<Mutex<Option<StreamSink<SyncServerEvent>>>>;
 #[frb(opaque)]
 pub struct SyncServer {
     server: Mutex<Option<Server>>,
+    library: Arc<Library>,
     events: Events,
 }
 
 impl SyncServer {
-    /// `name` is what phones show for this computer.
-    pub fn start(library: &MusicLibrary, data_dir: String, name: String) -> Result<SyncServer> {
+    /// `name` is what phones show for this computer. Songs from phones go to `phone_folder`, or
+    /// without one to a folder inside the first folder of the library.
+    pub fn start(
+        library: &MusicLibrary,
+        data_dir: String,
+        name: String,
+        phone_folder: Option<String>,
+    ) -> Result<SyncServer> {
         let events = Events::default();
         let sink = events.clone();
         let server = Server::start(
@@ -62,7 +69,23 @@ impl SyncServer {
                 }
             },
         )?;
-        Ok(Self { server: Mutex::new(Some(server)), events })
+        server.set_upload_folder(phone_folder.map(PathBuf::from));
+        Ok(Self { server: Mutex::new(Some(server)), library: library.library.clone(), events })
+    }
+
+    /// Where songs from phones go. Null if there is no folder, or its drive is not connected.
+    pub fn phone_folder(&self) -> Result<Option<String>> {
+        let folder = self.with(Server::upload_folder)??;
+        Ok(folder.map(|folder| folder.to_string_lossy().into_owned()))
+    }
+
+    /// Picks the folder for songs from phones, and adds it to the library if it is not part of it.
+    pub fn set_phone_folder(&self, path: String) -> Result<()> {
+        let folder = PathBuf::from(path);
+        if !self.library.folders()?.iter().any(|f| folder.starts_with(f)) {
+            self.library.add_folder(&folder)?;
+        }
+        self.with(|server| server.set_upload_folder(Some(folder)))
     }
 
     pub fn events(&self, events: StreamSink<SyncServerEvent>) {
@@ -122,6 +145,12 @@ pub enum ProblemKind {
     NotPaired,
     /// The pairing code was already used or has expired.
     CodeRefused,
+    /// The computer has no folder for songs from phones, or its drive is not connected.
+    NoFolder,
+    /// The disk of the computer is full.
+    ComputerFull,
+    /// The app on the computer has to be updated first.
+    ComputerTooOld,
     Other,
 }
 
@@ -131,6 +160,7 @@ pub struct SyncProblem {
     pub text: String,
 }
 
+/// How far a transfer is, in either direction.
 pub struct DownloadState {
     pub tracks_done: u32,
     pub tracks_total: u32,
@@ -150,11 +180,17 @@ pub struct PhoneState {
     /// Set while downloads run or wait for the computer to come back.
     pub download: Option<DownloadState>,
     pub download_problem: Option<SyncProblem>,
+    /// The same for songs that are copied to the computer.
+    pub upload: Option<DownloadState>,
+    pub upload_problem: Option<SyncProblem>,
     pub downloaded: u32,
     pub downloaded_bytes: i64,
     pub not_downloaded: u32,
     pub not_downloaded_bytes: i64,
     pub waiting: u32,
+    /// The user's own songs that are not on the computer.
+    pub only_here: u32,
+    pub only_here_bytes: i64,
     /// Goes up when lists have to be read again.
     pub list_version: i64,
     /// Goes up when lists are the same, but the state of some tracks is not.
@@ -241,6 +277,24 @@ impl PhoneSync {
     pub fn cancel_downloads(&self) -> Result<()> {
         Ok(self.phone.cancel_downloads()?)
     }
+
+    /// Copies the user's own songs to the computer. Those that it already has are left alone.
+    pub fn copy_to_computer(&self, ids: Vec<i64>) -> Result<()> {
+        Ok(self.phone.upload(&ids)?)
+    }
+
+    pub fn copy_all_to_computer(&self) -> Result<()> {
+        Ok(self.phone.upload_all()?)
+    }
+
+    /// Those that were copied already stay on the computer.
+    pub fn do_not_copy(&self, ids: Vec<i64>) -> Result<()> {
+        Ok(self.phone.remove_uploads(&ids)?)
+    }
+
+    pub fn cancel_copying(&self) -> Result<()> {
+        Ok(self.phone.cancel_uploads()?)
+    }
 }
 
 /// For the parts of the Android app that work without Flutter.
@@ -283,7 +337,24 @@ fn state(status: PhoneStatus) -> PhoneState {
             Problem::NotPaired => {
                 SyncProblem { kind: ProblemKind::NotPaired, text: Error::NotPaired.to_string() }
             }
+            Problem::NoFolder => {
+                SyncProblem { kind: ProblemKind::NoFolder, text: Error::NoFolder.to_string() }
+            }
+            Problem::DesktopFull => {
+                SyncProblem { kind: ProblemKind::ComputerFull, text: Error::DesktopFull.to_string() }
+            }
+            Problem::DesktopTooOld => {
+                SyncProblem { kind: ProblemKind::ComputerTooOld, text: Error::DesktopTooOld.to_string() }
+            }
             Problem::Other(text) => SyncProblem { kind: ProblemKind::Other, text },
+        })
+    };
+    let transfer = |progress: Option<DownloadProgress>| {
+        progress.map(|d| DownloadState {
+            tracks_done: d.tracks_done as u32,
+            tracks_total: d.tracks_total as u32,
+            bytes_done: d.bytes_done as i64,
+            bytes_total: d.bytes_total as i64,
         })
     };
     PhoneState {
@@ -295,18 +366,17 @@ fn state(status: PhoneStatus) -> PhoneState {
         },
         synced_at_ms: status.synced_at.map(|at| at as i64),
         sync_problem: problem(status.sync_problem),
-        download: status.download.map(|d| DownloadState {
-            tracks_done: d.tracks_done as u32,
-            tracks_total: d.tracks_total as u32,
-            bytes_done: d.bytes_done as i64,
-            bytes_total: d.bytes_total as i64,
-        }),
+        download: transfer(status.download),
         download_problem: problem(status.download_problem),
+        upload: transfer(status.upload),
+        upload_problem: problem(status.upload_problem),
         downloaded: status.offline.downloaded as u32,
         downloaded_bytes: status.offline.downloaded_bytes,
         not_downloaded: status.offline.not_downloaded as u32,
         not_downloaded_bytes: status.offline.not_downloaded_bytes,
         waiting: status.offline.waiting as u32,
+        only_here: status.offline.only_here as u32,
+        only_here_bytes: status.offline.only_here_bytes,
         list_version: status.list_version as i64,
         track_version: status.track_version as i64,
     }

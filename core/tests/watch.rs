@@ -68,3 +68,60 @@ fn picks_up_a_drive_that_is_plugged_in_later() {
     fs::rename(&staged, dir.path().join("music")).unwrap();
     wait_for_tracks(&library, &scans, 1);
 }
+
+#[test]
+fn other_files_do_not_cause_a_scan() {
+    let dir = TempDir::new().unwrap();
+    let music = dir.path().join("music");
+    fs::create_dir(&music).unwrap();
+    let (library, _watcher, scans) = start(&dir);
+    song(&music.join("a.wav"));
+    wait_for_tracks(&library, &scans, 1);
+    std::thread::sleep(Duration::from_millis(1000));
+    scans.try_iter().for_each(drop);
+
+    for i in 0..10 {
+        fs::write(music.join(format!("{i}.tmp")), "x").unwrap();
+        fs::remove_file(music.join(format!("{i}.tmp"))).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(scans.try_iter().count(), 0);
+
+    // A folder that takes its songs along does.
+    fs::create_dir(music.join("Vol.1")).unwrap();
+    song(&music.join("Vol.1/b.wav"));
+    wait_for_tracks(&library, &scans, 2);
+    fs::rename(music.join("Vol.1"), dir.path().join("Vol.1")).unwrap();
+    wait_for_tracks(&library, &scans, 1);
+}
+
+#[test]
+fn a_stopped_scan_does_not_start_again_on_its_own() {
+    let dir = TempDir::new().unwrap();
+    let music = dir.path().join("music");
+    fs::create_dir(&music).unwrap();
+    let (library, _watcher, scans) = start(&dir);
+    library.stop_scan();
+    song(&music.join("a.wav"));
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(scans.try_iter().count(), 0);
+    library.scan(&std::sync::atomic::AtomicBool::new(false), &|_| {}).unwrap();
+    song(&music.join("b.wav"));
+    wait_for_tracks(&library, &scans, 2);
+}
+
+#[test]
+fn notices_a_drive_that_is_pulled_out_right_after_the_first_scan() {
+    let dir = TempDir::new().unwrap();
+    let (library, _watcher, scans) = start(&dir);
+    let stick = dir.path().join("stick");
+    fs::create_dir(&stick).unwrap();
+    song(&stick.join("a.wav"));
+    library.add_folder(&stick).unwrap();
+    library.scan(&std::sync::atomic::AtomicBool::new(false), &|_| {}).unwrap();
+    fs::rename(&stick, dir.path().join("away")).unwrap();
+    let is_gone = |report: &ScanReport| report.unavailable.iter().any(|folder| folder.ends_with("stick"));
+    while !is_gone(&scans.recv_timeout(Duration::from_secs(10)).unwrap()) {}
+    assert_eq!(library.track_ids(SortOrder::Title).unwrap().len(), 1);
+}

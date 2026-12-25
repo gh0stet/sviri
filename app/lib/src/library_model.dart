@@ -99,14 +99,20 @@ class LibraryModel extends ChangeNotifier {
   /// Those that could not be reached by the last scan, such as an unplugged drive.
   Set<String> unavailableFolders = const {};
 
-  /// Files the last scan could not read, each with the reason.
-  List<String> unreadableFiles = const [];
+  /// Folders and files the last scan could not read, each with the reason.
+  List<String> unreadable = const [];
+
+  /// The user stopped the last scan before it was done.
+  bool scanStopped = false;
 
   bool _scanning = false;
   bool _scanAgain = false;
 
   bool get showsTestLibrary => _testLibrary != null && _library == _testLibrary;
   bool get busy => status != null;
+
+  /// Whether [stopScan] has something to stop.
+  bool get scanning => _scanning;
   String get query => _query;
   TrackOrder get order => _order;
   Int64List get ids => _ids;
@@ -311,8 +317,11 @@ class LibraryModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// For changes that can move songs to another place, such as new tags.
-  Future<void> reload() => _reload();
+  /// For changes that can move songs to another place, such as new tags, and for new folders.
+  Future<void> reload() async {
+    folders = await _realLibrary.folders();
+    await _reload();
+  }
 
   Future<void> scanPhone() async {
     if (busy) return;
@@ -340,9 +349,9 @@ class LibraryModel extends ChangeNotifier {
   /// Reads all folders, then follows their changes. Desktop only.
   Future<void> followFolders() async {
     _realLibrary.watch().listen(
-      (update) {
-        _onSummary(update.summary);
-        unawaited(_reload());
+      (update) async {
+        if (update.summary case final summary?) await _onSummary(summary);
+        await _reload();
       },
       // The next change scans again, so there is nothing to do but say it.
       onError: (Object e) {
@@ -373,6 +382,15 @@ class LibraryModel extends ChangeNotifier {
     await _scanFolders();
   }
 
+  /// Reads all folders again.
+  Future<void> rescan() => _scanFolders();
+
+  /// Songs that were read so far stay in the library.
+  void stopScan() {
+    _scanAgain = false;
+    _realLibrary.cancelScan();
+  }
+
   Future<void> _scanFolders() async {
     if (_scanning) {
       // The running scan works from an outdated list of folders. What it has read so far is kept.
@@ -381,6 +399,7 @@ class LibraryModel extends ChangeNotifier {
       return;
     }
     _scanning = true;
+    scanStopped = false;
     message = null;
     try {
       do {
@@ -422,25 +441,39 @@ class LibraryModel extends ChangeNotifier {
   Future<void> _follow(Stream<ScanUpdate> updates, String verb) async {
     final sinceReload = Stopwatch()..start();
     await for (final update in updates) {
-      _onSummary(update.summary);
-      if (update.total > 0) _setStatus('$verb: ${update.done} of ${update.total}');
+      if (update.summary case final summary?) {
+        await _onSummary(summary);
+        return; // Nothing comes after it.
+      }
+      if (update.folder case final folder?) {
+        _setStatus('Looking for music: ${update.found} found\n$folder');
+      } else if (update.total > 0) {
+        _setStatus('$verb: ${update.done} of ${update.total}');
+      }
       if (sinceReload.elapsed > const Duration(seconds: 1)) {
-        sinceReload.reset();
         await _reload();
+        // Only now, so that a slow computer does not spend all its time on this.
+        sinceReload.reset();
       }
     }
   }
 
-  void _onSummary(ScanSummary? summary) {
-    if (summary == null) return;
-    unreadableFiles = summary.failed;
-    message = switch (summary.failed.length) {
-      0 => null,
-      1 => '1 file could not be read',
-      final n => '$n files could not be read',
-    };
+  Future<void> _onSummary(ScanSummary summary) async {
+    unreadable = [...summary.unreadable, ...summary.failed];
+    scanStopped = summary.cancelled && !_scanAgain;
+    final problems = [
+      if (scanStopped) 'The scan was stopped. Not all songs are here.',
+      if (summary.unreadable.isNotEmpty) _couldNotBeRead(summary.unreadable.length, 'folder'),
+      if (summary.failed.isNotEmpty) _couldNotBeRead(summary.failed.length, 'file'),
+    ];
+    message = problems.isEmpty ? null : problems.join('\n');
     unavailableFolders = summary.unavailable.toSet();
+    // A USB drive can have another letter than before.
+    if (Platform.isDesktop) folders = await _realLibrary.folders();
   }
+
+  static String _couldNotBeRead(int n, String what) =>
+      n == 1 ? '1 $what could not be read' : '$n ${what}s could not be read';
 
   void _setStatus(String? value) {
     status = value;
