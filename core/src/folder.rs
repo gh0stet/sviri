@@ -9,6 +9,8 @@ use crate::text::fold;
 /// The songs in the folder of `file`, in the order in which file managers list them, and where
 /// `file` is among them. Reads names only, so it is fast even in a large folder.
 pub fn songs_in_folder_of(file: &Path) -> (Vec<PathBuf>, usize) {
+    // Written the way the library does it, which finds its tracks by their exact path.
+    let file = &std::path::absolute(file).unwrap_or_else(|_| file.to_owned());
     let entries = file.parent().and_then(|folder| std::fs::read_dir(folder).ok());
     let mut songs: Vec<PathBuf> = entries
         .into_iter()
@@ -124,7 +126,21 @@ mod tests {
 
     #[test]
     fn a_file_in_a_missing_folder_stands_alone() {
-        let file = Path::new("/no such folder/a.mp3");
-        assert_eq!(songs_in_folder_of(file), (vec![file.to_owned()], 0));
+        let file = std::path::absolute("/no such folder/a.mp3").unwrap();
+        assert_eq!(songs_in_folder_of(&file), (vec![file], 0));
+    }
+
+    #[test]
+    fn songs_have_the_same_path_however_the_file_was_written() {
+        let dir = folder(&["a.mp3", "b.mp3"]);
+        let expected = ["a.mp3", "b.mp3"].map(|name| dir.path().join(name).into_os_string());
+        // Windows takes both slashes.
+        let folder = dir.path().to_str().unwrap().replace('\\', "/");
+        for file in [format!("{folder}/b.mp3"), format!("{folder}/./b.mp3")] {
+            let (songs, index) = songs_in_folder_of(Path::new(&file));
+            // As text, because a comparison of paths overlooks such differences.
+            assert_eq!(songs.into_iter().map(PathBuf::into_os_string).collect::<Vec<_>>(), expected);
+            assert_eq!(index, 1);
+        }
     }
 }
