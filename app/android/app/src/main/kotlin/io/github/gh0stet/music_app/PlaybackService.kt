@@ -5,9 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -80,6 +82,12 @@ class PlaybackService : MediaSessionService() {
         remote = RemotePlayer(Looper.getMainLooper())
         stayAwake = StayAwake(this)
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
+        ContextCompat.registerReceiver(
+            this,
+            volumeChanged,
+            IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         Remote.listen { json ->
             val state = RemoteState(JSONObject(json))
             main.post { if (instance === this) onRemote(state) }
@@ -111,6 +119,7 @@ class PlaybackService : MediaSessionService() {
         instance = null
         Remote.listen(null)
         unregisterReceiver(screenOn)
+        unregisterReceiver(volumeChanged)
         stayAwake.set(false)
         plays.release()
         lockTest.release()
@@ -148,6 +157,22 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+
+    /** Of all music on this phone, 0 to 100. */
+    private fun volume() =
+        audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100.0 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+
+    fun setVolume(volume: Double) {
+        val steps = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(volume / 100 * steps).toInt(), 0)
+    }
+
+    /** The volume keys work without this app. */
+    private val volumeChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = publish()
+    }
+
     /** Sends the current state to the UI, if there is one. */
     fun publish() {
         val metadata = player.currentMediaItem?.mediaMetadata
@@ -161,6 +186,16 @@ class PlaybackService : MediaSessionService() {
                 "cover" to metadata?.artworkUri?.path,
                 "positionMs" to player.currentPosition,
                 "durationMs" to player.duration.coerceAtLeast(0),
+                "index" to queue.index,
+                "queue" to queue.version,
+                "source" to queue.source,
+                "shuffle" to (queue.unshuffled != null),
+                "repeat" to when (queue.repeat) {
+                    Player.REPEAT_MODE_ALL -> "all"
+                    Player.REPEAT_MODE_ONE -> "one"
+                    else -> "off"
+                },
+                "volume" to volume(),
                 "error" to player.playerError?.let {
                     if (it.isUnreachable) "Your computer cannot be reached"
                     else "Can't play this file (${it.errorCodeName})"

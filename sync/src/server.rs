@@ -307,6 +307,7 @@ fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/tracks/{id}/hash", get(track_hash))
         .route("/v1/tracks/{id}/sound", get(track_sound))
         .route("/v1/tracks/{id}/lyrics", get(track_lyrics))
+        .route("/v1/tracks/{id}/picture", get(track_picture))
         .route("/v1/covers/{key}", get(cover))
         .route("/v1/control", get(control))
         .route("/v1/parts/{request}", post(song_part).layer(DefaultBodyLimit::max(PART_BODY)))
@@ -543,6 +544,12 @@ async fn track_lyrics(
 ) -> Answer<Json<TrackLyrics>> {
     let lyrics = about_file(shared, id, Library::lyrics).await?;
     Ok(Json(TrackLyrics { lyrics }))
+}
+
+/// The cover in its full size, as it is in the song or next to it.
+async fn track_picture(State(shared): State<Arc<Shared>>, UrlPath(id): UrlPath<i64>) -> Answer<Vec<u8>> {
+    let picture = about_file(shared, id, Library::picture).await?;
+    picture.ok_or(StatusCode::NOT_FOUND)
 }
 
 /// Asks the library something that it has to read the file of a track for.

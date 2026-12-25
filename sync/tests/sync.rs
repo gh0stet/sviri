@@ -570,6 +570,19 @@ fn lyrics_come_from_the_desktop() {
     assert!(matches!(first_line(d), Err(Error::Unreachable)), "never asked");
 }
 
+#[test]
+fn a_large_cover_comes_from_the_desktop() {
+    let (desktop, phone) = (Desktop::new(), Phone::new());
+    desktop.song("a.wav", 10);
+    fs::write(desktop.music("cover.jpg"), "large").unwrap();
+    let client = phone.pair(&desktop);
+    client.sync().unwrap();
+    let id = phone.ids()[0];
+    assert_eq!(client.picture(id).unwrap().as_deref(), Some(&b"large"[..]));
+    drop(desktop);
+    assert_eq!(client.picture(id).unwrap(), None);
+}
+
 fn upload(client: &Client) -> DownloadReport {
     client.upload_pending(&AtomicBool::new(false), &|_| {}).unwrap()
 }

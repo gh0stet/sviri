@@ -90,6 +90,10 @@ abstract class MusicLibrary implements RustOpaqueInterface {
   static Future<MusicLibrary> open({required String dir}) =>
       RustLib.instance.api.crateApiLibraryMusicLibraryOpen(dir: dir);
 
+  /// The cover of a song in its full size, still encoded. Missing if there is none, or if it is
+  /// on the paired computer and that does not answer. The library only keeps small ones.
+  Future<Uint8List?> picture({required PlatformInt64 track});
+
   /// Those of `ids` that this device can play without the paired computer.
   Future<Int64List> playableOffline({required Int64List ids});
 

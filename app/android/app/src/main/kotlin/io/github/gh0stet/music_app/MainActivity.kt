@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -105,20 +106,37 @@ class MainActivity : FlutterActivity() {
         when (call.method) {
             "setQueue" -> {
                 service.levelling.mode = call.argument("levelling")!!
-                service.queue.play(tracks(call), index = call.argument("index")!!)
+                service.queue.play(
+                    tracks(call),
+                    index = call.argument("index")!!,
+                    source = call.argument<String>("source").orEmpty(),
+                    unshuffled = call.argument("unshuffled"),
+                )
             }
+            "changeQueue" ->
+                service.queue.change(tracks(call), call.argument("index")!!, call.argument("unshuffled"))
+            "repeat" -> {
+                service.queue.repeat = when (call.arguments as String) {
+                    "all" -> Player.REPEAT_MODE_ALL
+                    "one" -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                service.publish()
+            }
+            "volume" -> service.setVolume((call.arguments as Number).toDouble())
             "updateTracks" -> service.queue.update(tracks(call))
             "setLevelling" -> service.levelling.mode = call.arguments as String
             "jumpTo" -> service.queue.jumpTo(call.arguments as Int)
             "queue" -> return@withService result.success(service.queue.current())
             "toggle" -> service.toggle()
             "pause" -> service.player.pause()
-            "next" -> service.player.seekToNext()
+            "next" -> service.queue.next()
             "previous" -> service.player.seekToPrevious()
             "playsRecorded" -> service.plays.recorded(call.arguments as Int)
             "seek" -> service.player.seekTo((call.arguments as Number).toLong())
             else -> return@withService result.notImplemented()
         }
+        if (call.method == "changeQueue") service.publish()
         result.success(null)
     }
 

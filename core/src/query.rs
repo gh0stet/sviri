@@ -71,6 +71,13 @@ impl Library {
             .collect()
     }
 
+    /// The cover of a track in its full size, still encoded. `None` if it has none or its file is on
+    /// another device.
+    pub fn picture(&self, track: i64) -> Result<Option<Vec<u8>>> {
+        let track = self.tracks(&[track])?.pop();
+        Ok(track.and_then(|track| crate::picture_of(track.path.as_ref())))
+    }
+
     /// The track stored for a file, if the library knows it.
     pub fn track_at(&self, path: &str) -> Result<Option<Track>> {
         let conn = self.reader();

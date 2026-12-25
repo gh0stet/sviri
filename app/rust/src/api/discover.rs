@@ -82,6 +82,12 @@ impl MusicLibrary {
                 .collect(),
         })
     }
+
+    /// The cover of a song in its full size, still encoded. Missing if there is none, or if it is
+    /// on the paired computer and that does not answer. The library only keeps small ones.
+    pub fn picture(&self, track: i64) -> Result<Option<Vec<u8>>> {
+        super::sync::picture(&self.library, track)
+    }
 }
 
 fn place(on_computer: bool) -> music_core::Place {

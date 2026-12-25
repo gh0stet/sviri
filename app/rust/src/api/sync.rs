@@ -474,6 +474,17 @@ pub(crate) fn lyrics(library: &Arc<Library>, track: i64) -> Result<Option<Lyrics
     })
 }
 
+/// The cover of a track in its full size, from the paired computer if the song is not on this device.
+pub(crate) fn picture(library: &Arc<Library>, track: i64) -> Result<Option<Vec<u8>>> {
+    let current = lock(&PHONE);
+    let phone = current.as_ref().filter(|(_, phone)| phone.uses(library)).map(|(_, phone)| phone.clone());
+    drop(current);
+    match phone {
+        Some(phone) => Ok(phone.picture(track)?),
+        None => Ok(library.picture(track)?),
+    }
+}
+
 fn computer_state(library: &Library, state: RemoteState) -> ComputerState {
     let track = state.track;
     let (notice_number, notice) = state.notice.map_or((0, None), |(n, text)| (n as i64, Some(text)));

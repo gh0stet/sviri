@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1465087852;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 894988849;
 
 // Section: executor
 
@@ -2735,6 +2735,54 @@ fn wire__crate__api__library__MusicLibrary_open_impl(
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
                     let output_ok = crate::api::library::MusicLibrary::open(api_dir)?;
+                    std::result::Result::Ok(output_ok)
+                })(
+                ))
+            }
+        },
+    )
+}
+fn wire__crate__api__library__MusicLibrary_picture_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MusicLibrary_picture",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MusicLibrary>,
+            >>::sse_decode(&mut deserializer);
+            let api_track = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::library::MusicLibrary::picture(&*api_that_guard, api_track)?;
                     std::result::Result::Ok(output_ok)
                 })(
                 ))
@@ -6585,78 +6633,79 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         56 => wire__crate__api__library__MusicLibrary_open_impl(port, ptr, rust_vec_len, data_len),
-        57 => {
+        57 => wire__crate__api__library__MusicLibrary_picture_impl(port, ptr, rust_vec_len, data_len),
+        58 => {
             wire__crate__api__library__MusicLibrary_playable_offline_impl(port, ptr, rust_vec_len, data_len)
         }
-        58 => wire__crate__api__library__MusicLibrary_playlist_items_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__library__MusicLibrary_playlist_tracks_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__library__MusicLibrary_playlists_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__library__MusicLibrary_queue_items_impl(port, ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__library__MusicLibrary_read_tags_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__library__MusicLibrary_recently_played_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__library__MusicLibrary_record_play_impl(port, ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__library__MusicLibrary_remove_folder_impl(port, ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__library__MusicLibrary_remove_playlist_items_impl(
+        59 => wire__crate__api__library__MusicLibrary_playlist_items_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__library__MusicLibrary_playlist_tracks_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__library__MusicLibrary_playlists_impl(port, ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__library__MusicLibrary_queue_items_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__library__MusicLibrary_read_tags_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__library__MusicLibrary_recently_played_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__library__MusicLibrary_record_play_impl(port, ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__library__MusicLibrary_remove_folder_impl(port, ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__library__MusicLibrary_remove_playlist_items_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        67 => wire__crate__api__library__MusicLibrary_rename_playlist_impl(port, ptr, rust_vec_len, data_len),
-        68 => {
+        68 => wire__crate__api__library__MusicLibrary_rename_playlist_impl(port, ptr, rust_vec_len, data_len),
+        69 => {
             wire__crate__api__library__MusicLibrary_repair_open_song_impl(port, ptr, rust_vec_len, data_len)
         }
-        69 => {
+        70 => {
             wire__crate__api__library__MusicLibrary_restore_playlist_impl(port, ptr, rust_vec_len, data_len)
         }
-        70 => wire__crate__api__library__MusicLibrary_restore_playlist_items_impl(
+        71 => wire__crate__api__library__MusicLibrary_restore_playlist_items_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        72 => wire__crate__api__library__MusicLibrary_scan_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__library__MusicLibrary_scan_files_impl(port, ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__library__MusicLibrary_search_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__library__MusicLibrary_set_rating_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__library__MusicLibrary_set_smart_rules_impl(port, ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__library__MusicLibrary_smart_rules_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__library__MusicLibrary_songs_in_folder_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__library__MusicLibrary_top_folders_impl(port, ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__library__MusicLibrary_track_ids_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__library__MusicLibrary_watch_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__sync__PhoneSync_cancel_copying_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__sync__PhoneSync_cancel_downloads_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__sync__PhoneSync_computer_updates_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__sync__PhoneSync_copy_all_to_computer_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__sync__PhoneSync_copy_to_computer_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__sync__PhoneSync_do_not_copy_impl(port, ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__sync__PhoneSync_download_impl(port, ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__sync__PhoneSync_download_all_impl(port, ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__sync__PhoneSync_enqueue_on_computer_impl(port, ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__sync__PhoneSync_open_impl(port, ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__sync__PhoneSync_pair_impl(port, ptr, rust_vec_len, data_len),
-        102 => {
+        73 => wire__crate__api__library__MusicLibrary_scan_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__library__MusicLibrary_scan_files_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__library__MusicLibrary_search_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__library__MusicLibrary_set_rating_impl(port, ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__library__MusicLibrary_set_smart_rules_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__library__MusicLibrary_smart_rules_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__library__MusicLibrary_songs_in_folder_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__library__MusicLibrary_top_folders_impl(port, ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__library__MusicLibrary_track_ids_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__library__MusicLibrary_watch_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__sync__PhoneSync_cancel_copying_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__sync__PhoneSync_cancel_downloads_impl(port, ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__sync__PhoneSync_computer_updates_impl(port, ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__sync__PhoneSync_copy_all_to_computer_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__sync__PhoneSync_copy_to_computer_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__sync__PhoneSync_do_not_copy_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__sync__PhoneSync_download_impl(port, ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__sync__PhoneSync_download_all_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__sync__PhoneSync_enqueue_on_computer_impl(port, ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__sync__PhoneSync_open_impl(port, ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__sync__PhoneSync_pair_impl(port, ptr, rust_vec_len, data_len),
+        103 => {
             wire__crate__api__sync__PhoneSync_play_next_on_computer_impl(port, ptr, rust_vec_len, data_len)
         }
-        103 => wire__crate__api__sync__PhoneSync_remove_all_downloads_impl(port, ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__sync__PhoneSync_remove_downloads_impl(port, ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__sync__PhoneSync_start_on_computer_impl(port, ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__sync__PhoneSync_unpair_impl(port, ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__sync__PhoneSync_updates_impl(port, ptr, rust_vec_len, data_len),
-        112 => wire__crate__api__sync__SyncServer_events_impl(port, ptr, rust_vec_len, data_len),
-        113 => wire__crate__api__sync__SyncServer_new_pairing_code_impl(port, ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__sync__SyncServer_phone_folder_impl(port, ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__sync__SyncServer_remove_phone_impl(port, ptr, rust_vec_len, data_len),
-        117 => wire__crate__api__sync__SyncServer_set_phone_folder_impl(port, ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__sync__SyncServer_share_player_impl(port, ptr, rust_vec_len, data_len),
-        119 => wire__crate__api__sync__SyncServer_start_impl(port, ptr, rust_vec_len, data_len),
-        120 => wire__crate__api__sync__SyncServer_stop_impl(port, ptr, rust_vec_len, data_len),
-        121 => wire__crate__api__firewall__allow_phones_impl(port, ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__update__check_installer_impl(port, ptr, rust_vec_len, data_len),
-        123 => wire__crate__api__firewall__firewall_access_impl(port, ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__library__init_app_impl(port, ptr, rust_vec_len, data_len),
-        125 => wire__crate__api__update__newer_release_impl(port, ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__sync__PhoneSync_remove_all_downloads_impl(port, ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__sync__PhoneSync_remove_downloads_impl(port, ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__sync__PhoneSync_start_on_computer_impl(port, ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__sync__PhoneSync_unpair_impl(port, ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__sync__PhoneSync_updates_impl(port, ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__sync__SyncServer_events_impl(port, ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__sync__SyncServer_new_pairing_code_impl(port, ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__sync__SyncServer_phone_folder_impl(port, ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__sync__SyncServer_remove_phone_impl(port, ptr, rust_vec_len, data_len),
+        118 => wire__crate__api__sync__SyncServer_set_phone_folder_impl(port, ptr, rust_vec_len, data_len),
+        119 => wire__crate__api__sync__SyncServer_share_player_impl(port, ptr, rust_vec_len, data_len),
+        120 => wire__crate__api__sync__SyncServer_start_impl(port, ptr, rust_vec_len, data_len),
+        121 => wire__crate__api__sync__SyncServer_stop_impl(port, ptr, rust_vec_len, data_len),
+        122 => wire__crate__api__firewall__allow_phones_impl(port, ptr, rust_vec_len, data_len),
+        123 => wire__crate__api__update__check_installer_impl(port, ptr, rust_vec_len, data_len),
+        124 => wire__crate__api__firewall__firewall_access_impl(port, ptr, rust_vec_len, data_len),
+        125 => wire__crate__api__library__init_app_impl(port, ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__update__newer_release_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6692,21 +6741,21 @@ fn pde_ffi_dispatcher_sync_impl(
         31 => wire__crate__api__player__DesktopPlayer_set_volume_impl(ptr, rust_vec_len, data_len),
         32 => wire__crate__api__player__DesktopPlayer_toggle_impl(ptr, rust_vec_len, data_len),
         40 => wire__crate__api__library__MusicLibrary_cancel_scan_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__library__MusicLibrary_rows_impl(ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__library__MusicLibrary_scan_log_impl(ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__sync__PhoneSync_computer_next_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__sync__PhoneSync_computer_previous_impl(ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__sync__PhoneSync_computer_repeat_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__sync__PhoneSync_computer_seek_impl(ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__sync__PhoneSync_computer_shuffle_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__sync__PhoneSync_computer_toggle_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__sync__PhoneSync_computer_volume_impl(ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__sync__PhoneSync_pick_computer_impl(ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__sync__PhoneSync_set_playing_here_impl(ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__sync__PhoneSync_set_visible_impl(ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__sync__PhoneSync_sync_impl(ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__sync__SyncServer_cancel_pairing_impl(ptr, rust_vec_len, data_len),
-        115 => wire__crate__api__sync__SyncServer_phones_impl(ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__library__MusicLibrary_rows_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__library__MusicLibrary_scan_log_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__sync__PhoneSync_computer_next_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__sync__PhoneSync_computer_previous_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__sync__PhoneSync_computer_repeat_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__sync__PhoneSync_computer_seek_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__sync__PhoneSync_computer_shuffle_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__sync__PhoneSync_computer_toggle_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__sync__PhoneSync_computer_volume_impl(ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__sync__PhoneSync_pick_computer_impl(ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__sync__PhoneSync_set_playing_here_impl(ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__sync__PhoneSync_set_visible_impl(ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__sync__PhoneSync_sync_impl(ptr, rust_vec_len, data_len),
+        112 => wire__crate__api__sync__SyncServer_cancel_pairing_impl(ptr, rust_vec_len, data_len),
+        116 => wire__crate__api__sync__SyncServer_phones_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
