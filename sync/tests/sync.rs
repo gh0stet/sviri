@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use music_core::{Library, SortOrder};
+use music_core::{Library, SortOrder, TagEdit};
 use music_sync::{
     Activity, Client, DownloadReport, Error, Phone as App, PhoneStatus, Problem, Server, ServerEvent,
 };
@@ -504,7 +504,7 @@ fn startup_repairs_the_download_folder_and_leaves_foreign_files() {
 }
 
 #[test]
-fn only_identical_files_become_one_song() {
+fn files_with_the_same_sound_become_one_song() {
     let (desktop, phone) = (Desktop::new(), Phone::new());
     desktop.song("a.wav", 300);
     desktop.song("b.wav", 200);
@@ -517,6 +517,9 @@ fn only_identical_files_become_one_song() {
     fs::write(own.join("my b.wav"), other).unwrap();
     phone.library.add_folder(&own).unwrap();
     phone.library.scan(&AtomicBool::new(false), &|_| {}).unwrap();
+    // Not identical any more, but it sounds the same.
+    let edit = TagEdit { title: Some("A".into()), genre: Some("Rock".into()), ..TagEdit::default() };
+    desktop.library.edit_tags(desktop.library.search("a").unwrap()[0], &edit).unwrap();
 
     let network = BadNetwork::new(desktop.address(), u64::MAX);
     let client = phone.try_pair(&desktop.code(network.address)).unwrap();
@@ -528,14 +531,43 @@ fn only_identical_files_become_one_song() {
         phone.library.tracks(ids).unwrap().into_iter().map(|t| t.title).collect()
     };
     let ids = phone.ids();
-    assert_eq!(titles(&ids), ["b", "my a", "my b"]);
-    assert_eq!(client.playback_source(ids[1]).unwrap(), own.join("my a.wav").to_str().unwrap());
+    assert_eq!(titles(&ids), ["A", "b", "my b"]);
+    assert_eq!(client.playback_source(ids[0]).unwrap(), own.join("my a.wav").to_str().unwrap());
     assert_eq!(files(&own).len(), 2);
 
     // Files that differ are not read again.
     network.passed.store(0, Ordering::Relaxed);
     assert_eq!(client.merge_own_files(&AtomicBool::new(false), &|_, _| {}).unwrap(), 0);
     assert_eq!(network.passed.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn lyrics_come_from_the_desktop() {
+    let (desktop, phone) = (Desktop::new(), Phone::new());
+    for name in ["a", "b", "c", "d"] {
+        desktop.song(&format!("{name}.wav"), 10);
+    }
+    for name in ["a", "b", "d"] {
+        fs::write(desktop.music(&format!("{name}.lrc")), format!("[00:01.00]Song {name}")).unwrap();
+    }
+    let client = phone.pair(&desktop);
+    client.sync().unwrap();
+    let [a, b, c, d] = phone.ids()[..] else { panic!("not four songs") };
+    let first_line = |id| client.lyrics(id).map(|l| l.map(|l| l.lines[0].text.clone()));
+    assert_eq!(first_line(a).unwrap().as_deref(), Some("Song a"));
+    assert_eq!(first_line(c).unwrap(), None);
+    // They can change on the desktop without the song changing.
+    fs::write(desktop.music("a.lrc"), "New").unwrap();
+    assert_eq!(first_line(a).unwrap().as_deref(), Some("New"));
+    // A download brings them along.
+    phone.library.set_offline(&[b], true).unwrap();
+    assert_eq!(download(&client).done, 1);
+
+    drop(desktop);
+    assert_eq!(first_line(a).unwrap().as_deref(), Some("New"));
+    assert_eq!(first_line(b).unwrap().as_deref(), Some("Song b"));
+    assert_eq!(first_line(c).unwrap(), None);
+    assert!(matches!(first_line(d), Err(Error::Unreachable)), "never asked");
 }
 
 #[test]

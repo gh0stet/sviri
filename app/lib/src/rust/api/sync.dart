@@ -8,7 +8,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `lock`, `playback_source`, `state`, `with`
+// These functions are ignored because they are not marked as `pub`: `lock`, `lyrics`, `playback_source`, `state`, `with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>
 abstract class PhoneSync implements RustOpaqueInterface {

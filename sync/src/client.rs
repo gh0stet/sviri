@@ -10,15 +10,15 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures_util::{StreamExt, TryStreamExt};
 use hyper::Method;
-use music_core::{CatalogChanges, Library, OwnFileCandidate, SyncSide, version_on_disk};
+use music_core::{CatalogChanges, Library, Lyrics, OwnFileCandidate, RemoteTrack, Sound, SyncSide};
 use tokio::runtime::Runtime;
 
 use crate::connection::{Desktop, Pairing, protocol, read};
 use crate::local::LocalServer;
 use crate::pairing::Invitation;
-use crate::server::{Exchange, PairAnswer, PairRequest, TrackHash, is_cover_key};
+use crate::server::{Exchange, PairAnswer, PairRequest, is_cover_key};
 use crate::state::{load, save};
-use crate::transfer::{download, hash_file, partial_dir};
+use crate::transfer::{download, fetch_lyrics, partial_dir};
 use crate::{Error, Result};
 
 const PARALLEL_COVERS: usize = 6;
@@ -180,12 +180,13 @@ impl Client {
     }
 
     /// Finds songs that the user already has on this device as well, and makes one track out of
-    /// each pair. Only files that are identical to the last byte count as the same. Returns how
+    /// each pair. The sound must be the same, bit for bit, but the tags may differ. Returns how
     /// many were merged. Tracks from the desktop can disappear from lists, so reload them.
     ///
     /// Call it after [`Client::sync`], in the background: both devices have to read the files in
     /// full, which takes long the first time. It can be cancelled, and continues with the rest
-    /// next time. `progress` gets the number of pairs done and in total.
+    /// next time. Does nothing if the app on the desktop is too old for it. `progress` gets the
+    /// number of pairs done and in total.
     pub fn merge_own_files(
         &self,
         cancel: &AtomicBool,
@@ -193,14 +194,21 @@ impl Client {
     ) -> Result<usize> {
         let _guard = lock(&self.matching);
         let pairs = self.library.own_file_candidates()?;
-        let (mut merged, mut outcome) = (0, Ok(()));
+        let (mut merged, mut outcome) = (HashSet::new(), Ok(()));
         for (done, pair) in pairs.iter().enumerate() {
             progress(done, pairs.len());
-            match self.run(cancel, self.same_file(pair)) {
-                Ok(Some(true)) => merged += usize::from(self.library.merge_own_file(pair)?),
-                Ok(Some(false)) => self.library.mark_different(pair)?,
-                Ok(None) | Err(Error::NotFound | Error::Unavailable) => {}
-                Err(Error::Cancelled) => break,
+            // The song of an earlier pair, which was a better match.
+            if merged.contains(&pair.track) || merged.contains(&pair.remote_track) {
+                continue;
+            }
+            match self.run(cancel, self.sounds_same(pair)) {
+                Ok(Some(true)) if self.library.merge_own_file(pair)? => {
+                    merged.extend([pair.track, pair.remote_track]);
+                }
+                Ok(_) | Err(Error::Unavailable) => {}
+                // An old desktop knows no sounds. Or it lost the track a moment ago, and then the
+                // next sync takes care of the rest.
+                Err(Error::Cancelled | Error::NotFound) => break,
                 Err(e) => {
                     outcome = Err(e);
                     break;
@@ -209,30 +217,50 @@ impl Client {
         }
         outcome?;
         progress(pairs.len(), pairs.len());
-        if merged > 0 {
+        if !merged.is_empty() {
             // The desktop now gets the ratings and playlists of the merged files.
             let _guard = lock(&self.syncing);
             self.run(&self.closed, self.exchange_user_changes())?;
         }
-        Ok(merged)
+        Ok(merged.len() / 2)
     }
 
     /// `None` if one of the two is not the file that the library knows.
-    async fn same_file(&self, pair: &OwnFileCandidate) -> Result<Option<bool>> {
-        let unchanged =
-            || std::fs::metadata(&pair.file).is_ok_and(|m| version_on_disk(&m) == pair.file_version);
-        if !unchanged() {
-            return Ok(None);
-        }
-        let path = format!("/v1/tracks/{}/hash", pair.remote_id);
-        let (here, there) =
-            tokio::join!(hash_file(pair.file.clone()), self.desktop.get_json::<TrackHash>(&path));
+    async fn sounds_same(&self, pair: &OwnFileCandidate) -> Result<Option<bool>> {
+        let (library, track) = (self.library.clone(), pair.track);
+        let here = tokio::task::spawn_blocking(move || library.own_sound(track));
+        let there = async {
+            if let Some(sound) = self.library.known_sound(pair.remote_track, &pair.remote_version)? {
+                return Ok::<_, Error>(Some(sound));
+            }
+            let there: Sound = self.desktop.get_json(&format!("/v1/tracks/{}/sound", pair.remote_id)).await?;
+            if there.version != pair.remote_version {
+                return Ok(None);
+            }
+            self.library.save_sound(pair.remote_track, &there)?;
+            Ok(Some(there.sound))
+        };
+        let (here, there) = tokio::join!(here, there);
         // A file that cannot be read is no reason to give up on the others.
-        let (Ok(here), there) = (here, there?) else { return Ok(None) };
-        if there.version != pair.remote_version || !unchanged() {
-            return Ok(None);
+        let (Ok(Some(here)), Some(there)) = (here.map_err(protocol)?, there?) else { return Ok(None) };
+        Ok((here.version == pair.file_version).then(|| here.sound == there))
+    }
+
+    /// Lyrics of a track. Asks the desktop for those that are not on this device, and remembers
+    /// its answer. When it cannot be asked, the last answer counts, and without one this fails.
+    pub fn lyrics(&self, track: i64) -> Result<Option<Lyrics>> {
+        let remote = self.library.remote_track(track)?;
+        let here = self.library.lyrics(track);
+        let Some(RemoteTrack { remote_id: Some(id), file, .. }) = remote else { return Ok(here?) };
+        // Lyrics that are only on the desktop can have changed there.
+        if file.is_some() && matches!(here, Ok(Some(_))) {
+            return Ok(here?);
         }
-        Ok(Some(here.finalize().to_hex().as_str() == there.blake3))
+        match self.run(&self.closed, fetch_lyrics(&self.desktop, &self.library, track, id)) {
+            Ok(lyrics) => Ok(lyrics),
+            Err(_) if self.library.remote_lyrics(track)?.is_some() => Ok(here?),
+            Err(e) => Err(e),
+        }
     }
 
     /// Downloads everything that is marked with [`Library::set_offline`]. Stops when the desktop

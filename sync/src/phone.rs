@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use music_core::{Library, OfflineSummary};
+use music_core::{Library, Lyrics, OfflineSummary};
 
 use crate::{Client, DownloadProgress, Error, Result};
 
@@ -252,6 +252,14 @@ impl Phone {
     pub fn playback_source(&self, track: i64) -> Result<String> {
         let client = self.shared.client().ok_or(Error::NotPaired)?;
         client.playback_source(track)
+    }
+
+    /// Lyrics of `track`. See [`Client::lyrics`].
+    pub fn lyrics(&self, track: i64) -> Result<Option<Lyrics>> {
+        match self.shared.client() {
+            Some(client) => client.lyrics(track),
+            None => Ok(self.shared.library.lyrics(track)?),
+        }
     }
 }
 

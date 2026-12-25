@@ -274,11 +274,16 @@ pub(crate) fn store(
                 .prepare_cached(
                     "SELECT id FROM tracks
                      WHERE missing = 1 AND size = ?1 AND duration_ms = ?2
-                       AND title = ?3 AND artist = ?4 AND album = ?5
+                       -- A file that is also on the desktop is listed with the tags from there.
+                       AND ((title = ?3 AND artist = ?4 AND album = ?5)
+                            OR (mtime_ms = ?6 AND id IN (SELECT track_id FROM remote_tracks)))
                        AND id NOT IN (SELECT track_id FROM remote_tracks WHERE own_duration_ms IS NULL)
                      LIMIT 1",
                 )?
-                .query_row(params![size, tags.duration_ms, tags.title, tags.artist, tags.album], |r| r.get(0))
+                .query_row(
+                    params![size, tags.duration_ms, tags.title, tags.artist, tags.album, mtime_ms],
+                    |r| r.get(0),
+                )
                 .optional()?;
             match moved {
                 Some(id) => (Some(id), Outcome::Moved),

@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use flutter_rust_bridge::frb;
-use music_core::{Library, Track};
+use music_core::{Library, Lyrics, Track};
 use music_sync::{Activity, Error, Phone, PhoneStatus, Problem, Server, ServerEvent};
 use qrcodegen::{QrCode, QrCodeEcc};
 
@@ -257,6 +257,21 @@ pub(crate) fn playback_source(library: &Arc<Library>, track: &Track) -> Option<S
     let current = lock(&PHONE);
     let (_, phone) = current.as_ref().filter(|(_, phone)| phone.uses(library))?;
     phone.playback_source(track.id).ok()
+}
+
+/// Lyrics of a track, from the paired computer if they are not on this device.
+pub(crate) fn lyrics(library: &Arc<Library>, track: i64) -> Result<Option<Lyrics>> {
+    let current = lock(&PHONE);
+    let phone = current.as_ref().filter(|(_, phone)| phone.uses(library)).map(|(_, phone)| phone.clone());
+    // Asking the computer can take seconds.
+    drop(current);
+    let Some(phone) = phone else { return Ok(library.lyrics(track)?) };
+    phone.lyrics(track).map_err(|e| match e {
+        Error::Unreachable => anyhow!("The lyrics are on your computer, which is out of reach"),
+        // An old one does not know the request.
+        Error::NotFound => anyhow!("Update the app on your computer to see the lyrics here"),
+        e => e.into(),
+    })
 }
 
 fn state(status: PhoneStatus) -> PhoneState {

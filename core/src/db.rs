@@ -264,6 +264,26 @@ const MIGRATIONS: &[&str] = &[
         pushed         INTEGER NOT NULL DEFAULT 0
     );
     ",
+    // 4: songs are the same if they sound the same, whatever their tags, and lyrics from the desktop
+    "
+    -- What identifies the sound of a file. Finding it out means reading the whole file.
+    CREATE TABLE sounds (
+        track_id INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+        -- Version of the file it was found in. For a desktop track, that of the desktop's file.
+        version  TEXT NOT NULL,
+        sound    TEXT NOT NULL
+    );
+    -- It held pairs whose whole files differ. They can still sound the same.
+    DROP TABLE different_files;
+    CREATE INDEX tracks_by_duration ON tracks (duration_ms);
+
+    -- The desktop's last answer about the lyrics of its tracks.
+    CREATE TABLE remote_lyrics (
+        track_id INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+        -- JSON. NULL when the desktop said that there are none.
+        lyrics   TEXT
+    );
+    ",
 ];
 
 pub fn open_writer(file: &Path) -> Result<Connection> {

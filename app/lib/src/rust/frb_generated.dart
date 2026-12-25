@@ -5570,6 +5570,7 @@ class MusicLibraryImpl extends RustOpaque implements MusicLibrary {
   Future<PlaylistImport> importPlaylist({required String file}) =>
       RustLib.instance.api.crateApiLibraryMusicLibraryImportPlaylist(that: this, file: file);
 
+  /// Asks the paired computer if the song is only there, which can take seconds.
   Future<SongLyrics?> lyrics({required PlatformInt64 track}) =>
       RustLib.instance.api.crateApiLibraryMusicLibraryLyrics(that: this, track: track);
 

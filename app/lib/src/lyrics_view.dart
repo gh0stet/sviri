@@ -92,9 +92,7 @@ class _LyricsViewState extends State<LyricsView> {
     SongLyrics? lyrics;
     String? error;
     try {
-      if (track != null && widget.model.isElsewhere(track)) {
-        error = 'Download this song to see its lyrics';
-      } else if (track != null) {
+      if (track != null) {
         lyrics = await widget.model.library.lyrics(track: track);
       }
     } on Object catch (e) {
@@ -137,12 +135,24 @@ class _LyricsViewState extends State<LyricsView> {
     final theme = Theme.of(context);
     final lyrics = _lyrics;
     if (_track == null) return const Center(child: Text('Nothing is playing'));
-    if (!_loaded) return const SizedBox.shrink();
+    if (!_loaded) {
+      // Lyrics on this device are there at once. The computer can take seconds to answer.
+      return widget.model.isElsewhere(_track!)
+          ? const Center(child: CircularProgressIndicator())
+          : const SizedBox.shrink();
+    }
     if (lyrics == null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(_error ?? 'This song has no lyrics', textAlign: TextAlign.center),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error ?? 'This song has no lyrics', textAlign: TextAlign.center),
+              if (_error != null)
+                TextButton(onPressed: () => unawaited(_load()), child: const Text('Try again')),
+            ],
+          ),
         ),
       );
     }

@@ -4,7 +4,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
-use music_core::{CatalogChanges, Library, SortOrder, SyncSide};
+use music_core::{
+    CatalogChanges, Library, LyricLine, Lyrics, LyricsSource, SortOrder, Sound, SyncSide, TagEdit,
+};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -49,6 +51,11 @@ impl Device {
 
     fn id(&self, title: &str) -> i64 {
         self.sql().query_row("SELECT id FROM tracks WHERE title = ?1", [title], |r| r.get(0)).unwrap()
+    }
+
+    fn id_of(&self, file: &str) -> i64 {
+        let path = self.music(file).to_str().unwrap().to_owned();
+        self.sql().query_row("SELECT id FROM tracks WHERE path = ?1", [path], |r| r.get(0)).unwrap()
     }
 
     fn sql(&self) -> Connection {
@@ -268,7 +275,7 @@ fn restored_backup_is_noticed() {
     assert_eq!(phone.titles(), ["a"]);
 }
 
-/// Merges all candidates, as if their hashes had matched.
+/// Merges all candidates, as if they had sounded the same.
 fn merge(phone: &Device) -> usize {
     let pairs = phone.library.own_file_candidates().unwrap();
     pairs.iter().filter(|p| phone.library.merge_own_file(p).unwrap()).count()
@@ -284,7 +291,7 @@ fn merged() -> (Device, Device) {
     sync(&phone, &desktop);
     assert_eq!(phone.titles(), ["a", "copy of a"]);
     assert_eq!(merge(&phone), 1);
-    assert_eq!(phone.titles(), ["copy of a"]);
+    assert_eq!(phone.titles(), ["a"]);
     (desktop, phone)
 }
 
@@ -308,21 +315,21 @@ fn merging_keeps_playlists_ratings_and_plays_of_both() {
     phone.library.set_offline(&[phone.id("a")], true).unwrap();
 
     assert_eq!(merge(&phone), 1);
-    assert_eq!(phone.playlists(), ["P/own", "P/own"]);
-    assert_eq!(phone.stats(), ["own 5 2"]);
+    assert_eq!(phone.playlists(), ["P/a", "P/a"]);
+    assert_eq!(phone.stats(), ["a 5 2"]);
     assert_eq!(phone.library.track_ids(SortOrder::Title).unwrap(), [here]);
     assert!(phone.library.pending_downloads().unwrap().is_empty(), "it is here already");
     sync(&phone, &desktop);
     assert_eq!(desktop.playlists(), ["P/a", "P/a"]);
     assert_eq!(desktop.stats(), ["a 5 2"]);
     sync(&phone, &desktop);
-    assert_eq!((phone.stats(), phone.playlists().len()), (vec!["own 5 2".to_owned()], 2));
+    assert_eq!((phone.stats(), phone.playlists().len()), (vec!["a 5 2".to_owned()], 2));
 }
 
 #[test]
 fn merged_song_never_loses_its_file() {
     let (desktop, phone) = merged();
-    let (id, file) = (phone.id("copy of a"), phone.music("copy of a.wav"));
+    let (id, file) = (phone.id("a"), phone.music("copy of a.wav"));
     phone.library.set_offline(&[id], true).unwrap();
     phone.library.set_offline(&[id], false).unwrap();
     let track = phone.library.remote_track(id).unwrap().unwrap();
@@ -333,16 +340,16 @@ fn merged_song_never_loses_its_file() {
     fs::remove_file(desktop.music("a.wav")).unwrap();
     desktop.scan();
     sync(&phone, &desktop);
-    assert_eq!(phone.titles(), ["copy of a"]);
+    assert_eq!(phone.titles(), ["a"]);
     phone.library.forget_desktop().unwrap();
-    assert_eq!(phone.titles(), ["copy of a"]);
+    assert_eq!(phone.titles(), ["a"]);
     assert!(file.exists());
 }
 
 #[test]
 fn moved_file_stays_merged_and_deleted_file_is_streamed() {
     let (desktop, phone) = merged();
-    let id = phone.id("copy of a");
+    let id = phone.id("a");
     // Untagged files take their title from the name, so move it to a folder and keep the name.
     fs::create_dir(phone.music("new")).unwrap();
     fs::rename(phone.music("copy of a.wav"), phone.music("new/copy of a.wav")).unwrap();
@@ -369,7 +376,7 @@ fn another_recording_on_either_side_ends_the_merge() {
     desktop.song("a.wav", 1600);
     desktop.scan();
     sync(&phone, &desktop);
-    assert_eq!(phone.titles(), ["a", "copy of a"]);
+    assert_eq!(phone.titles(), ["a", "a"]);
     assert!(phone.music("copy of a.wav").exists());
 }
 
@@ -395,8 +402,11 @@ fn downloaded_and_different_songs_are_not_offered_for_merging() {
     phone.scan();
     sync(&phone, &desktop);
     let pairs = phone.library.own_file_candidates().unwrap();
-    assert_eq!(pairs.len(), 1, "only equal sizes");
-    phone.library.mark_different(&pairs[0]).unwrap();
+    assert_eq!(pairs.len(), 1, "only equal lengths");
+    let sound = |version: &str, sound: &str| Sound { version: version.into(), sound: sound.into() };
+    phone.library.save_sound(pairs[0].track, &sound(&pairs[0].file_version, "x")).unwrap();
+    assert_eq!(phone.library.own_file_candidates().unwrap(), pairs, "one side is not known yet");
+    phone.library.save_sound(pairs[0].remote_track, &sound(&pairs[0].remote_version, "y")).unwrap();
     assert!(phone.library.own_file_candidates().unwrap().is_empty());
     // Asked again once the file changes.
     phone.sql().execute("UPDATE tracks SET mtime_ms = 1 WHERE title = 'own'", []).unwrap();
@@ -404,6 +414,90 @@ fn downloaded_and_different_songs_are_not_offered_for_merging() {
     assert!(!phone.library.merge_own_file(&pairs[0]).unwrap(), "the pair is out of date");
     download(&phone, "a");
     assert!(phone.library.own_file_candidates().unwrap().is_empty());
+}
+
+#[test]
+fn songs_with_edited_tags_still_sound_the_same() {
+    for name in ["aac", "aiff", "flac", "m4a", "mp3", "ogg", "opus", "wav", "wv"].map(|e| format!("tone.{e}"))
+    {
+        let (desktop, phone) = (Device::new(), Device::new());
+        for device in [&desktop, &phone] {
+            let song = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(&name);
+            fs::copy(song, device.music(&name)).unwrap();
+            device.scan();
+        }
+        let edit = TagEdit {
+            title: Some("New".into()),
+            // Longer than any padding, so that the sound moves inside the file.
+            lyrics: Some("la ".repeat(20_000)),
+            ..TagEdit::default()
+        };
+        desktop.library.edit_tags(desktop.id_of(&name), &edit).unwrap();
+        sync(&phone, &desktop);
+        let pairs = phone.library.own_file_candidates().unwrap();
+        assert_eq!(pairs.len(), 1, "{name}");
+        let sounds = [
+            phone.library.own_sound(pairs[0].track).unwrap().unwrap(),
+            desktop.library.own_sound(pairs[0].remote_id).unwrap().unwrap(),
+        ];
+        assert_eq!(sounds[0].sound, sounds[1].sound, "{name}");
+        assert!(sounds[0].sound.starts_with("sound1-"), "{name}");
+        assert_eq!(sounds[0].version, pairs[0].file_version);
+        assert_eq!(sounds[1].version, pairs[0].remote_version);
+        assert!(phone.library.merge_own_file(&pairs[0]).unwrap());
+        assert_eq!(phone.titles(), ["New"], "{name}");
+        // Edited on the phone too. It is still one song.
+        let edit = TagEdit { title: Some("Newer".into()), ..TagEdit::default() };
+        phone.library.edit_tags(pairs[0].track, &edit).unwrap();
+        phone.scan();
+        sync(&phone, &desktop);
+        assert_eq!(phone.titles(), ["Newer"], "{name}");
+    }
+}
+
+#[test]
+fn recording_on_two_albums_is_paired_by_album() {
+    let (desktop, phone) = (Device::new(), Device::new());
+    for name in ["1.wav", "2.wav"] {
+        phone.song(name, 800);
+        desktop.song(name, 800);
+    }
+    for device in [&desktop, &phone] {
+        device.scan();
+    }
+    let album = |device: &Device, song: &str, album: &str| {
+        let edit = TagEdit { title: Some("Hit".into()), album: Some(album.into()), ..TagEdit::default() };
+        device.library.edit_tags(device.id_of(song), &edit).unwrap();
+    };
+    album(&desktop, "1.wav", "Album");
+    album(&desktop, "2.wav", "Best of");
+    album(&phone, "1.wav", "Best of");
+    album(&phone, "2.wav", "Album");
+    let own = (phone.id_of("1.wav"), phone.id_of("2.wav"));
+    sync(&phone, &desktop);
+    assert_eq!(phone.library.own_file_candidates().unwrap().len(), 4);
+    assert_eq!(merge(&phone), 2);
+    let remote = |id| phone.library.remote_track(id).unwrap().unwrap().remote_id.unwrap();
+    assert_eq!((remote(own.0), remote(own.1)), (desktop.id_of("2.wav"), desktop.id_of("1.wav")));
+}
+
+#[test]
+fn lyrics_from_the_desktop_are_remembered() {
+    let (desktop, phone) = (Device::new(), Device::new());
+    desktop.song("a.wav", 800);
+    desktop.scan();
+    sync(&phone, &desktop);
+    let id = phone.id("a");
+    let line = LyricLine { time_ms: Some(1), text: "La".into() };
+    let lyrics = Lyrics { synced: true, lines: vec![line], source: LyricsSource::LrcFile };
+    assert_eq!((phone.library.lyrics(id).unwrap(), phone.library.remote_lyrics(id).unwrap()), (None, None));
+    phone.library.save_remote_lyrics(id, None).unwrap();
+    assert_eq!(phone.library.remote_lyrics(id).unwrap(), Some(None));
+    phone.library.save_remote_lyrics(id, Some(&lyrics)).unwrap();
+    assert_eq!(phone.library.lyrics(id).unwrap(), Some(lyrics.clone()));
+    // The copy is not even a sound file.
+    download(&phone, "a");
+    assert_eq!(phone.library.lyrics(id).unwrap(), Some(lyrics));
 }
 
 const PLAYLIST: &str =

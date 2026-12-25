@@ -15,6 +15,7 @@ import 'package:music_app/src/desktop/phones_dialog.dart';
 import 'package:music_app/src/desktop/settings.dart';
 import 'package:music_app/src/home_page.dart';
 import 'package:music_app/src/library_model.dart';
+import 'package:music_app/src/lyrics_view.dart';
 import 'package:music_app/src/phone_link.dart';
 import 'package:music_app/src/rust/api/firewall.dart';
 import 'package:music_app/src/rust/api/library.dart';
@@ -44,6 +45,7 @@ void main() {
   late MusicLibrary computer, phone;
   final platformCalls = <String>[];
   Map<Object?, Object?>? queue;
+  MockStreamHandlerEventSink? androidEvents;
 
   setUpAll(() async {
     final name = Platform.isWindows
@@ -58,6 +60,8 @@ void main() {
       // All different, or the phone would take them for the same song.
       await File('${music.path}/$song.wav').writeAsBytes([..._wav(), ...utf8.encode(song)]);
     }
+    await File('${music.path}/Bravo.lrc')
+        .writeAsString('[00:00.10]First line\n[00:05.00]Last line');
     computer = await MusicLibrary.open(dir: '${dir.path}/computer/library');
     await computer.addFolder(path: music.path);
     await computer.scan().drain<void>();
@@ -108,7 +112,11 @@ void main() {
       })
       ..setMockStreamHandler(
         const EventChannel('music_app/player_events'),
-        MockStreamHandler.inline(onListen: (_, _) {}),
+        MockStreamHandler.inline(
+          onListen: (_, sink) {
+            androidEvents = sink;
+          },
+        ),
       )
       ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
@@ -193,6 +201,29 @@ void main() {
       }, _RealHttp()),
     );
     expect(utf8.decode(streamed!.sublist(streamed.length - 5)), 'Bravo');
+
+    // Its lyrics are only on the computer too.
+    void playing(int? track, String? title) => androidEvents!.success({
+      'playing': true,
+      'advancing': false,
+      'trackId': track,
+      'title': title,
+      'artist': null,
+      'cover': null,
+      'positionMs': 0,
+      'durationMs': 60000,
+      'error': null,
+      'plays': Int64List(0),
+      'lock': null,
+    });
+    playing(model.ids.inner[1], 'Bravo');
+    await waitFor(tester, 'the song', () => find.text('Bravo').evaluate().length > 1);
+    await tester.tap(find.text('Bravo').last);
+    await waitFor(tester, 'the lyrics', () => shows('First line') && shows('Last line'));
+    expect(find.byType(LyricsView), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    playing(null, null);
+    await tester.pumpAndSettle();
 
     // Download one song and see only what is on the phone.
     await tester.longPress(find.text('Bravo'));

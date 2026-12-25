@@ -6,13 +6,15 @@ use lofty::id3::v2::{
     BinaryFrame, Frame, FrameFlags, Id3v2Tag, SyncTextContentType, SynchronizedTextFrame, TimestampFormat,
 };
 use lofty::tag::ItemKey;
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 
-use crate::{Error, Library, Result, native, tags};
+use crate::{Availability, Error, Library, Result, native, tags};
 
 /// Far larger than any real lyrics file.
 const MAX_LRC_BYTES: u64 = 1024 * 1024;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lyrics {
     /// Whether the lines carry times. Either all of them do or none does.
     pub synced: bool,
@@ -21,14 +23,15 @@ pub struct Lyrics {
     pub source: LyricsSource,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LyricLine {
     /// When the line starts. `None` when the lyrics are not synced.
     pub time_ms: Option<i64>,
     pub text: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LyricsSource {
     /// Stored inside the song.
     Embedded,
@@ -40,23 +43,58 @@ impl Library {
     /// Lyrics of a track, or `None` when it has none. Synced lyrics win over plain ones, and
     /// after that the ones inside the song win over the `.lrc` file.
     ///
+    /// For a track from a desktop, this includes what was saved with
+    /// [`Library::save_remote_lyrics`].
+    ///
     /// Reads from disk each time, so call it for the playing track and not for a list.
     pub fn lyrics(&self, id: i64) -> Result<Option<Lyrics>> {
-        let path = self.track_path(id)?;
-        let path = Path::new(&path);
-        let embedded = embedded(path).map(|text| text.map(|t| parse(&t, LyricsSource::Embedded)));
-        if let Ok(Some(lyrics)) = &embedded
-            && lyrics.synced
-        {
-            return embedded;
+        let remote = self.remote_lyrics(id)?.flatten();
+        match self.availability(id)? {
+            Availability::Desktop | Availability::Waiting => Ok(remote),
+            // The desktop also knows the file next to the song, which is not downloaded.
+            Availability::Downloaded if remote.is_some() => Ok(remote),
+            _ => match (lyrics_of(Path::new(&self.track_path(id)?)), remote) {
+                (Ok(Some(own)), _) => Ok(Some(own)),
+                (_, Some(remote)) => Ok(Some(remote)),
+                (own, None) => own,
+            },
         }
-        let beside = lrc_file(path).map(|t| parse(&t, LyricsSource::LrcFile)).filter(|l| !l.lines.is_empty());
-        match (embedded, beside) {
-            (Ok(Some(plain)), Some(beside)) => Ok(Some(if beside.synced { beside } else { plain })),
-            // Unreadable tags do not matter when the lyrics are in their own file.
-            (_, Some(beside)) => Ok(Some(beside)),
-            (embedded, None) => embedded,
-        }
+    }
+
+    /// What the desktop last said about the lyrics of a track. `None` if it was never asked.
+    pub fn remote_lyrics(&self, id: i64) -> Result<Option<Option<Lyrics>>> {
+        let conn = self.reader();
+        let mut stmt = conn.prepare_cached("SELECT lyrics FROM remote_lyrics WHERE track_id = ?1")?;
+        let saved: Option<Option<String>> = stmt.query_row([id], |r| r.get(0)).optional()?;
+        // An answer that cannot be read is as good as none.
+        Ok(saved.and_then(|json| json.map(|json| serde_json::from_str(&json)).transpose().ok()))
+    }
+
+    /// Remembers what the desktop said, for when it is out of reach.
+    pub fn save_remote_lyrics(&self, id: i64, lyrics: Option<&Lyrics>) -> Result<()> {
+        let json = lyrics.map(|l| serde_json::to_string(l).expect("plain data"));
+        // The track may have been deleted since.
+        self.writer().execute(
+            "INSERT OR REPLACE INTO remote_lyrics (track_id, lyrics) SELECT id, ?2 FROM tracks WHERE id = ?1",
+            params![id, json],
+        )?;
+        Ok(())
+    }
+}
+
+fn lyrics_of(path: &Path) -> Result<Option<Lyrics>> {
+    let embedded = embedded(path).map(|text| text.map(|t| parse(&t, LyricsSource::Embedded)));
+    if let Ok(Some(lyrics)) = &embedded
+        && lyrics.synced
+    {
+        return embedded;
+    }
+    let beside = lrc_file(path).map(|t| parse(&t, LyricsSource::LrcFile)).filter(|l| !l.lines.is_empty());
+    match (embedded, beside) {
+        (Ok(Some(plain)), Some(beside)) => Ok(Some(if beside.synced { beside } else { plain })),
+        // Unreadable tags do not matter when the lyrics are in their own file.
+        (_, Some(beside)) => Ok(Some(beside)),
+        (embedded, None) => embedded,
     }
 }
 

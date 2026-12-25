@@ -51,6 +51,8 @@ Android apps must hold a `MulticastLock` while looking. iOS must use the system'
 | `GET /v1/catalog?library=&cursor=` | A page of changes |
 | `GET /v1/tracks/{id}/file` | The file. Supports `Range` and `If-Range`, with a strong `ETag` |
 | `GET /v1/tracks/{id}/hash` | `{"version", "blake3"}` of the whole file |
+| `GET /v1/tracks/{id}/sound` | `{"version", "sound"}`. The text is the same for two files with the same sound, whatever their tags. Compare it, do not take it apart |
+| `GET /v1/tracks/{id}/lyrics` | `{"lyrics"}`, null when it has none |
 | `POST /v1/user-changes` | The phone's changes to playlists, ratings and plays. The answer holds the desktop's |
 | `GET /v1/covers/{key}` | JPEG thumbnail. A key never changes its content |
 
@@ -80,16 +82,25 @@ A desktop track is an ordinary row in the phone's `tracks` table, so search, sor
 
 ### Songs that are already on both devices
 
-People who copied music by hand have the same files on both sides. `Client::merge_own_files` finds them after a sync and makes one track out of each pair.
+People who copied music by hand have the same songs on both sides. `Client::merge_own_files` finds them after a sync and makes one track out of each pair.
 
-- **Only identical files count.** Size and duration pick the candidates. Then both devices hash the whole file. Wrongly merging two versions of a song is worse than a duplicate.
+- **The sound must be the same, bit for bit. The tags may differ.** File type and duration pick the candidates. Then both devices hash the sound in the file, and leave out tags and covers. Wrongly merging two versions of a song is worse than a duplicate, so an MP3 and a FLAC of the same recording stay two songs.
+- Damaged files and unusual layouts are hashed as a whole, so they only match exact copies.
+- **The same recording on two albums** is paired by title, artist, album and size.
+- **The desktop's tags are shown** after merging. If the phone's file is edited later, its tags show until the next edit on the desktop.
 - **No file is deleted.** The phone's own file is what plays. It is never treated as a download, so removing a download cannot touch it.
 - Playlist entries and plays of both tracks carry over, and the newer rating wins.
 - **Tags edited on the desktop** show on the phone. The phone's file is not changed.
 - **A different duration on either side** means another recording, and ends the tie.
 - **If the phone's file is deleted,** the song is streamed from the desktop instead. If the desktop's is deleted, the phone's file stays as a local song.
 
-The first run reads all matching files in full on both devices, so it runs in the background and can be cancelled. Finished pairs are not read again.
+The first run reads every file of the user's own on the phone that is as long as some song on the desktop, and those songs on the desktop. In a big library that is most of them, so it runs in the background and can be cancelled. Both sides remember the results, so no file is read twice unless it changes.
+
+A desktop with an older app does not know this request. Then nothing is merged until it is updated.
+
+## Lyrics
+
+They can be in the song or in an `.lrc` file next to it. The phone asks for them when it shows them, because the desktop has to read the song's file for the answer. It remembers the last answer for when the desktop is out of reach. A download brings the lyrics along, so an `.lrc` file is not lost.
 
 ## Playlists, ratings and plays
 
@@ -131,10 +142,10 @@ Android must allow cleartext traffic to `127.0.0.1` in its network security conf
 
 ## Known gaps
 
-- Lyrics are not sent for streamed songs yet, only inside downloaded files.
+- If an `.lrc` file changes on the desktop, a phone that has downloaded the song keeps the old lyrics until it downloads the song again.
 - The desktop does not tell the phone about changes. The phone asks when it syncs.
 - If the desktop song's file changed before a rescan, the phone downloads it once more after the rescan.
-- A song that is on both devices still shows up twice if the two files differ in any byte, for example because tags were edited on one of them, or if it was downloaded before the phone's own copy appeared.
+- A song that was downloaded before the phone's own copy appeared shows up twice.
 - Editing tags on the desktop changes the file, so the phone downloads it again in full.
 - The phone pairs with one desktop at a time.
 - Streaming stops when the desktop is out of reach. The player goes on with the next song that is on the phone, if one is near in the queue.

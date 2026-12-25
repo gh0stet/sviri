@@ -14,7 +14,7 @@ use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
-use music_core::{CatalogChanges, Library, SyncSide, UserChanges, version_on_disk};
+use music_core::{CatalogChanges, Library, Lyrics, Sound, SyncSide, UserChanges, version_on_disk};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -276,6 +276,8 @@ fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/user-changes", post(user_changes).layer(DefaultBodyLimit::max(USER_CHANGES_BODY)))
         .route("/v1/tracks/{id}/file", get(track_file))
         .route("/v1/tracks/{id}/hash", get(track_hash))
+        .route("/v1/tracks/{id}/sound", get(track_sound))
+        .route("/v1/tracks/{id}/lyrics", get(track_lyrics))
         .route("/v1/covers/{key}", get(cover))
         .route_layer(axum::middleware::from_fn_with_state(shared.clone(), authorize))
         .route("/v1/pair", post(pair))
@@ -488,6 +490,38 @@ async fn track_hash(State(shared): State<Arc<Shared>>, UrlPath(id): UrlPath<i64>
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(Json(TrackHash { version, blake3 }))
+}
+
+async fn track_sound(State(shared): State<Arc<Shared>>, UrlPath(id): UrlPath<i64>) -> Answer<Json<Sound>> {
+    let sound = about_file(shared, id, Library::own_sound).await?;
+    sound.map(Json).ok_or(StatusCode::SERVICE_UNAVAILABLE)
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct TrackLyrics {
+    /// `None` when the track has none.
+    pub lyrics: Option<Lyrics>,
+}
+
+async fn track_lyrics(
+    State(shared): State<Arc<Shared>>,
+    UrlPath(id): UrlPath<i64>,
+) -> Answer<Json<TrackLyrics>> {
+    let lyrics = about_file(shared, id, Library::lyrics).await?;
+    Ok(Json(TrackLyrics { lyrics }))
+}
+
+/// Asks the library something that it has to read the file of a track for.
+async fn about_file<T: Send + 'static>(
+    shared: Arc<Shared>,
+    id: i64,
+    ask: fn(&Library, i64) -> music_core::Result<T>,
+) -> Answer<T> {
+    let answer = blocking(move || {
+        let known = shared.library.own_file(id)?.is_some();
+        Ok(known.then(|| ask(&shared.library, id)))
+    });
+    answer.await?.ok_or(StatusCode::NOT_FOUND)?.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
 }
 
 async fn cover(State(shared): State<Arc<Shared>>, UrlPath(key): UrlPath<String>) -> Answer<Response> {

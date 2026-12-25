@@ -1,8 +1,9 @@
 //! Songs that the user already has on both devices, copied by hand before sync existed.
 //!
 //! Such a song would show up twice on the phone: as the user's file and as the desktop's track.
-//! When both files are identical to the last byte, the two rows become one. The row of the file
-//! stays, and `remote_tracks` ties it to the desktop. No file is ever deleted here.
+//! When both files hold the same sound, bit for bit, the two rows become one. Their tags may differ.
+//! The row of the file stays, and `remote_tracks` ties it to the desktop. No file is ever deleted
+//! here.
 
 use std::path::PathBuf;
 
@@ -12,7 +13,11 @@ use crate::catalog::CatalogTrack;
 use crate::text::sort_key;
 use crate::{Library, Result};
 
-/// A file here and a track on the desktop that may be the same. Compare their hashes.
+/// Editing the tags of a song must not make it count as another recording, but the length of an AAC
+/// file is estimated from the size of the file. It is off by a few milliseconds then.
+const LENGTH_TOLERANCE_MS: i64 = 10;
+
+/// A file here and a track on the desktop that may be the same. Compare their [`crate::Sound`]s.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnFileCandidate {
     pub track: i64,
@@ -27,22 +32,28 @@ pub struct OwnFileCandidate {
 }
 
 impl Library {
-    /// Pairs that are worth comparing. Tracks the user has downloaded are left alone, because
-    /// merging them would mean deleting one of the two files.
+    /// Pairs that are worth comparing, or that are known to sound the same. Tracks the user has
+    /// downloaded are left alone, because merging them would mean deleting one of the two files.
+    ///
+    /// The same recording can be on several albums. The most similar pairs come first, so merge
+    /// in this order.
     pub fn own_file_candidates(&self) -> Result<Vec<OwnFileCandidate>> {
         let conn = self.reader();
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT l.id, l.path, l.size, l.mtime_ms, r.track_id, r.remote_id, r.version
              FROM remote_tracks r JOIN tracks t ON t.id = r.track_id
-                  JOIN tracks l ON l.size = t.size AND l.duration_ms = t.duration_ms
+                  JOIN tracks l ON l.duration_ms BETWEEN t.duration_ms - {LENGTH_TOLERANCE_MS}
+                                                     AND t.duration_ms + {LENGTH_TOLERANCE_MS}
+                  LEFT JOIN sounds a ON a.track_id = l.id AND a.version = printf('%x-%x', l.size, l.mtime_ms)
+                  LEFT JOIN sounds b ON b.track_id = t.id AND b.version = r.version
              WHERE NOT r.gone AND r.local_version IS NULL AND r.own_duration_ms IS NULL
                AND NOT l.missing AND l.id NOT IN (SELECT track_id FROM remote_tracks)
-               AND NOT EXISTS (
-                   SELECT 1 FROM different_files d
-                   WHERE d.track_id = l.id AND d.remote_id = r.remote_id
-                     AND d.mtime_ms = l.mtime_ms AND d.version = r.version)
-             ORDER BY l.id, r.track_id",
-        )?;
+               -- The same sound is always in the same type of file. LIKE ignores case.
+               AND l.path LIKE '%.' || r.extension
+               AND coalesce(a.sound = b.sound, 1)
+             ORDER BY (l.size = t.size) + (l.title = t.title) + (l.artist = t.artist) + (l.album = t.album) DESC,
+                      l.id, r.track_id",
+        ))?;
         let rows = stmt.query_map([], |r| {
             let (size, mtime_ms) = (r.get(2)?, r.get(3)?);
             Ok(OwnFileCandidate {
@@ -59,19 +70,9 @@ impl Library {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Remembers that the two files differ.
-    pub fn mark_different(&self, pair: &OwnFileCandidate) -> Result<()> {
-        self.writer().execute(
-            "INSERT OR REPLACE INTO different_files (track_id, remote_id, mtime_ms, version)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![pair.track, pair.remote_id, pair.mtime_ms, pair.remote_version],
-        )?;
-        Ok(())
-    }
-
-    /// Makes one track out of the two. Only call this when the whole files have the same hash.
-    /// Playlists, plays and the newer rating carry over. Returns false if either side changed
-    /// since the pair was listed.
+    /// Makes one track out of the two. Only call this when both sound the same.
+    /// Playlists, plays and the newer rating carry over. The desktop's tags are shown, as after
+    /// every later edit there. Returns false if either side changed since the pair was listed.
     pub fn merge_own_file(&self, pair: &OwnFileCandidate) -> Result<bool> {
         let (own, remote) = (pair.track, pair.remote_track);
         let mut conn = self.writer();
@@ -106,6 +107,16 @@ impl Library {
              WHERE track_id = ?1",
             [own],
         )?;
+        tx.execute(
+            "UPDATE tracks SET
+                 (title, artist, album, album_artist, genre, year, track_no, disc_no, art_key,
+                  title_sort, artist_sort, album_sort) =
+                 (SELECT title, artist, album, album_artist, genre, year, track_no, disc_no,
+                         coalesce(art_key, tracks.art_key), title_sort, artist_sort, album_sort
+                  FROM tracks r WHERE r.id = ?2)
+             WHERE id = ?1",
+            [own, remote],
+        )?;
         tx.execute("DELETE FROM user_changes WHERE kind = 'rating' AND key = ?1", [remote])?;
         tx.execute("DELETE FROM tracks WHERE id = ?1", [remote])?;
         tx.execute(
@@ -132,9 +143,9 @@ impl Library {
         // Another length means another recording. The file is on its own again, and reading the
         // catalog from the start brings the desktop's track back.
         let replaced = tx.execute(
-            "DELETE FROM remote_tracks WHERE own_duration_ms <>
-                 (SELECT duration_ms FROM tracks WHERE id = track_id)",
-            [],
+            "DELETE FROM remote_tracks WHERE ?1 <
+                 abs(own_duration_ms - (SELECT duration_ms FROM tracks WHERE id = track_id))",
+            [LENGTH_TOLERANCE_MS],
         )?;
         if replaced > 0 {
             tx.execute("UPDATE sync_source SET catalog_cursor = 0", [])?;
@@ -166,7 +177,7 @@ pub(crate) fn apply(conn: &Connection, track: &CatalogTrack) -> Result<bool> {
         .query_row([track.id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
     let Some((id, duration_ms)) = own else { return Ok(false) };
-    if duration_ms != track.duration_ms {
+    if (duration_ms - track.duration_ms).abs() > LENGTH_TOLERANCE_MS {
         // The desktop has another recording there now.
         conn.execute("DELETE FROM remote_tracks WHERE track_id = ?1", [id])?;
         return Ok(false);

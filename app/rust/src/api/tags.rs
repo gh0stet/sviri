@@ -58,8 +58,9 @@ impl MusicLibrary {
         })
     }
 
+    /// Asks the paired computer if the song is only there, which can take seconds.
     pub fn lyrics(&self, track: i64) -> Result<Option<SongLyrics>> {
-        Ok(self.library.lyrics(track)?.map(|lyrics| SongLyrics {
+        Ok(super::sync::lyrics(&self.library, track)?.map(|lyrics| SongLyrics {
             times_ms: lyrics.lines.iter().filter_map(|line| line.time_ms).collect(),
             lines: lyrics.lines.into_iter().map(|line| line.text).collect(),
             from_file: lyrics.source == music_core::LyricsSource::LrcFile,

@@ -309,7 +309,6 @@ impl Library {
 /// Lets go of the desktop's ids. The user's own files become purely local again.
 fn release_desktop(conn: &Connection) -> Result<()> {
     conn.execute("DELETE FROM remote_tracks WHERE own_duration_ms IS NOT NULL", [])?;
-    conn.execute("DELETE FROM different_files", [])?;
     conn.execute("UPDATE remote_tracks SET remote_id = NULL, gone = 1", [])?;
     Ok(())
 }

@@ -22,6 +22,7 @@ mod query;
 mod queue;
 mod remote;
 mod smart;
+mod sound;
 mod stats;
 #[cfg(feature = "stress")]
 pub mod stress;
@@ -53,6 +54,7 @@ pub use smart::{
     DateField, DateOp, Match, NumberField, NumberOp, Rule, RuleGroup, SmartRules, SmartSort, TextField,
     TextOp,
 };
+pub use sound::Sound;
 pub use stats::{PlayCounter, TrackStats, counts_as_play};
 #[cfg(feature = "watch")]
 pub use watch::{FolderWatcher, WatchTiming};

@@ -9,15 +9,17 @@ use http_body_util::BodyExt;
 use hyper::body::Incoming;
 use hyper::header::{CONTENT_LENGTH, CONTENT_RANGE, ETAG, HeaderName, IF_RANGE, RANGE};
 use hyper::{HeaderMap, Response, StatusCode};
-use music_core::{Library, RemoteTrack};
+use music_core::{Library, Lyrics, RemoteTrack};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt, BufWriter};
 
 use crate::connection::{Desktop, protocol};
 use crate::range::parse_content_range;
-use crate::server::TrackHash;
+use crate::server::{TrackHash, TrackLyrics};
 use crate::{Error, Result};
 
 const DATA_TIMEOUT: Duration = Duration::from_secs(20);
+/// The song counts more than its lyrics.
+const LYRICS_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_FAILURES: u32 = 5;
 const WRITE_BUFFER: usize = 1024 * 1024;
 
@@ -170,6 +172,8 @@ pub async fn download(
         }
     }
     let (partial, version) = result?;
+    // They can be in a file of their own on the desktop. Without them the song is still complete.
+    let _ = tokio::time::timeout(LYRICS_TIMEOUT, fetch_lyrics(desktop, library, track.id, remote_id)).await;
     let file = downloads.join(file_name(track.id, &version, &track.extension));
     tokio::fs::rename(&partial, &file).await?;
     // Recorded under the version from the catalog even if the desktop has changed the file since.
@@ -182,6 +186,18 @@ pub async fn download(
         let _ = tokio::fs::remove_file(&file).await;
     }
     Ok(())
+}
+
+/// Gets the lyrics of a track and remembers them.
+pub async fn fetch_lyrics(
+    desktop: &Desktop,
+    library: &Library,
+    id: i64,
+    remote_id: i64,
+) -> Result<Option<Lyrics>> {
+    let answer: TrackLyrics = desktop.get_json(&format!("/v1/tracks/{remote_id}/lyrics")).await?;
+    library.save_remote_lyrics(id, answer.lyrics.as_ref())?;
+    Ok(answer.lyrics)
 }
 
 /// Completes the partial file and verifies it. Returns its path and version.

@@ -46,6 +46,7 @@ abstract class MusicLibrary implements RustOpaqueInterface {
 
   Future<PlaylistImport> importPlaylist({required String file});
 
+  /// Asks the paired computer if the song is only there, which can take seconds.
   Future<SongLyrics?> lyrics({required PlatformInt64 track});
 
   /// Moves items in front of the item `before`, or to the end.
