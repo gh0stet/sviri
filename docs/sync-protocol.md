@@ -76,7 +76,7 @@ The phone sends the library id and cursor it last saw. The answer holds changed 
 
 The phone applies everything in one transaction, so it never shows half a sync.
 
-File paths are never sent, only the file extension.
+Of the path of a file, only the part from the library folder on is sent, such as `Music/Road Trips/01.mp3` for `D:\Private\Music\Road Trips\01.mp3`. The phone shows its folders. Adding or removing a library folder can change that part, so it counts as a change of every track.
 
 ## Tracks on the phone
 

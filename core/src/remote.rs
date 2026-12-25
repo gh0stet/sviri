@@ -117,6 +117,8 @@ impl Library {
         }
         for track in &changes.changed {
             apply_track(&tx, track)?;
+            tx.prepare_cached("UPDATE remote_tracks SET file = ?2 WHERE remote_id = ?1")?
+                .execute(params![track.id, track.file])?;
         }
         hide_gone(&tx)?;
         tx.execute(

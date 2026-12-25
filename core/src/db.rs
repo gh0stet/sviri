@@ -294,6 +294,21 @@ const MIGRATIONS: &[&str] = &[
     -- Serial number of the disk that the folder is on. NULL where the system cannot tell.
     ALTER TABLE folders ADD COLUMN disk INTEGER;
     ",
+    // 7: the desktop's folders on the phone
+    "
+    -- Where the desktop has the file, from the library folder on. NULL from an older desktop.
+    ALTER TABLE remote_tracks ADD COLUMN file TEXT;
+    -- Both sides start over, because either may be updated first.
+    UPDATE track_changes SET revision = revision + (SELECT max(revision) FROM track_changes);
+    UPDATE sync_source SET catalog_cursor = 0;
+    -- What a phone sees of a path depends on the folders of the library.
+    CREATE TRIGGER track_changes_folder_added AFTER INSERT ON folders BEGIN
+        UPDATE track_changes SET revision = revision + (SELECT max(revision) FROM track_changes);
+    END;
+    CREATE TRIGGER track_changes_folder_removed AFTER DELETE ON folders BEGIN
+        UPDATE track_changes SET revision = revision + (SELECT max(revision) FROM track_changes);
+    END;
+    ",
 ];
 
 pub fn open_writer(file: &Path) -> Result<Connection> {

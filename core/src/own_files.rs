@@ -77,18 +77,18 @@ impl Library {
         let (own, remote) = (pair.track, pair.remote_track);
         let mut conn = self.writer();
         let tx = conn.transaction()?;
-        let found: Option<(String, bool)> = tx
+        let found: Option<(String, bool, Option<String>)> = tx
             .query_row(
-                "SELECT r.extension, r.wanted FROM remote_tracks r, tracks l
+                "SELECT r.extension, r.wanted, r.file FROM remote_tracks r, tracks l
                  WHERE r.track_id = ?1 AND r.remote_id = ?2 AND r.version = ?3
                    AND NOT r.gone AND r.local_version IS NULL AND r.own_duration_ms IS NULL
                    AND l.id = ?4 AND l.size = ?5 AND l.mtime_ms = ?6 AND NOT l.missing
                    AND l.id NOT IN (SELECT track_id FROM remote_tracks)",
                 params![remote, pair.remote_id, pair.remote_version, own, pair.size, pair.mtime_ms],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
-        let Some((extension, wanted)) = found else { return Ok(false) };
+        let Some((extension, wanted, file)) = found else { return Ok(false) };
 
         for table in ["playlist_items", "plays", "queue_items"] {
             tx.execute(&format!("UPDATE {table} SET track_id = ?1 WHERE track_id = ?2"), [own, remote])?;
@@ -120,9 +120,9 @@ impl Library {
         tx.execute("DELETE FROM user_changes WHERE kind = 'rating' AND key = ?1", [remote])?;
         tx.execute("DELETE FROM tracks WHERE id = ?1", [remote])?;
         tx.execute(
-            "INSERT INTO remote_tracks (track_id, remote_id, version, extension, wanted, own_duration_ms)
-             SELECT id, ?2, ?3, ?4, ?5, duration_ms FROM tracks WHERE id = ?1",
-            params![own, pair.remote_id, pair.remote_version, extension, wanted],
+            "INSERT INTO remote_tracks (track_id, remote_id, version, extension, wanted, file, own_duration_ms)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, duration_ms FROM tracks WHERE id = ?1",
+            params![own, pair.remote_id, pair.remote_version, extension, wanted, file],
         )?;
         // Until now the desktop knew nothing about this file, so it needs everything about it.
         tx.execute(
