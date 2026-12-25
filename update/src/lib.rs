@@ -24,7 +24,7 @@ pub const RELEASE_KEYS: [&str; 2] =
 
 /// The version of the library that this app makes. The app does not build when this is not the one
 /// of `music_core`.
-pub const LIBRARY: u32 = 8;
+pub const LIBRARY: u32 = 9;
 
 /// Goes in front of what is signed, so that a signature can never mean anything else.
 const PURPOSE: &str = "music app update notice 1\n";

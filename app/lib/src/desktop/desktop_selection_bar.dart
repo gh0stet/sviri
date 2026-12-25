@@ -18,6 +18,7 @@ class DesktopSelectionBar extends StatelessWidget {
     required this.onEnqueue,
     required this.onAddToPlaylist,
     required this.onEditTags,
+    required this.onFindInfo,
     required this.onClear,
   });
 
@@ -27,12 +28,13 @@ class DesktopSelectionBar extends StatelessWidget {
   final VoidCallback onEnqueue;
   final VoidCallback onAddToPlaylist;
   final VoidCallback onEditTags;
+  final VoidCallback onFindInfo;
   final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final labels = constraints.maxWidth >= 660;
+      final labels = constraints.maxWidth >= 780;
       // The list keeps the keyboard, so that the selection can go on after a click here.
       Widget action(IconData icon, String label, VoidCallback onTap) => labels
           ? TextButton.icon(
@@ -74,6 +76,7 @@ class DesktopSelectionBar extends StatelessWidget {
                   action(Icons.queue_music, 'Queue', onEnqueue),
                   action(Icons.playlist_add, 'Playlist', onAddToPlaylist),
                   action(Icons.edit_outlined, 'Edit tags', onEditTags),
+                  action(Icons.travel_explore, 'Find info', onFindInfo),
                   IconButton(
                     tooltip: 'Clear the selection',
                     color: SviriColors.onSide,

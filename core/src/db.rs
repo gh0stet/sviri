@@ -318,6 +318,23 @@ const MIGRATIONS: &[&str] = &[
         UPDATE track_changes SET revision = revision + (SELECT max(revision) FROM track_changes);
     END;
     ",
+    // 9: song info from the internet
+    "
+    -- What was looked up for a song. Not synced: what the user takes over goes into the song.
+    CREATE TABLE lookups (
+        track_id  INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+        -- 1 for song info and covers, 2 for lyrics, added up. 4 if the user did not want what was found.
+        asked     INTEGER NOT NULL,
+        asked_at  INTEGER NOT NULL,
+        -- What was found and waits for the user, as JSON.
+        found     TEXT,
+        -- What was written into the song, as JSON. Needed to undo it.
+        filled    TEXT,
+        filled_at INTEGER
+    );
+    CREATE INDEX lookups_found ON lookups (track_id) WHERE found IS NOT NULL;
+    CREATE INDEX lookups_filled ON lookups (filled_at) WHERE filled IS NOT NULL;
+    ",
 ];
 
 /// Goes up with every change to the database. An app cannot open a library with a higher one.

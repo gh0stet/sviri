@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../desktop/desktop_player.dart';
 import '../desktop/desktop_sync.dart';
+import '../desktop/song_info.dart';
 import '../desktop/tray.dart';
 import '../desktop/updater.dart';
 import '../library_model.dart';
@@ -11,6 +12,7 @@ import '../settings.dart';
 import 'about_group.dart';
 import 'appearance_group.dart';
 import 'folders_group.dart';
+import 'online_info_group.dart';
 import 'playback_group.dart';
 import 'settings_page.dart';
 import 'sharing_group.dart';
@@ -24,6 +26,7 @@ import 'window_group.dart';
   required LibraryModel model,
   required DesktopPlayer player,
   required DesktopSync sync,
+  required SongInfoFinder info,
   Updater? updater,
   Tray? tray,
 }) => (
@@ -36,6 +39,7 @@ import 'window_group.dart';
         if (player.needsScreen) KeepScreenOnTile(player: player),
       ],
     ),
+    OnlineInfoGroup(finder: info),
     StorageGroup(dataDir: model.dataDir, onOpenFolder: () => _openFolder(model.dataDir)),
   ],
   [
@@ -47,7 +51,8 @@ import 'window_group.dart';
       privacy:
           'Nothing, unless you turn it on. Phones that you have added talk to this computer '
           'directly, on your home network. Checking for updates asks GitHub for the newest '
-          'version. There are no accounts and no statistics.',
+          'version. Looking up missing song info sends the names of songs to MusicBrainz and the '
+          'Cover Art Archive, and for lyrics to LRCLIB. There are no accounts and no statistics.',
     ),
   ],
 );

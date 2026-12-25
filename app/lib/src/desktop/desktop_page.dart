@@ -29,6 +29,8 @@ import 'phones_dialog.dart';
 import 'playlist_menu.dart';
 import 'side_panel.dart';
 import 'sidebar.dart';
+import 'song_info.dart';
+import 'song_info_dialog.dart';
 import 'track_selection.dart';
 import 'track_table.dart';
 import 'tray.dart';
@@ -44,6 +46,7 @@ class DesktopPage extends StatefulWidget {
     required this.player,
     required this.sync,
     required this.settings,
+    required this.info,
     this.updater,
     this.tray,
   });
@@ -52,6 +55,7 @@ class DesktopPage extends StatefulWidget {
   final DesktopPlayer player;
   final DesktopSync sync;
   final Settings settings;
+  final SongInfoFinder info;
 
   /// Null where there is no installer to update with.
   final Updater? updater;
@@ -233,6 +237,7 @@ class _DesktopPageState extends State<DesktopPage> {
       menuItem('Add to playlist', () => addToPlaylist(context, model, ids)),
       if (places != null) menuItem('Remove from this playlist', () => _removePlaces(places)),
       menuItem('Edit tags', () => editTags(context, model, player, ids)),
+      menuItem('Find missing info', () => _findInfo(ids)),
       PopupMenuItem(
         height: 36,
         enabled: false,
@@ -268,6 +273,9 @@ class _DesktopPageState extends State<DesktopPage> {
     await model.rate(ids, stars);
     player.refreshTracks();
   });
+
+  Future<void> _findInfo(Int64List tracks) =>
+      SongInfoDialog.show(context, widget.info, tracks: tracks);
 
   Future<void> _removePlaces(List<int> places) => removeFromPlaylist(context, model, places);
 
@@ -450,6 +458,7 @@ class _DesktopPageState extends State<DesktopPage> {
           model: model,
           player: player,
           sync: widget.sync,
+          info: widget.info,
           updater: widget.updater,
           tray: widget.tray,
         ),
@@ -538,6 +547,7 @@ class _DesktopPageState extends State<DesktopPage> {
             onEnqueue: () => player.enqueue(_selectedIds),
             onAddToPlaylist: () => addToPlaylist(context, model, _selectedIds),
             onEditTags: () => editTags(context, model, player, _selectedIds),
+            onFindInfo: () => _findInfo(_selectedIds),
             onClear: () => setState(_selection.clear),
           ),
         ),

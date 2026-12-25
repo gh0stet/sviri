@@ -5,6 +5,7 @@
 
 import 'api/discover.dart';
 import 'api/firewall.dart';
+import 'api/info.dart';
 import 'api/library.dart';
 import 'api/player.dart';
 import 'api/playlists.dart';
@@ -31,6 +32,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_DesktopPlayerPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopPlayerPtr;
 
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_InfoFinderPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinderPtr;
+
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_MusicLibraryPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMusicLibraryPtr;
 
@@ -46,6 +50,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   DesktopPlayer
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopPlayer(
+    dynamic raw,
+  );
+
+  @protected
+  InfoFinder
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
     dynamic raw,
   );
 
@@ -74,6 +84,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  InfoFinder
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+    dynamic raw,
+  );
+
+  @protected
   MusicLibrary
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMusicLibrary(
     dynamic raw,
@@ -98,6 +114,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  InfoFinder dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+    dynamic raw,
+  );
+
+  @protected
   MusicLibrary
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMusicLibrary(
     dynamic raw,
@@ -115,6 +136,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<ComputerState> dco_decode_StreamSink_computer_state_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<InfoProgress> dco_decode_StreamSink_info_progress_Sse(dynamic raw);
 
   @protected
   RustStreamSink<PhoneState> dco_decode_StreamSink_phone_state_Sse(dynamic raw);
@@ -195,6 +219,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  WantedInfo dco_decode_box_autoadd_wanted_info(dynamic raw);
+
+  @protected
   ComputerLink dco_decode_computer_link(dynamic raw);
 
   @protected
@@ -232,6 +259,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  InfoProgress dco_decode_info_progress(dynamic raw);
 
   @protected
   Levelling dco_decode_levelling(dynamic raw);
@@ -283,6 +313,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SongFolder> dco_decode_list_song_folder(dynamic raw);
+
+  @protected
+  List<SongInfo> dco_decode_list_song_info(dynamic raw);
 
   @protected
   List<TrackRow> dco_decode_list_track_row(dynamic raw);
@@ -339,10 +372,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SyncProblem? dco_decode_opt_box_autoadd_sync_problem(dynamic raw);
 
   @protected
+  TagChanges? dco_decode_opt_box_autoadd_tag_changes(dynamic raw);
+
+  @protected
   TrackRow? dco_decode_opt_box_autoadd_track_row(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  WantedInfo? dco_decode_opt_box_autoadd_wanted_info(dynamic raw);
 
   @protected
   Float32List? dco_decode_opt_list_prim_f_32_strict(dynamic raw);
@@ -426,6 +465,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SongFolder dco_decode_song_folder(dynamic raw);
 
   @protected
+  SongInfo dco_decode_song_info(dynamic raw);
+
+  @protected
   SongLyrics dco_decode_song_lyrics(dynamic raw);
 
   @protected
@@ -465,11 +507,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_usize(dynamic raw);
 
   @protected
+  WantedInfo dco_decode_wanted_info(dynamic raw);
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
   DesktopPlayer
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopPlayer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InfoFinder
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
     SseDeserializer deserializer,
   );
 
@@ -498,6 +549,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  InfoFinder
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MusicLibrary
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMusicLibrary(
     SseDeserializer deserializer,
@@ -522,6 +579,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  InfoFinder sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MusicLibrary
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMusicLibrary(
     SseDeserializer deserializer,
@@ -539,6 +601,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<ComputerState> sse_decode_StreamSink_computer_state_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<InfoProgress> sse_decode_StreamSink_info_progress_Sse(
     SseDeserializer deserializer,
   );
 
@@ -625,6 +692,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  WantedInfo sse_decode_box_autoadd_wanted_info(SseDeserializer deserializer);
+
+  @protected
   ComputerLink sse_decode_computer_link(SseDeserializer deserializer);
 
   @protected
@@ -662,6 +732,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  InfoProgress sse_decode_info_progress(SseDeserializer deserializer);
 
   @protected
   Levelling sse_decode_levelling(SseDeserializer deserializer);
@@ -713,6 +786,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SongFolder> sse_decode_list_song_folder(SseDeserializer deserializer);
+
+  @protected
+  List<SongInfo> sse_decode_list_song_info(SseDeserializer deserializer);
 
   @protected
   List<TrackRow> sse_decode_list_track_row(SseDeserializer deserializer);
@@ -769,10 +845,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SyncProblem? sse_decode_opt_box_autoadd_sync_problem(SseDeserializer deserializer);
 
   @protected
+  TagChanges? sse_decode_opt_box_autoadd_tag_changes(SseDeserializer deserializer);
+
+  @protected
   TrackRow? sse_decode_opt_box_autoadd_track_row(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  WantedInfo? sse_decode_opt_box_autoadd_wanted_info(SseDeserializer deserializer);
 
   @protected
   Float32List? sse_decode_opt_list_prim_f_32_strict(SseDeserializer deserializer);
@@ -856,6 +938,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SongFolder sse_decode_song_folder(SseDeserializer deserializer);
 
   @protected
+  SongInfo sse_decode_song_info(SseDeserializer deserializer);
+
+  @protected
   SongLyrics sse_decode_song_lyrics(SseDeserializer deserializer);
 
   @protected
@@ -895,12 +980,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_usize(SseDeserializer deserializer);
 
   @protected
+  WantedInfo sse_decode_wanted_info(SseDeserializer deserializer);
+
+  @protected
   void sse_encode_AnyhowException(AnyhowException self, SseSerializer serializer);
 
   @protected
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopPlayer(
     DesktopPlayer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+    InfoFinder self,
     SseSerializer serializer,
   );
 
@@ -933,6 +1028,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+    InfoFinder self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMusicLibrary(
     MusicLibrary self,
@@ -958,6 +1059,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+    InfoFinder self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMusicLibrary(
     MusicLibrary self,
     SseSerializer serializer,
@@ -978,6 +1085,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_computer_state_Sse(
     RustStreamSink<ComputerState> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_info_progress_Sse(
+    RustStreamSink<InfoProgress> self,
     SseSerializer serializer,
   );
 
@@ -1072,6 +1185,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_wanted_info(WantedInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_computer_link(ComputerLink self, SseSerializer serializer);
 
   @protected
@@ -1109,6 +1225,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_info_progress(InfoProgress self, SseSerializer serializer);
 
   @protected
   void sse_encode_levelling(Levelling self, SseSerializer serializer);
@@ -1160,6 +1279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_song_folder(List<SongFolder> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_song_info(List<SongInfo> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_track_row(List<TrackRow> self, SseSerializer serializer);
@@ -1216,10 +1338,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_sync_problem(SyncProblem? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_tag_changes(TagChanges? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_track_row(TrackRow? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_wanted_info(WantedInfo? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_prim_f_32_strict(Float32List? self, SseSerializer serializer);
@@ -1303,6 +1431,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_song_folder(SongFolder self, SseSerializer serializer);
 
   @protected
+  void sse_encode_song_info(SongInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_song_lyrics(SongLyrics self, SseSerializer serializer);
 
   @protected
@@ -1340,6 +1471,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wanted_info(WantedInfo self, SseSerializer serializer);
 }
 
 // Section: wire_class
@@ -1386,6 +1520,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopPlayer =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopPlayerPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinderPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_music_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinderPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinderPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_music_app_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinder =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInfoFinderPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

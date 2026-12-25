@@ -43,6 +43,8 @@ While music plays, `player/src/awake.rs` asks Windows not to go to sleep on its 
 
 `desktop_sync.dart` runs the server for phones and `phones_dialog.dart` is its screen. Phones also control the player through it, see [playback control](../docs/playback-control.md). The server is off until the user turns it on, and then starts with the app.
 
+`song_info.dart` looks up missing song info online and writes it into the songs once the user has agreed, and `song_info_dialog.dart` shows it. See [online info](../docs/online-info.md).
+
 On Windows, `tray.dart` keeps the app running without its window, and `windows/runner/tray.cpp` makes the icon. The window is only hidden, so music, sharing and folder watching go on, while Flutter draws nothing. The entry that starts the app with Windows is in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, see `start_entry.cpp`. It has the argument `--tray` if the app is to start hidden. The registry is the only place that knows whether it is on, because the user can also turn it off in the Task Manager.
 
 Windows asks only once whether a program may be reached from the network, and after a "no" it keeps a rule that blocks it. `firewall/` finds that out for the Phones screen. "Fix firewall" starts `music_app.exe --allow-phones` as an administrator, which replaces our own block rules with one that lets in devices on the same private network. `--forget-phones` removes all our rules and also needs an administrator. Both return 0 or the error.

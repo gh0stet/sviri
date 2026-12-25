@@ -5,6 +5,7 @@ A personal player for music you already own. Early development.
 - [`docs/spec-v1.md`](docs/spec-v1.md): what v1 is, and what is still open
 - `core/`: the library in Rust (scanning, tags, covers, search)
 - `sync/`: Wi-Fi sync between desktop and phone ([protocol](docs/sync-protocol.md)), and the phone as a remote control ([design](docs/playback-control.md))
+- `lookup/`: finds missing song info online ([how and from whom](docs/online-info.md))
 - `firewall/`: lets phones through Windows Firewall
 - [`player/`](player/README.md): desktop playback in Rust, on top of libmpv
 - [`app/`](app/README.md): the Flutter app, for Windows and Android
