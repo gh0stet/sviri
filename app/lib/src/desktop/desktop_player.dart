@@ -109,18 +109,29 @@ class DesktopPlayer extends Player {
     // An album or a playlist is meant as a whole. In the list of all songs only the one that was
     // clicked is meant.
     final whole =
-        model.query.isEmpty && (model.opened != null || model.view == LibraryView.playlist);
-    final repeatsQueue = repeat == rust.PlayerRepeat.all;
-    if (!whole && autoplay && !repeatsQueue && afterSong == AfterSong.mix) {
-      return _play(Int64List.fromList([row.id]), 0, row.title, mix: true);
-    }
+        model.query.isEmpty &&
+        (model.opened != null ||
+            model.view == LibraryView.playlist ||
+            model.view == LibraryView.folder);
     final name = switch (model) {
       LibraryModel(query: != '') => 'Search',
       LibraryModel(:final opened?) => opened.title,
       LibraryModel(view: LibraryView.playlist, :final playlist?) => playlist.name,
+      LibraryModel(view: LibraryView.folder, :final folder) => folder.split('/').last,
       _ => 'Songs',
     };
-    return _play(model.ids, index, name);
+    return whole
+        ? _play(model.ids, index, name)
+        : playSong(row, list: model.ids, index: index, from: name);
+  }
+
+  /// Plays one song of a [list] that is not meant as a whole, and then others like it, or the rest
+  /// of the list if the user prefers that.
+  Future<void> playSong(TrackRow song, {required Int64List list, int? index, String from = ''}) {
+    if (autoplay && repeat != rust.PlayerRepeat.all && afterSong == AfterSong.mix) {
+      return _play(Int64List.fromList([song.id]), 0, song.title, mix: true);
+    }
+    return _play(list, index ?? list.inner.indexOf(song.id), from);
   }
 
   /// [from] is what the songs are, such as the name of an album.

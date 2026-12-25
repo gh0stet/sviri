@@ -27,12 +27,19 @@ Future<void> showScanLog(LibraryModel model) async {
       : Process.run('xdg-open', [log.parent.path]));
 }
 
+/// The last part of the path of a library folder, or its letter for a drive such as `D:\`. Also how
+/// a `SongFolder.path` starts.
+String folderName(String path) =>
+    path.split(RegExp(r'[/\\]')).lastWhere((part) => part.isNotEmpty, orElse: () => path);
+
 /// The lists of the library, the playlists, and the folders the library is made of.
 class Sidebar extends StatelessWidget {
   const Sidebar({
     super.key,
     required this.model,
     required this.player,
+    required this.home,
+    required this.onHome,
     required this.onShow,
     required this.onPhones,
     required this.onSettings,
@@ -42,11 +49,16 @@ class Sidebar extends StatelessWidget {
 
   final LibraryModel model;
   final DesktopPlayer player;
+
+  /// Whether the start page is on screen, and not a list.
+  final bool home;
+  final VoidCallback onHome;
   final VoidCallback onPhones;
   final VoidCallback onSettings;
   final Updater? updater;
   final ValueChanged<Updater> onUpdates;
-  final void Function(LibraryView view, {TrackOrder? order, Playlist? playlist}) onShow;
+  final void Function(LibraryView view, {TrackOrder? order, Playlist? playlist, String folder})
+  onShow;
 
   static const _colors = ColorScheme.dark(
     primary: SviriColors.peach,
@@ -87,7 +99,8 @@ class Sidebar extends StatelessWidget {
   }
 
   Widget _content(BuildContext context) {
-    final songs = model.view == LibraryView.songs;
+    final view = home ? null : model.view;
+    final songs = view == LibraryView.songs;
     final recent = model.order == TrackOrder.recentlyAdded;
     Widget entry(
       IconData icon,
@@ -120,6 +133,7 @@ class Sidebar extends StatelessWidget {
               semanticLabel: 'Sviri',
             ),
           ),
+          entry(Icons.home_outlined, 'Home', selected: home, onTap: onHome),
           entry(
             Icons.music_note_outlined,
             'Songs',
@@ -135,13 +149,13 @@ class Sidebar extends StatelessWidget {
           entry(
             Icons.album_outlined,
             'Albums',
-            selected: model.view == LibraryView.albums,
+            selected: view == LibraryView.albums,
             onTap: () => onShow(LibraryView.albums),
           ),
           entry(
             Icons.person_outline,
             'Artists',
-            selected: model.view == LibraryView.artists,
+            selected: view == LibraryView.artists,
             onTap: () => onShow(LibraryView.artists),
           ),
           line,
@@ -170,8 +184,7 @@ class Sidebar extends StatelessWidget {
                       child: entry(
                         playlist.smart ? Icons.auto_awesome_outlined : Icons.queue_music,
                         playlist.name,
-                        selected:
-                            model.view == LibraryView.playlist && model.playlist?.id == playlist.id,
+                        selected: view == LibraryView.playlist && model.playlist?.id == playlist.id,
                         onTap: () => onShow(LibraryView.playlist, playlist: playlist),
                       ),
                     ),
@@ -188,6 +201,10 @@ class Sidebar extends StatelessWidget {
                     _FolderTile(
                       path: folder,
                       unavailable: model.unavailableFolders.contains(folder),
+                      selected:
+                          view == LibraryView.folder &&
+                          model.folder.split('/').first == folderName(folder),
+                      onTap: () => onShow(LibraryView.folder, folder: folderName(folder)),
                       onRemove: () => model.removeFolder(folder),
                     ),
                 ],
@@ -271,15 +288,19 @@ class _Heading extends StatelessWidget {
 }
 
 class _FolderTile extends StatelessWidget {
-  const _FolderTile({required this.path, required this.unavailable, required this.onRemove});
+  const _FolderTile({
+    required this.path,
+    required this.unavailable,
+    required this.selected,
+    required this.onTap,
+    required this.onRemove,
+  });
 
   final String path;
   final bool unavailable;
+  final bool selected;
+  final VoidCallback onTap;
   final VoidCallback onRemove;
-
-  /// The last part of the path, or all of it for a drive such as `D:\`.
-  String get _name =>
-      path.split(RegExp(r'[/\\]')).lastWhere((part) => part.isNotEmpty, orElse: () => path);
 
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -287,7 +308,9 @@ class _FolderTile extends StatelessWidget {
     waitDuration: const Duration(milliseconds: 500),
     child: ListTile(
       leading: Icon(unavailable ? Icons.folder_off_outlined : Icons.folder_outlined, size: 20),
-      title: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(folderName(path), maxLines: 1, overflow: TextOverflow.ellipsis),
+      selected: selected,
+      onTap: onTap,
       subtitle: unavailable ? const Text('Not connected') : null,
       trailing: IconButton(
         tooltip: 'Remove from the library. The files stay on your disk.',

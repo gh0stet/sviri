@@ -136,7 +136,7 @@ class TrackTable extends StatelessWidget {
     final key = model.keys[index];
     final track = model.row(index);
     if (track == null) return SizedBox.shrink(key: ValueKey(key));
-    return _TrackRow(
+    return TrackTableRow(
       key: ValueKey(key),
       track: track,
       selected: selection.containsKey(key),
@@ -200,8 +200,9 @@ class _HeaderCell extends StatelessWidget {
   }
 }
 
-class _TrackRow extends StatefulWidget {
-  const _TrackRow({
+/// One song in the columns of the table.
+class TrackTableRow extends StatefulWidget {
+  const TrackTableRow({
     super.key,
     required this.track,
     required this.selected,
@@ -227,10 +228,10 @@ class _TrackRow extends StatefulWidget {
   final ValueChanged<int> onRate;
 
   @override
-  State<_TrackRow> createState() => _TrackRowState();
+  State<TrackTableRow> createState() => _TrackTableRowState();
 }
 
-class _TrackRowState extends State<_TrackRow> {
+class _TrackTableRowState extends State<TrackTableRow> {
   static const _doubleClick = Duration(milliseconds: 500);
 
   final _sinceClick = Stopwatch();

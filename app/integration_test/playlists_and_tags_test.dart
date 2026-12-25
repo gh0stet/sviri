@@ -82,6 +82,8 @@ void main() {
     await start(tester);
     await waitFor(tester, 'the first-run page', () => shows('Choose a folder'));
     await tester.tap(find.text('Choose a folder'));
+    await waitFor(tester, 'the start page', () => shows('Recently added'));
+    await tester.tap(find.widgetWithText(ListTile, 'Songs'));
     await waitFor(tester, 'the songs', () => shows('4 songs'));
 
     // Two songs that are not next to each other become a playlist.

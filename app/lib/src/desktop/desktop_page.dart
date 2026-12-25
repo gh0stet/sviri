@@ -18,8 +18,10 @@ import '../theme.dart';
 import 'desktop_player.dart';
 import 'desktop_player_bar.dart';
 import 'desktop_sync.dart';
+import 'folder_bar.dart';
 import 'full_screen.dart';
 import 'group_grid.dart';
+import 'home_view.dart';
 import 'now_playing_view.dart';
 import 'phones_dialog.dart';
 import 'playlist_menu.dart';
@@ -67,6 +69,9 @@ class _DesktopPageState extends State<DesktopPage> {
 
   /// What is open next to the current song, which then takes the place of the list.
   SidePanelTab? _panel;
+
+  /// The start page is on screen, and not a list.
+  bool _home = true;
 
   /// See [DesktopPlayer.trackChanges].
   int _trackChanges = 0;
@@ -123,7 +128,8 @@ class _DesktopPageState extends State<DesktopPage> {
       model.query.isNotEmpty ||
       model.opened != null ||
       model.view == LibraryView.songs ||
-      model.view == LibraryView.playlist;
+      model.view == LibraryView.playlist ||
+      model.view == LibraryView.folder;
 
   void _offerQueue() => notify(
     context,
@@ -155,18 +161,43 @@ class _DesktopPageState extends State<DesktopPage> {
 
   void _setQuery(String query) {
     if (query.isEmpty != model.query.isEmpty) _selection.clear();
+    // A search looks through everything, so it starts from the list of all songs.
+    if (_home && query.isNotEmpty) {
+      _home = false;
+      model.show(LibraryView.songs);
+    }
     model.setQuery(query);
     _toTop();
   }
 
-  void _show(LibraryView view, {TrackOrder? order, Playlist? playlist}) {
+  void _show(LibraryView view, {TrackOrder? order, Playlist? playlist, String folder = ''}) {
+    _home = false;
     _search.clear();
     _selection.clear();
     _closePanel();
-    model.show(view, order: order, playlist: playlist);
+    model.show(view, order: order, playlist: playlist, folder: folder);
     _toTop();
     _listFocus.requestFocus();
   }
+
+  void _showHome() {
+    _search.clear();
+    _selection.clear();
+    _closePanel();
+    // Playlists that are open here would otherwise still take what is done with the keyboard.
+    model.show(LibraryView.songs);
+    setState(() => _home = true);
+    _listFocus.requestFocus();
+  }
+
+  Future<void> _playFolder(String path) => attempt(context, 'play it', () async {
+    final ids = await model.library.allSongsInFolder(onComputer: false, path: path);
+    await player.playIds(ids, from: path.split('/').last);
+  });
+
+  Future<void> _enqueueFolder(String path) => attempt(context, 'add it to the queue', () async {
+    await player.enqueue(await model.library.allSongsInFolder(onComputer: false, path: path));
+  });
 
   void _open(TrackGroup? group) {
     _selection.clear();
@@ -186,6 +217,7 @@ class _DesktopPageState extends State<DesktopPage> {
     Future<void> goTo(LibraryView view) async {
       _selection.clear();
       await model.openGroupOf(ids.inner.single, view);
+      _home = false;
       _search.clear();
       _toTop();
     }
@@ -286,7 +318,7 @@ class _DesktopPageState extends State<DesktopPage> {
   void _showCurrentTrack() {
     final id = player.trackId;
     if (id == null) return;
-    final index = _showsSongs ? model.ids.inner.indexOf(id) : -1;
+    final index = _showsSongs && !_home ? model.ids.inner.indexOf(id) : -1;
     _closePanel();
     if (index >= 0) {
       _select(index);
@@ -344,8 +376,8 @@ class _DesktopPageState extends State<DesktopPage> {
   VoidCallback? _listKey(LogicalKeyboardKey key) {
     if (key == LogicalKeyboardKey.space) return player.toggle;
     if (_panel != null) return key == LogicalKeyboardKey.escape ? _closePanel : null;
-    // Albums and artists use the ordinary keys for moving between buttons.
-    if (!_showsSongs) return null;
+    // The rest of the pages use the ordinary keys for moving between buttons.
+    if (!_showsSongs || _home) return null;
     final cursor = _selection.cursor;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isAltPressed) return _altKey(key);
@@ -356,8 +388,7 @@ class _DesktopPageState extends State<DesktopPage> {
     int page() =>
         _scroll.hasClients ? (_scroll.position.viewportDimension / trackRowHeight).floor() : 1;
     return switch (key) {
-      LogicalKeyboardKey.escape ||
-      LogicalKeyboardKey.backspace => model.opened == null ? null : () => _open(null),
+      LogicalKeyboardKey.escape || LogicalKeyboardKey.backspace => _back,
       LogicalKeyboardKey.delete =>
         !model.arrangeable || _selection.isEmpty ? null : () => _removePlaces(_selection.keys),
       LogicalKeyboardKey.enter ||
@@ -370,6 +401,15 @@ class _DesktopPageState extends State<DesktopPage> {
       LogicalKeyboardKey.end => () => go(model.length - 1),
       _ => null,
     };
+  }
+
+  /// Out of an album or artist, or up from a folder.
+  VoidCallback? get _back {
+    if (model.query.isNotEmpty) return null;
+    if (model.opened != null) return () => _open(null);
+    if (model.view != LibraryView.folder || !model.folder.contains('/')) return null;
+    final parent = model.folder.substring(0, model.folder.lastIndexOf('/'));
+    return () => _show(LibraryView.folder, folder: parent);
   }
 
   static final _stars = {
@@ -396,6 +436,21 @@ class _DesktopPageState extends State<DesktopPage> {
   }
 
   Widget _content() {
+    if (_home && (model.libraryEmpty || !model.loaded)) return _Empty(model: model);
+    if (_home) {
+      return HomeView(
+        model: model,
+        player: player,
+        onOpenAlbum: (album) {
+          _show(LibraryView.albums);
+          _open(TrackGroup.album(album));
+        },
+        onOpenFolder: (path) => _show(LibraryView.folder, folder: path),
+        onShowAdded: () => _show(LibraryView.songs, order: TrackOrder.recentlyAdded),
+        onMenu: (ids, position, onPlay) => _showMenu(ids, position, onPlay: onPlay),
+        onRate: _rate,
+      );
+    }
     final searching = model.query.isNotEmpty;
     if (!_showsSongs && model.length > 0) {
       return GroupGrid(
@@ -434,6 +489,7 @@ class _DesktopPageState extends State<DesktopPage> {
             onRate: (index, stars) => _rate(Int64List.fromList([model.ids.inner[index]]), stars),
             onMove: _move,
           );
+    if (!searching && model.view == LibraryView.folder) return _folder(list);
     final header = searching ? null : _header();
     if (header == null) return list;
     return Column(
@@ -441,6 +497,42 @@ class _DesktopPageState extends State<DesktopPage> {
         header,
         Expanded(child: list),
       ],
+    );
+  }
+
+  Widget _folder(Widget songs) {
+    final path = model.folder;
+    final empty = model.length == 0 && model.subfolders.isEmpty;
+    final folders = FolderGrid(
+      folders: model.subfolders,
+      onOpen: (folder) => _show(LibraryView.folder, folder: folder.path),
+      onMenu: (folder, position) => showContextMenu(context, position, [
+        menuItem('Play', () => _playFolder(folder.path)),
+        menuItem('Add to queue', () => _enqueueFolder(folder.path)),
+      ]),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          FolderBar(
+            path: path,
+            onOpen: (path) => _show(LibraryView.folder, folder: path),
+            onPlay: empty ? null : () => _playFolder(path),
+            onEnqueue: empty ? null : () => _enqueueFolder(path),
+          ),
+          if (model.length == 0 && model.subfolders.isNotEmpty)
+            Expanded(child: folders)
+          else ...[
+            if (model.subfolders.isNotEmpty)
+              // Many folders scroll by themselves, so that the songs below always show.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.4),
+                child: folders,
+              ),
+            Expanded(child: songs),
+          ],
+        ],
+      ),
     );
   }
 
@@ -486,6 +578,8 @@ class _DesktopPageState extends State<DesktopPage> {
             child: Sidebar(
               model: model,
               player: player,
+              home: _home,
+              onHome: _showHome,
               onShow: _show,
               onPhones: () => PhonesDialog.show(context, widget.sync),
               onSettings: () => SettingsPage.show(
@@ -561,7 +655,9 @@ class _DesktopPageState extends State<DesktopPage> {
   Widget _topRow() {
     final theme = Theme.of(context);
     // Albums, artists and playlists have a header of their own.
-    final title = model.query.isNotEmpty
+    final title = _home
+        ? 'Home'
+        : model.query.isNotEmpty
         ? 'Search'
         : model.opened != null
         ? null
@@ -571,18 +667,15 @@ class _DesktopPageState extends State<DesktopPage> {
             LibraryView.albums => 'Albums',
             LibraryView.artists => 'Artists',
             LibraryView.playlist => null,
+            LibraryView.folder => model.folder.split('/').last,
           };
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 18, 28, 10),
       child: Row(
         spacing: 14,
         children: [
-          if (model.opened != null && model.query.isEmpty)
-            IconButton(
-              tooltip: 'Back',
-              onPressed: () => _open(null),
-              icon: const Icon(Icons.arrow_back),
-            ),
+          if (_back case final back? when !_home)
+            IconButton(tooltip: 'Back', onPressed: back, icon: const Icon(Icons.arrow_back)),
           if (title != null)
             Flexible(
               flex: 0,
@@ -600,7 +693,7 @@ class _DesktopPageState extends State<DesktopPage> {
               ),
             ),
           Expanded(
-            child: model.length == 0
+            child: model.length == 0 || _home
                 ? const SizedBox.shrink()
                 : Text(
                     _selection.length > 1
