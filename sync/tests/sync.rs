@@ -646,9 +646,17 @@ fn copying_continues_after_a_broken_connection() {
     own_songs(&desktop, &phone, &["a.wav"]);
     let network = BadNetwork::new(desktop.address(), u64::MAX);
     let client = phone.try_pair(&desktop.code(network.address)).unwrap();
+    // From now on, no connection lasts longer than a few answers.
+    network.limit.store(1500, Ordering::Relaxed);
     phone.library.queue_uploads(&phone.ids()).unwrap();
     let stop = AtomicBool::new(false);
-    let report = client.upload_pending(&stop, &|p| stop.store(p.bytes_done > 2_000_000, Ordering::Relaxed));
+    let report = client.upload_pending(&stop, &|p| {
+        if p.bytes_done > 2_000_000 {
+            stop.store(true, Ordering::Relaxed);
+            // The client looks at it every 100 ms, and could be done by then.
+            thread::sleep(std::time::Duration::from_millis(300));
+        }
+    });
     assert!(report.unwrap().cancelled);
     let partial = files(&desktop.dir.path().join("sync/uploads"));
     assert!(fs::metadata(&partial[0]).unwrap().len() >= 2_000_000);
@@ -661,6 +669,7 @@ fn copying_continues_after_a_broken_connection() {
     });
     assert_eq!(report.unwrap().done, 1);
     assert!(first.lock().unwrap().unwrap() >= 2_000_000, "it did not start over");
+    assert!(network.connections.load(Ordering::Relaxed) > 3);
     assert!(desktop.music("From phone/a.wav").exists());
 }
 
