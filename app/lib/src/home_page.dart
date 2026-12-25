@@ -13,6 +13,7 @@ import 'phone/home_tab.dart';
 import 'phone/library_tab.dart';
 import 'phone/only_there.dart';
 import 'phone/phone_app.dart';
+import 'phone/volume_keys.dart';
 import 'phone/phone_theme.dart';
 import 'phone/playlists_tab.dart';
 import 'phone_link.dart';
@@ -176,16 +177,19 @@ class _HomePageState extends State<HomePage> {
       onPopInvokedWithResult: (popped, _) {
         if (!popped) unawaited(_back());
       },
-      child: ListenableBuilder(
-        listenable: Listenable.merge([model, widget.link]),
-        builder: (context, _) {
-          final link = widget.link;
-          if (!model.loaded || link.state == null) return const Scaffold();
-          if (model.libraryEmpty && !link.paired && !model.showsTestLibrary) {
-            return const FirstStart();
-          }
-          return _tabs(context);
-        },
+      child: VolumeKeys(
+        player: widget.player,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([model, widget.link]),
+          builder: (context, _) {
+            final link = widget.link;
+            if (!model.loaded || link.state == null) return const Scaffold();
+            if (model.libraryEmpty && !link.paired && !model.showsTestLibrary) {
+              return const FirstStart();
+            }
+            return _tabs(context);
+          },
+        ),
       ),
     ),
   );

@@ -31,7 +31,8 @@ The user picks where music plays: on the computer or on this phone. The computer
 - Picking the computer while the phone plays moves the music over, with the queue and the position. The phone then goes quiet.
 - Picking this phone while the computer plays moves the music over too, with the songs of the queue that are on the phone. The computer then pauses. If the current song is only on the computer, nothing changes there: the phone says why, says how many of the songs after it could play here, and offers to download them. A song that is downloaded this way moves over once it has arrived.
 - While the phone itself plays, connecting does not change anything. Music in someone's headphones must not jump to the speakers.
-- The lock screen, the notification and the volume keys control what the app shows. Headset buttons do too, but Android sends them to the app that last made sound on the phone itself.
+- The volume keys change the computer's volume only while the app is on screen and controls the computer. A bar in the app says so. Everywhere else, and on the lock screen, they change the volume of the phone, for other apps and calls. Android has no setting that shows the computer in its volume panel without also giving it the keys.
+- The lock screen and the notification control what the app shows. Headset buttons do too, but Android sends them to the app that last made sound on the phone itself.
 
 ## Connection
 

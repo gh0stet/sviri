@@ -4,7 +4,6 @@ import android.net.Uri
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.C
-import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -32,15 +31,15 @@ class RemoteState(json: JSONObject) {
     val cover = json.text("cover")
     val durationMs = json.getLong("durationMs")
     val positionMs = json.getLong("positionMs")
-    val volume = json.getInt("volume")
-    val muted = json.getBoolean("muted")
 
     private fun JSONObject.text(name: String) = if (isNull(name)) null else getString(name)
 }
 
 /**
  * Stands in for the computer's player, so that Android shows it on the lock screen and in the
- * notification, and the headset and volume keys control it.
+ * notification, and the headset keys control it. It leaves the volume keys alone: for Android this is
+ * a player on this phone, so they change the volume of the phone. In the app they go to the computer,
+ * see volume_keys.dart.
  */
 @OptIn(UnstableApi::class)
 class RemotePlayer(looper: Looper) : SimpleBasePlayer(looper) {
@@ -73,9 +72,6 @@ class RemotePlayer(looper: Looper) : SimpleBasePlayer(looper) {
                 if (remote.moving) PositionSupplier.getExtrapolating(remote.positionMs, 1f)
                 else PositionSupplier.getConstant(remote.positionMs),
             )
-            .setDeviceInfo(DEVICE)
-            .setDeviceVolume(remote.volume / VOLUME_STEP)
-            .setIsDeviceMuted(remote.muted)
             .build()
     }
 
@@ -95,30 +91,11 @@ class RemotePlayer(looper: Looper) : SimpleBasePlayer(looper) {
             else -> send("seek", positionMs.coerceAtLeast(0))
         }
 
-    override fun handleSetDeviceVolume(deviceVolume: Int, flags: Int) =
-        send("volume", (deviceVolume * VOLUME_STEP).toLong())
-
-    override fun handleIncreaseDeviceVolume(flags: Int) = changeVolume(VOLUME_STEP)
-
-    override fun handleDecreaseDeviceVolume(flags: Int) = changeVolume(-VOLUME_STEP)
-
-    private fun changeVolume(by: Int) =
-        send("volume", ((remote?.volume ?: 0) + by).coerceIn(0, 100).toLong())
-
-    override fun handleSetDeviceMuted(muted: Boolean, flags: Int) = send("mute", if (muted) 1 else 0)
-
     override fun handleStop() = send("pause")
 
     override fun handleRelease() = Futures.immediateVoidFuture()
 
     private companion object {
-        const val VOLUME_STEP = 5
-
-        val DEVICE = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
-            .setMinVolume(0)
-            .setMaxVolume(100 / VOLUME_STEP)
-            .build()
-
         /** Without the timeline, or Android would show the made-up neighbours. */
         val COMMANDS = Player.Commands.Builder()
             .addAll(
@@ -131,9 +108,6 @@ class RemotePlayer(looper: Looper) : SimpleBasePlayer(looper) {
                 COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
                 COMMAND_GET_CURRENT_MEDIA_ITEM,
                 COMMAND_GET_METADATA,
-                COMMAND_GET_DEVICE_VOLUME,
-                COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
-                COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
                 COMMAND_RELEASE,
             )
             .build()
