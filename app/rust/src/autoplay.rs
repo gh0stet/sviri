@@ -97,10 +97,19 @@ impl Autoplay {
         self.state().filter
     }
 
-    /// The queue was replaced with `items`.
-    pub fn started(&self, source: Source, items: &[ItemId]) {
-        let ids = |id: &ItemId| u64::from(*id);
+    /// `replace` replaces the queue and returns the new items. Nothing is picked for them before it is
+    /// known what they are.
+    pub fn start(
+        &self,
+        player: &Player,
+        source: Source,
+        replace: impl FnOnce() -> Result<Vec<ItemId>>,
+    ) -> Result<()> {
         let mut state = self.state();
+        let items = replace()?;
+        // Until the player has published them, `fill` would take the old queue for a new one.
+        player.snapshot();
+        let ids = |id: &ItemId| u64::from(*id);
         let on = state.on;
         *state = State {
             on,
@@ -108,6 +117,7 @@ impl Autoplay {
             items: items.first().map_or(0..0, |first| ids(first)..ids(first) + items.len() as u64),
             ..State::default()
         };
+        Ok(())
     }
 
     pub fn info(&self) -> Info {
