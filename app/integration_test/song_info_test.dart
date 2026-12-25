@@ -15,10 +15,15 @@ import 'package:music_app/src/rust/frb_generated.dart';
 
 import 'support.dart';
 
+/// A picture of one pixel. The app does not run in the folder of the code everywhere, so that a file
+/// would not be found.
+final _cover = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP4v7oLAAThAjUwJ9CMAAAAAElFTkSuQmCC',
+);
+
 /// Stands in for all services. Knows one song, which is 40 seconds long.
 Future<HttpServer> _services(List<Uri> asked) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-  final cover = await File('../lookup/tests/cover.jpg').readAsBytes();
   const artist = {
     'name': 'Сигнал',
     'artist': {'id': 'a', 'name': 'Сигнал', 'sort-name': 'Signal'},
@@ -60,7 +65,7 @@ Future<HttpServer> _services(List<Uri> asked) async {
       case ['musicbrainz.org', _, _, 'artist']:
         response.add(utf8.encode(jsonEncode({'artists': <Object>[]})));
       case ['coverartarchive.org', _, 'album', 'front-500']:
-        response.add(cover);
+        response.add(_cover);
       default:
         response.statusCode = HttpStatus.notFound;
     }
