@@ -25,6 +25,9 @@ class PhoneLink extends ChangeNotifier {
   /// Null only for a moment after the start.
   PhoneState? state;
 
+  /// Whether the file of a track is only on the computer.
+  bool isElsewhere(int track) => _model.isElsewhere(track);
+
   bool get paired => state?.computer != null;
 
   void _onState(PhoneState next) {

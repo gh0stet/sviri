@@ -5,7 +5,6 @@ import '../library_model.dart';
 import '../phone_link.dart';
 import '../phone_player.dart';
 import '../settings.dart';
-import '../sync_page.dart';
 import 'about_group.dart';
 import 'appearance_group.dart';
 import 'playback_group.dart';
@@ -19,14 +18,15 @@ List<Widget> phoneSettings({
   required LibraryModel model,
   required PhonePlayer player,
   required PhoneLink link,
+  required VoidCallback onSync,
   required Future<void> Function() onScrollTest,
 }) => [
-  _MusicGroup(model: model, player: player, link: link),
+  _MusicGroup(model: model, link: link, onSync: onSync),
   PlaybackGroup(player: player.here),
   AppearanceGroup(settings: settings),
   StorageGroup(
     dataDir: model.dataDir,
-    children: [_DownloadsTile(player: player, link: link)],
+    children: [_DownloadsTile(link: link, onSync: onSync)],
   ),
   TestsGroup(model: model, player: player.here, onScrollTest: onScrollTest),
   const AboutGroup(
@@ -38,11 +38,11 @@ List<Widget> phoneSettings({
 
 /// Where the songs come from.
 class _MusicGroup extends StatelessWidget {
-  const _MusicGroup({required this.model, required this.player, required this.link});
+  const _MusicGroup({required this.model, required this.link, required this.onSync});
 
   final LibraryModel model;
-  final PhonePlayer player;
   final PhoneLink link;
+  final VoidCallback onSync;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -51,18 +51,19 @@ class _MusicGroup extends StatelessWidget {
       title: 'Music',
       children: [
         ListTile(
-          leading: const Icon(Icons.library_music_outlined),
+          leading: const Icon(Icons.laptop_rounded),
+          title: const Text('My computer'),
+          subtitle: Text(link.state?.computer ?? 'Not connected'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onSync,
+        ),
+        ListTile(
+          leading: const Icon(Icons.music_note_outlined),
           title: const Text('Look for new songs on this phone'),
           subtitle: Text(
             model.status ?? model.message ?? 'Also notices songs that were changed or deleted',
           ),
           onTap: model.busy ? null : model.scanPhone,
-        ),
-        ListTile(
-          leading: const Icon(Icons.computer),
-          title: const Text('My computer'),
-          subtitle: Text(link.state?.computer ?? 'Not connected'),
-          onTap: () => _openSync(context, link, player),
         ),
       ],
     ),
@@ -70,10 +71,10 @@ class _MusicGroup extends StatelessWidget {
 }
 
 class _DownloadsTile extends StatelessWidget {
-  const _DownloadsTile({required this.player, required this.link});
+  const _DownloadsTile({required this.link, required this.onSync});
 
-  final PhonePlayer player;
   final PhoneLink link;
+  final VoidCallback onSync;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -81,14 +82,7 @@ class _DownloadsTile extends StatelessWidget {
     builder: (context, _) => ListTile(
       title: const Text('Songs from my computer'),
       subtitle: Text(formatBytes(link.state?.downloadedBytes ?? 0)),
-      onTap: () => _openSync(context, link, player),
+      onTap: onSync,
     ),
   );
 }
-
-void _openSync(BuildContext context, PhoneLink link, PhonePlayer player) => Navigator.push(
-  context,
-  MaterialPageRoute<void>(
-    builder: (_) => SyncPage(link: link, player: player),
-  ),
-);

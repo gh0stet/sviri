@@ -1,17 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'feedback.dart';
+import 'phone/parts.dart';
+import 'phone/phone_theme.dart';
 import 'song_selection.dart';
 import 'star_rating.dart';
+import 'theme.dart';
 
 /// What can be done with the picked songs. Null leaves an action out.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({
     super.key,
     required this.selection,
-    required this.onCancel,
+    required this.onQueue,
     required this.onAdd,
-    required this.onSelectAll,
-    this.onRate,
+    required this.onRate,
     this.onEdit,
     this.onRemove,
     this.onCopy,
@@ -19,10 +22,11 @@ class SelectionBar extends StatelessWidget {
   });
 
   final SongSelection selection;
-  final VoidCallback onCancel;
+  final VoidCallback onQueue;
+
+  /// To a playlist.
   final VoidCallback onAdd;
-  final VoidCallback onSelectAll;
-  final ValueChanged<int>? onRate;
+  final ValueChanged<int> onRate;
   final VoidCallback? onEdit;
   final VoidCallback? onRemove;
 
@@ -39,7 +43,7 @@ class SelectionBar extends StatelessWidget {
         title: const Text('Rate the selected songs'),
         children: [
           Center(
-            child: StarRating(stars: 0, size: 40, onRate: (stars) => Navigator.pop(context, stars)),
+            child: StarRating(stars: 0, size: 44, onRate: (stars) => Navigator.pop(context, stars)),
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 0),
@@ -48,71 +52,105 @@ class SelectionBar extends StatelessWidget {
         ],
       ),
     );
-    if (stars != null) onRate?.call(stars);
+    if (stars != null) onRate(stars);
   }
 
   @override
   Widget build(BuildContext context) {
-    final target = selection.target;
     final none = selection.length == 0;
-    return Material(
-      color: Theme.of(context).colorScheme.secondaryContainer,
-      child: Row(
-        children: [
-          IconButton(tooltip: 'Cancel', icon: const Icon(Icons.close), onPressed: onCancel),
-          Expanded(
-            child: Text(
-              target == null
-                  ? '${selection.length} selected'
-                  : none
-                  ? 'Tap songs for ${target.name}'
-                  : '${selection.length} for ${target.name}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+    if (selection.target case final target?) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: SizedBox(
+          width: double.infinity,
+          child: LargeButton(
+            label: none
+                ? 'Add to ${target.name}'
+                : 'Add ${countSongs(selection.length)} to ${target.name}',
+            icon: Icons.playlist_add,
+            onPressed: none ? null : onAdd,
           ),
-          IconButton(
-            tooltip: 'Select all',
-            icon: const Icon(Icons.select_all),
-            onPressed: onSelectAll,
+        ),
+      );
+    }
+    final more = {
+      'Remove from this playlist': ?onRemove,
+      'Edit tags': ?onEdit,
+      'Copy to my computer': ?onCopy,
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+      child: Material(
+        color: SviriColors.burgundy,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          height: 74,
+          child: Row(
+            children: [
+              _Action(Icons.queue_music, 'Queue', none ? null : onQueue),
+              _Action(Icons.playlist_add, 'Playlist', none ? null : onAdd),
+              if (onDownload case final download?)
+                _Action(Icons.download_rounded, 'Download', none ? null : download),
+              _Action(Icons.star_outline_rounded, 'Rate', none ? null : () => _rate(context)),
+              if (more.isNotEmpty)
+                Expanded(
+                  child: PopupMenuButton<VoidCallback>(
+                    tooltip: 'More',
+                    enabled: !none,
+                    onSelected: (action) => action(),
+                    itemBuilder: (_) => [
+                      for (final MapEntry(:key, :value) in more.entries)
+                        PopupMenuItem(value: value, child: Text(key)),
+                    ],
+                    child: _ActionLook(Icons.more_horiz, 'More', enabled: !none),
+                  ),
+                ),
+            ],
           ),
-          if (target != null)
-            TextButton(onPressed: none ? null : onAdd, child: const Text('Add'))
-          else ...[
-            IconButton(
-              tooltip: 'Add to playlist',
-              icon: const Icon(Icons.playlist_add),
-              onPressed: none ? null : onAdd,
-            ),
-            if (onRate != null)
-              IconButton(
-                tooltip: 'Rate',
-                icon: const Icon(Icons.star_outline_rounded),
-                onPressed: none ? null : () => _rate(context),
-              ),
-            if (onRemove != null)
-              IconButton(
-                tooltip: 'Remove from this playlist',
-                icon: const Icon(Icons.playlist_remove),
-                onPressed: none ? null : onRemove,
-              ),
-            if (onEdit != null || onCopy != null || onDownload != null)
-              PopupMenuButton<VoidCallback>(
-                tooltip: 'More',
-                enabled: !none,
-                onSelected: (action) => action(),
-                itemBuilder: (_) => [
-                  if (onEdit case final edit?)
-                    PopupMenuItem(value: edit, child: const Text('Edit tags')),
-                  if (onCopy case final copy?)
-                    PopupMenuItem(value: copy, child: const Text('Copy to my computer')),
-                  if (onDownload case final download?)
-                    PopupMenuItem(value: download, child: const Text('Download to this phone')),
-                ],
-              ),
-          ],
-        ],
+        ),
       ),
     );
   }
+}
+
+class _Action extends StatelessWidget {
+  const _Action(this.icon, this.label, this.onTap);
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: InkWell(
+      onTap: onTap,
+      child: _ActionLook(icon, label, enabled: onTap != null),
+    ),
+  );
+}
+
+class _ActionLook extends StatelessWidget {
+  const _ActionLook(this.icon, this.label, {required this.enabled});
+
+  final IconData icon;
+  final String label;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: enabled ? 1 : 0.45,
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: 5,
+      children: [
+        Icon(icon, color: SviriColors.peach),
+        Text(
+          label,
+          maxLines: 1,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: onBurgundy),
+        ),
+      ],
+    ),
+  );
 }

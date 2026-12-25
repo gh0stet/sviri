@@ -23,14 +23,16 @@ enum LibraryView { songs, albums, artists, playlist }
 
 /// An album or an artist, with its songs in order.
 class TrackGroup {
-  TrackGroup.album(Album album)
-    : title = album.title,
+  TrackGroup.album(Album this.album)
+    : artist = null,
+      title = album.title,
       subtitle = [album.artist ?? 'Various artists', ?album.year].join(' · '),
       cover = album.cover,
       ids = album.trackIds;
 
-  TrackGroup.artist(Artist artist)
-    : title = artist.name,
+  TrackGroup.artist(Artist this.artist)
+    : album = null,
+      title = artist.name,
       subtitle = [
         if (artist.albumCount > 0) _count(artist.albumCount, 'album'),
         _count(artist.trackIds.length, 'song'),
@@ -38,6 +40,8 @@ class TrackGroup {
       cover = artist.cover,
       ids = artist.trackIds;
 
+  final Album? album;
+  final Artist? artist;
   final String title;
   final String subtitle;
   final String? cover;
@@ -66,7 +70,6 @@ class LibraryModel extends ChangeNotifier {
   TrackOrder _order = TrackOrder.title;
   int _reloads = 0;
 
-  /// The phone shows only songs and playlists.
   LibraryView view = LibraryView.songs;
 
   /// The albums or artists of [view]. Empty for songs.
@@ -97,6 +100,12 @@ class LibraryModel extends ChangeNotifier {
   String? message;
   bool loaded = false;
 
+  /// There is not a single song, on this device or elsewhere.
+  bool libraryEmpty = false;
+
+  /// What [ids] belongs to. Behind [view] and [playlist] while the next list is being read.
+  (LibraryView, int?) _shown = (LibraryView.songs, null);
+
   /// The folders on disk that make up the library. Desktop only.
   List<String> folders = const [];
 
@@ -121,6 +130,9 @@ class LibraryModel extends ChangeNotifier {
   TrackOrder get order => _order;
   Int64List get ids => _ids;
   int get length => _ids.length;
+
+  /// Whether [ids] is what [view] says, and not still the list from before.
+  bool get settled => loaded && _shown == (view, playlist?.id);
 
   /// For what is asked of the library itself, and not of the list on screen.
   MusicLibrary get library => _realLibrary;
@@ -315,6 +327,11 @@ class LibraryModel extends ChangeNotifier {
 
   TrackRow? _realRow(int track) => _realLibrary.rows(ids: Int64List.fromList([track])).firstOrNull;
 
+  void clearMessage() {
+    message = null;
+    notifyListeners();
+  }
+
   /// Shows new ratings, play counts and tags in the same list.
   void refreshRows() {
     _pages.clear();
@@ -486,7 +503,9 @@ class LibraryModel extends ChangeNotifier {
 
   Future<void> _reload() async {
     final reload = ++_reloads;
-    final groups = await _groups(view);
+    final view = this.view;
+    final shown = (view, playlist?.id);
+    var groups = await _groups(view);
     // The open group may have gained, lost or renamed songs.
     final opened = switch (this.opened) {
       null => null,
@@ -513,7 +532,15 @@ class LibraryModel extends ChangeNotifier {
         ]);
       }
       ids = offline;
+      if (groups.isNotEmpty) {
+        final here = offline.inner.toSet();
+        groups = [
+          for (final group in groups)
+            if (group.ids.inner.any(here.contains)) group,
+        ];
+      }
     }
+    final empty = ids.isEmpty && (await _library.trackIds(order: _order)).isEmpty;
     // A slower, older search must not replace the result of a newer one.
     if (reload != _reloads) return;
     this.groups = groups;
@@ -521,6 +548,8 @@ class LibraryModel extends ChangeNotifier {
     _ids = ids;
     _items = items;
     _pages.clear();
+    _shown = shown;
+    libraryEmpty = empty;
     loaded = true;
     notifyListeners();
   }

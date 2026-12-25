@@ -11,10 +11,13 @@ import 'rust/api/tags.dart';
 /// The lyrics of the current track. If they are synced, they follow the song, and a tap on a
 /// line plays from there.
 class LyricsView extends StatefulWidget {
-  const LyricsView({super.key, required this.model, required this.player});
+  const LyricsView({super.key, required this.model, required this.player, this.large = false});
 
   final LibraryModel model;
   final Player player;
+
+  /// For a whole page on a phone.
+  final bool large;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -181,7 +184,10 @@ class _LyricsViewState extends State<LyricsView> {
   }
 
   Widget _lineWidget(ThemeData theme, SongLyrics lyrics, int index, String line) {
-    final style = theme.textTheme.bodyLarge!;
+    final style = widget.large
+        ? theme.textTheme.bodyLarge!.copyWith(fontSize: 22, height: 1.3)
+        : theme.textTheme.bodyLarge!;
+    final gap = widget.large ? 11.0 : 6.0;
     if (!_synced) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -200,7 +206,7 @@ class _LyricsViewState extends State<LyricsView> {
         player.seek(Duration(milliseconds: lyrics.timesMs.inner[index]));
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: EdgeInsets.symmetric(horizontal: 8, vertical: gap),
         child: Text(
           // An empty line marks a pause in the singing.
           line.isEmpty ? '♪' : line,

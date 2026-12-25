@@ -28,6 +28,17 @@ class SettingsPage extends StatelessWidget {
   );
 }
 
+/// Draws the [SettingsGroup]s below it as cards, for a phone.
+class SettingsCards extends InheritedWidget {
+  const SettingsCards({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsCards>() != null;
+
+  @override
+  bool updateShouldNotify(SettingsCards old) => false;
+}
+
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({super.key, required this.title, required this.children});
 
@@ -35,7 +46,61 @@ class SettingsGroup extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) =>
+      SettingsCards.of(context) ? _card(context) : _plain(context);
+
+  Widget _card(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.primary),
+              ),
+            ),
+          ),
+          Material(
+            color: colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: ListTileTheme.merge(
+              iconColor: colors.primary,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+              titleTextStyle: TextStyle(
+                fontFamily: 'Onest',
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: colors.onSurface,
+              ),
+              subtitleTextStyle: TextStyle(
+                fontFamily: 'Onest',
+                fontSize: 14,
+                color: colors.onSurfaceVariant,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, child) in children.indexed) ...[
+                    if (index > 0) const Divider(),
+                    child,
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _plain(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
