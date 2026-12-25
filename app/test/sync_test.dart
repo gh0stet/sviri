@@ -167,7 +167,7 @@ void main() {
     final link = PhoneLink(sync!, model);
     addTearDown(link.dispose);
     final phoneSettings = Settings.load('${dir.path}/phone');
-    final player = PhonePlayer(AndroidPlayer(phone, phoneSettings), sync, link);
+    final player = PhonePlayer(AndroidPlayer(phone, phoneSettings), sync, link, phoneSettings);
     addTearDown(player.dispose);
     await tester.pumpWidget(
       Row(

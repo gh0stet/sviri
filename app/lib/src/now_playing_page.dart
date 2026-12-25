@@ -159,7 +159,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _controls(context),
-              if (player.paired) ...[const SizedBox(height: 22), OutputBar(player: player)],
+              const SizedBox(height: 22),
+              OutputBar(player: player),
               const SizedBox(height: 14),
               _tabs(context),
               const SizedBox(height: 8),

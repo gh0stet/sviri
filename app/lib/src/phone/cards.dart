@@ -1,16 +1,20 @@
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:material_ui/material_ui.dart';
 
 import '../cover.dart';
-import '../rust/api/discover.dart';
+import '../feedback.dart';
+import '../rust/api/playlists.dart';
 import 'phone_app.dart';
 import 'phone_theme.dart';
-import 'songs_page.dart';
+import 'playlist_cover.dart';
+import 'recents.dart';
 
 /// A large cover with a name below it.
 class CoverCard extends StatelessWidget {
   const CoverCard({
     super.key,
-    required this.cover,
+    this.cover,
+    this.picture,
     required this.title,
     required this.subtitle,
     required this.onTap,
@@ -18,6 +22,9 @@ class CoverCard extends StatelessWidget {
   });
 
   final String? cover;
+
+  /// In place of the cover, as large as the card is wide.
+  final Widget? picture;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
@@ -35,7 +42,7 @@ class CoverCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Cover(path: cover, size: size, radius: 14),
+          picture ?? Cover(path: cover, size: size, radius: 14),
           const SizedBox(height: 8),
           Text(
             title,
@@ -102,33 +109,45 @@ class CardGrid extends StatelessWidget {
   }
 }
 
-/// An album or a folder that was played from.
-class RecentCard extends StatelessWidget {
-  const RecentCard({super.key, required this.recent, required this.from, this.size = 136});
+/// A playlist, which opens.
+class PlaylistCard extends StatelessWidget {
+  const PlaylistCard({super.key, required this.playlist, required this.summary, this.size = 136});
 
-  final Recent recent;
-  final String from;
+  final Playlist playlist;
+  final PlaylistSummary summary;
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    final app = PhoneApp.of(context);
-    final Recent(:album, :folder) = recent;
-    if (album != null) {
-      return CoverCard(
-        cover: album.cover,
-        title: album.title,
-        subtitle: album.artist ?? 'Various artists',
-        size: size,
-        onTap: () => app.openPage(AlbumPage(album: album, from: from)),
-      );
-    }
-    return CoverCard(
-      cover: null,
-      title: folder!.name,
-      subtitle: 'Folder',
+  Widget build(BuildContext context) => CoverCard(
+    picture: PlaylistCover(playlist: playlist, summary: summary, size: size, radius: 14),
+    title: playlist.name,
+    subtitle: 'Playlist, ${countSongs(summary.count)}',
+    size: size,
+    onTap: () => PhoneApp.of(context).model.openPlaylist(playlist.id),
+  );
+}
+
+/// What was played last: a playlist, or the song at [index] of [songs].
+class RecentCard extends StatelessWidget {
+  const RecentCard({super.key, required this.recent, required this.songs, this.size = 136});
+
+  final RecentItem recent;
+  final Int64List songs;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => switch (recent) {
+    RecentPlaylist(:final playlist, :final summary) => PlaylistCard(
+      playlist: playlist,
+      summary: summary,
       size: size,
-      onTap: () => app.openPage(FolderPage(folder: folder, from: from)),
-    );
-  }
+    ),
+    RecentTrack(:final track, :final index) => CoverCard(
+      cover: track.cover,
+      title: track.title,
+      subtitle: track.artist.isEmpty ? track.folder : track.artist,
+      size: size,
+      onTap: () => PhoneApp.of(context).player.playSongs(songs, index, source: 'Recently played'),
+    ),
+  };
 }

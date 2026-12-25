@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:material_ui/material_ui.dart';
 
-import '../cover.dart';
 import '../feedback.dart';
 import '../library_model.dart';
 import '../playlist_actions.dart';
@@ -11,6 +10,7 @@ import '../rust/api/playlists.dart';
 import '../track_list.dart';
 import 'library_tab.dart' show Empty;
 import 'parts.dart';
+import 'playlist_cover.dart';
 import 'phone_app.dart';
 import 'phone_theme.dart';
 import 'songs_page.dart';
@@ -74,19 +74,6 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
   );
 }
 
-/// The songs of a playlist, as far as a list of playlists shows them.
-typedef _Summary = ({int count, List<String> covers});
-
-Future<_Summary> _summary(PhoneApp app, Int64List ids) async {
-  final covers = <String>{};
-  // Four different ones are enough. A very long playlist with few covers is not read to its end.
-  for (var start = 0; start < ids.length && start < 64 && covers.length < 4; start += 16) {
-    final rows = app.library.rows(ids: Int64List.fromList([...ids.inner.skip(start).take(16)]));
-    covers.addAll(rows.map((row) => row.cover).nonNulls);
-  }
-  return (count: ids.length, covers: [...covers.take(4)]);
-}
-
 class _AllPlaylists extends StatefulWidget {
   const _AllPlaylists();
 
@@ -94,14 +81,18 @@ class _AllPlaylists extends StatefulWidget {
   State<_AllPlaylists> createState() => _AllPlaylistsState();
 }
 
-class _AllPlaylistsState extends LibraryPageState<_AllPlaylists, List<(Playlist, _Summary)>> {
+class _AllPlaylistsState
+    extends LibraryPageState<_AllPlaylists, List<(Playlist, PlaylistSummary)>> {
   @override
   String get backLabel => 'Playlists';
 
   @override
-  Future<List<(Playlist, _Summary)>?> load() async => [
+  Future<List<(Playlist, PlaylistSummary)>?> load() async => [
     for (final playlist in app.model.playlists)
-      (playlist, await _summary(app, await app.library.playlistTracks(playlist: playlist.id))),
+      (
+        playlist,
+        await playlistSummary(app, await app.library.playlistTracks(playlist: playlist.id)),
+      ),
   ];
 
   @override
@@ -109,7 +100,7 @@ class _AllPlaylistsState extends LibraryPageState<_AllPlaylists, List<(Playlist,
       data == null ? const SizedBox.expand() : page(context, data!);
 
   @override
-  Widget page(BuildContext context, List<(Playlist, _Summary)> data) => Column(
+  Widget page(BuildContext context, List<(Playlist, PlaylistSummary)> data) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const TabHeader(title: 'Playlists'),
@@ -153,7 +144,7 @@ class _AllPlaylistsState extends LibraryPageState<_AllPlaylists, List<(Playlist,
                   return ItemTile(
                     key: ValueKey(playlist.id),
                     height: 75,
-                    leading: _PlaylistCover(playlist: playlist, summary: summary, size: 54),
+                    leading: PlaylistCover(playlist: playlist, summary: summary, size: 54),
                     title: playlist.name,
                     subtitle: [
                       if (playlist.smart) 'Smart playlist',
@@ -167,49 +158,6 @@ class _AllPlaylistsState extends LibraryPageState<_AllPlaylists, List<(Playlist,
       ),
     ],
   );
-}
-
-/// The covers of the first songs, or a sign for a playlist that has none.
-class _PlaylistCover extends StatelessWidget {
-  const _PlaylistCover({required this.playlist, required this.summary, required this.size});
-
-  final Playlist playlist;
-  final _Summary? summary;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final covers = summary?.covers ?? const [];
-    final radius = size / 6;
-    if (playlist.smart && size < 100 || covers.isEmpty) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: context.quietButton,
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        child: Icon(
-          playlist.smart ? Icons.auto_awesome_outlined : Icons.queue_music,
-          size: size * 0.45,
-          color: context.colors.primary,
-        ),
-      );
-    }
-    if (covers.length < 4) return Cover(path: covers.first, size: size, radius: radius);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: SizedBox.square(
-        dimension: size,
-        child: GridView.count(
-          crossAxisCount: 2,
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [for (final cover in covers) Cover(path: cover, size: size / 2, radius: 0)],
-        ),
-      ),
-    );
-  }
 }
 
 class PlaylistMenu extends StatelessWidget {
@@ -267,7 +215,7 @@ class _OpenPlaylistState extends State<_OpenPlaylist> {
   /// Shows the handles to move songs with.
   bool _arranging = false;
   Int64List? _summarised;
-  _Summary? _songs;
+  PlaylistSummary? _songs;
   bool _elsewhere = false;
 
   LibraryModel get model => app.model;
@@ -289,7 +237,7 @@ class _OpenPlaylistState extends State<_OpenPlaylist> {
     final ids = model.ids;
     if (!model.settled || identical(ids, _summarised)) return;
     _summarised = ids;
-    final songs = await _summary(app, ids);
+    final songs = await playlistSummary(app, ids);
     final here = await app.library.playableOffline(ids: ids);
     if (!mounted || !identical(ids, _summarised)) return;
     setState(() {
@@ -333,7 +281,12 @@ class _OpenPlaylistState extends State<_OpenPlaylist> {
           ),
           if (!picking && !_arranging) ...[
             _top(),
-            SongsButtons(ids: model.ids, source: playlist.name, elsewhere: _elsewhere),
+            SongsButtons(
+              ids: model.ids,
+              source: playlist.name,
+              elsewhere: _elsewhere,
+              playlist: playlist,
+            ),
             const Divider(),
           ],
           Expanded(
@@ -386,7 +339,7 @@ class _OpenPlaylistState extends State<_OpenPlaylist> {
       child: Row(
         spacing: 18,
         children: [
-          _PlaylistCover(playlist: playlist, summary: _songs, size: 116),
+          PlaylistCover(playlist: playlist, summary: _songs, size: 116),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

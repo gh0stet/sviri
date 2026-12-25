@@ -272,6 +272,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Recent> dco_decode_list_recent(dynamic raw);
 
   @protected
+  List<RecentSong> dco_decode_list_recent_song(dynamic raw);
+
+  @protected
   List<RuleGroup> dco_decode_list_rule_group(dynamic raw);
 
   @protected
@@ -387,6 +390,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Recent dco_decode_recent(dynamic raw);
+
+  @protected
+  RecentSong dco_decode_recent_song(dynamic raw);
 
   @protected
   Release dco_decode_release(dynamic raw);
@@ -693,6 +699,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Recent> sse_decode_list_recent(SseDeserializer deserializer);
 
   @protected
+  List<RecentSong> sse_decode_list_recent_song(SseDeserializer deserializer);
+
+  @protected
   List<RuleGroup> sse_decode_list_rule_group(SseDeserializer deserializer);
 
   @protected
@@ -808,6 +817,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Recent sse_decode_recent(SseDeserializer deserializer);
+
+  @protected
+  RecentSong sse_decode_recent_song(SseDeserializer deserializer);
 
   @protected
   Release sse_decode_release(SseDeserializer deserializer);
@@ -1131,6 +1143,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_recent(List<Recent> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_recent_song(List<RecentSong> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_rule_group(List<RuleGroup> self, SseSerializer serializer);
 
   @protected
@@ -1246,6 +1261,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_recent(Recent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_recent_song(RecentSong self, SseSerializer serializer);
 
   @protected
   void sse_encode_release(Release self, SseSerializer serializer);

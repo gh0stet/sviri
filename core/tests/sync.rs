@@ -663,6 +663,9 @@ fn the_phone_shows_the_folders_of_the_desktop() {
     let recent = phone.library.recently_played(5).unwrap();
     let recent: Vec<_> = recent.iter().map(|r| matches!(r, Recent::Folder(f) if f.name.len() == 5)).collect();
     assert_eq!(recent, [true, true]);
+    let songs = phone.library.recent_songs(5).unwrap();
+    assert_eq!(songs, [(phone.id("x"), 6), (phone.id("a"), 5)]);
+    assert_eq!(phone.library.recent_songs(1).unwrap().len(), 1);
 
     // A folder around the old one changes what every song's path looks like.
     desktop.library.add_folder(desktop.dir.path()).unwrap();

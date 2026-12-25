@@ -20,6 +20,13 @@ class Levelling(private val player: Player) : Player.Listener {
             apply(player.currentMediaItem)
         }
 
+    /** On top of that, 0 to 1. */
+    var scale = 1f
+        set(value) {
+            field = value
+            apply(player.currentMediaItem)
+        }
+
     init {
         player.addListener(this)
     }
@@ -27,7 +34,7 @@ class Levelling(private val player: Player) : Player.Listener {
     override fun onMediaItemTransition(item: MediaItem?, reason: Int) = apply(item)
 
     private fun apply(item: MediaItem?) {
-        player.volume = volume(mode, item?.localConfiguration?.tag as? Gain)
+        player.volume = scale * volume(mode, item?.localConfiguration?.tag as? Gain)
     }
 
     companion object {

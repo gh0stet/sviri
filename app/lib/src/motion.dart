@@ -24,4 +24,12 @@ extension MotionContext on BuildContext {
   /// [duration], or none if the user has asked the system for less motion.
   Duration motion(Duration duration) =>
       MediaQuery.disableAnimationsOf(this) ? Duration.zero : duration;
+
+  /// For a sheet that comes from the bottom.
+  AnimationStyle get sheetMotion => AnimationStyle(
+    curve: Motion.travel,
+    reverseCurve: Motion.standard.flipped,
+    duration: motion(Motion.long),
+    reverseDuration: motion(Motion.medium),
+  );
 }

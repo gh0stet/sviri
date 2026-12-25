@@ -132,7 +132,7 @@ void main() {
       () => PhoneSync.open(library_: library, dataDir: dir.path),
     ))!;
     final link = PhoneLink(sync, model);
-    player = PhonePlayer(AndroidPlayer(library, settings), sync, link);
+    player = PhonePlayer(AndroidPlayer(library, settings), sync, link, settings);
     await tester.pumpWidget(
       MusicApp(
         settings: settings,

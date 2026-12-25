@@ -9,6 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Returns the release in a signed notice, or nothing if it is not newer than `current`. Fails if
 /// the notice is not signed with one of `keys`, or with a key of real releases when that is empty.
+/// Also fails if the release cannot open the library of this app, which happens to test versions.
 Future<Release?> newerRelease({
   required List<int> notice,
   required String current,

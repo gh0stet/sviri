@@ -1,3 +1,5 @@
+import '../motion.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../feedback.dart';
@@ -8,6 +10,7 @@ import 'phone_theme.dart';
 /// Says that a song cannot play on this phone because only the computer has it, and offers ways out.
 Future<void> showOnlyThere(BuildContext context, PhonePlayer player, OnlyThere song) =>
     showModalBottomSheet<void>(
+      sheetAnimationStyle: context.sheetMotion,
       context: context,
       useRootNavigator: true,
       showDragHandle: true,

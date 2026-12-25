@@ -115,6 +115,9 @@ abstract class MusicLibrary implements RustOpaqueInterface {
   /// Reads the tags from the files.
   Future<TagSheet> readTags({required Int64List tracks});
 
+  /// Songs that were played last, newest first.
+  Future<List<RecentSong>> recentSongs({required int limit});
+
   /// Newest first.
   Future<List<Recent>> recentlyPlayed({required int limit});
 

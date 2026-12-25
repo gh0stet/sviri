@@ -78,6 +78,15 @@ class AndroidPlayer extends Player {
   /// Of all music on this phone, 0 to 100.
   double volume = 0;
 
+  /// What this phone can be heard from now.
+  List<PhoneOutput> outputs = const [];
+  PhoneOutput? get output => outputs.where((output) => output.used).firstOrNull;
+
+  Future<void> useOutput(PhoneOutput output) => _commands.invokeMethod('useOutput', output.id);
+
+  /// Android does not say when the user picks another one outside of this app.
+  Future<void> refreshOutputs() => _commands.invokeMethod('refreshOutputs');
+
   @override
   Duration get position {
     final now = _advancing ? _position + _sinceEvent.elapsed : _position;
@@ -335,6 +344,17 @@ class AndroidPlayer extends Player {
     source = map['source'] as String? ?? '';
     repeat = PlayerRepeat.values.asNameMap()[map['repeat']] ?? repeat;
     volume = map['volume'] as double? ?? volume;
+    if (map['outputs'] case final List<Object?> list) {
+      outputs = [
+        for (final output in list.cast<Map<Object?, Object?>>())
+          PhoneOutput(
+            id: output['id']! as int,
+            kind: PhoneOutputKind.values.byName(output['kind']! as String),
+            name: output['name'] as String?,
+            used: output['used']! as bool,
+          ),
+      ];
+    }
     if (map['queue'] case final int version when version != _queueVersion) {
       final first = _queueVersion == null;
       _queueVersion = version;
@@ -423,6 +443,30 @@ class AndroidPlayer extends Player {
     trackChanges++;
     notifyListeners();
   }
+}
+
+enum PhoneOutputKind { speaker, bluetooth, wired, usb, hdmi }
+
+/// A speaker or headphones, of this phone or connected to it.
+class PhoneOutput {
+  const PhoneOutput({required this.id, required this.kind, required this.name, required this.used});
+
+  final int id;
+  final PhoneOutputKind kind;
+
+  /// What it calls itself. Null for what is built in or plugged in.
+  final String? name;
+
+  /// The music of this phone comes from it.
+  final bool used;
+
+  String get title => switch (kind) {
+    PhoneOutputKind.speaker => 'Phone speaker',
+    PhoneOutputKind.bluetooth => name ?? 'Bluetooth',
+    PhoneOutputKind.wired => 'Headphones',
+    PhoneOutputKind.usb => name ?? 'USB',
+    PhoneOutputKind.hdmi => 'HDMI',
+  };
 }
 
 class LockReport {

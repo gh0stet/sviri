@@ -148,6 +148,8 @@ class MainActivity : FlutterActivity() {
                 }
                 service.publish()
             }
+            "refreshOutputs" -> service.outputs.refresh()
+            "useOutput" -> service.outputs.use(call.arguments as Int)
             "volume" -> service.setVolume((call.arguments as Number).toDouble())
             "updateTracks" -> service.queue.update(tracks(call))
             "setLevelling" -> service.levelling.mode = call.arguments as String
@@ -178,6 +180,10 @@ class MainActivity : FlutterActivity() {
 
     private fun onPlatformCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "openBluetooth" -> {
+                startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                result.success(null)
+            }
             "openAppSettings" -> {
                 startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),

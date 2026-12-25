@@ -38,6 +38,8 @@ class PlaybackService : MediaSessionService() {
         private set
     lateinit var levelling: Levelling
         private set
+    lateinit var outputs: Outputs
+        private set
     private lateinit var session: MediaSession
     private lateinit var lockTest: LockTest
     private lateinit var remote: RemotePlayer
@@ -79,6 +81,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         plays = Plays(this, player, ::publish)
         lockTest = LockTest(this, player, ::publish)
+        outputs = Outputs(this, player, onPick = { levelling.scale = 1f }, onChange = ::publish)
         instance = this
         remote = RemotePlayer(Looper.getMainLooper())
         stayAwake = StayAwake(this)
@@ -135,6 +138,7 @@ class PlaybackService : MediaSessionService() {
         unregisterReceiver(screenOn)
         unregisterReceiver(volumeChanged)
         stayAwake.set(false)
+        outputs.release()
         plays.release()
         lockTest.release()
         session.release()
@@ -174,17 +178,28 @@ class PlaybackService : MediaSessionService() {
     private val audio by lazy { getSystemService(AudioManager::class.java) }
 
     /** Of all music on this phone, 0 to 100. */
-    private fun volume() =
+    private fun volume() = if (outputs.hasOwnVolume) {
+        levelling.scale * 100.0
+    } else {
         audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100.0 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    }
 
     fun setVolume(volume: Double) {
+        if (outputs.hasOwnVolume) {
+            levelling.scale = (volume / 100).toFloat()
+            return publish()
+        }
         val steps = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(volume / 100 * steps).toInt(), 0)
     }
 
     /** The volume keys work without this app. */
     private val volumeChanged = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = publish()
+        override fun onReceive(context: Context, intent: Intent) {
+            // Each device has its own volume, so another one may be in use now.
+            outputs.refresh()
+            publish()
+        }
     }
 
     /** Sends the current state to the UI, if there is one. */
@@ -210,6 +225,7 @@ class PlaybackService : MediaSessionService() {
                     else -> "off"
                 },
                 "volume" to volume(),
+                "outputs" to outputs.list,
                 "error" to player.playerError?.let {
                     if (it.isUnreachable) "Your computer cannot be reached"
                     else "Can't play this file (${it.errorCodeName})"

@@ -58,7 +58,7 @@ Future<Widget> openHome(
     final model = LibraryModel(library, dataDir: dataDir);
     final sync = await PhoneSync.open(library_: library, dataDir: dataDir);
     final link = PhoneLink(sync, model);
-    final player = PhonePlayer(AndroidPlayer(library, settings), sync, link);
+    final player = PhonePlayer(AndroidPlayer(library, settings), sync, link, settings);
     return HomePage(model: model, player: player, link: link, settings: settings);
   }
   final player = DesktopPlayer(
