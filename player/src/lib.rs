@@ -17,6 +17,7 @@ mod mpv;
 mod overlay;
 mod queue;
 mod stream;
+mod waveform;
 
 #[cfg(windows)]
 pub use awake::{Awake, on_battery, sleeps_despite_requests};
@@ -27,3 +28,4 @@ pub use gain::{GainMode, ReplayGain};
 pub use overlay::{Button, MediaOverlay, NowPlaying};
 pub use queue::{Item, ItemId, Repeat, Snapshot};
 pub use stream::{OpenStream, STREAM_PREFIX, SongStream};
+pub use waveform::waveform;

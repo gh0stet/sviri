@@ -55,7 +55,7 @@ void main() {
   Future<void> rightClick(WidgetTester tester, Finder what, String choice) async {
     await tester.tap(what, buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(choice));
+    await tester.tap(find.text(choice).last);
     await tester.pumpAndSettle();
   }
 
@@ -82,6 +82,8 @@ void main() {
     await start(tester);
     await waitFor(tester, 'the first-run page', () => shows('Choose a folder'));
     await tester.tap(find.text('Choose a folder'));
+    await waitFor(tester, 'the start page', () => shows('Recently added'));
+    await tester.tap(find.widgetWithText(ListTile, 'Songs'));
     await waitFor(tester, 'the songs', () => shows('4 songs'));
 
     // Two songs that are not next to each other become a playlist.
@@ -96,7 +98,11 @@ void main() {
     await waitFor(tester, 'the playlist', () => model.playlists.isNotEmpty);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Mix'));
-    await waitFor(tester, 'its songs', () => shows('Playlist · 2 songs'));
+    await waitFor(
+      tester,
+      'its songs',
+      () => find.textContaining('Playlist · 2 songs').evaluate().isNotEmpty,
+    );
     expect(titles(), ['Alpha', 'Charlie']);
 
     // Rearranged with the mouse and with the keyboard.
@@ -157,7 +163,11 @@ void main() {
     await tester.pumpAndSettle();
     await waitFor(tester, 'the count', () => shows('1 song now'));
     await tester.tap(find.text('Create'));
-    await waitFor(tester, 'the smart playlist', () => shows('Smart playlist · 1 song'));
+    await waitFor(
+      tester,
+      'the smart playlist',
+      () => find.textContaining('Smart playlist · 1 song').evaluate().isNotEmpty,
+    );
     expect(titles(), ['Bravo']);
 
     // A short song is played to its end and counted.

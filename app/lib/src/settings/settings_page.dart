@@ -28,7 +28,37 @@ class SettingsPage extends StatelessWidget {
   );
 }
 
-/// Draws the [SettingsGroup]s below it as cards, for a phone.
+/// The settings inside the window of a computer. Two columns, or one where there is no room.
+class SettingsColumns extends StatelessWidget {
+  const SettingsColumns({super.key, required this.columns});
+
+  final (List<Widget>, List<Widget>) columns;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget column(List<Widget> groups) =>
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: groups);
+    final (left, right) = columns;
+    return SettingsCards(
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 28),
+          child: constraints.maxWidth < 760
+              ? column([...left, ...right])
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: column(left)),
+                    Expanded(child: column(right)),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Draws the [SettingsGroup]s below it as cards.
 class SettingsCards extends InheritedWidget {
   const SettingsCards({super.key, required super.child});
 

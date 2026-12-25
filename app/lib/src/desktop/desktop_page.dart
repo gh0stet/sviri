@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cover.dart';
 import '../feedback.dart';
+import '../format.dart';
 import '../library_model.dart';
 import '../playlist_actions.dart';
 import '../rust/api/library.dart';
@@ -17,9 +18,12 @@ import '../tag_editor.dart';
 import '../theme.dart';
 import 'desktop_player.dart';
 import 'desktop_player_bar.dart';
+import 'desktop_selection_bar.dart';
 import 'desktop_sync.dart';
+import 'folder_bar.dart';
 import 'full_screen.dart';
 import 'group_grid.dart';
+import 'home_view.dart';
 import 'now_playing_view.dart';
 import 'phones_dialog.dart';
 import 'playlist_menu.dart';
@@ -30,6 +34,8 @@ import 'track_table.dart';
 import 'tray.dart';
 import 'update_dialog.dart';
 import 'updater.dart';
+
+enum _Page { home, list, settings }
 
 class DesktopPage extends StatefulWidget {
   const DesktopPage({
@@ -67,6 +73,8 @@ class _DesktopPageState extends State<DesktopPage> {
 
   /// What is open next to the current song, which then takes the place of the list.
   SidePanelTab? _panel;
+
+  _Page _page = _Page.home;
 
   /// See [DesktopPlayer.trackChanges].
   int _trackChanges = 0;
@@ -123,7 +131,8 @@ class _DesktopPageState extends State<DesktopPage> {
       model.query.isNotEmpty ||
       model.opened != null ||
       model.view == LibraryView.songs ||
-      model.view == LibraryView.playlist;
+      model.view == LibraryView.playlist ||
+      model.view == LibraryView.folder;
 
   void _offerQueue() => notify(
     context,
@@ -155,18 +164,43 @@ class _DesktopPageState extends State<DesktopPage> {
 
   void _setQuery(String query) {
     if (query.isEmpty != model.query.isEmpty) _selection.clear();
+    // A search looks through everything, so it starts from the list of all songs.
+    if (_page != _Page.list && query.isNotEmpty) {
+      _page = _Page.list;
+      model.show(LibraryView.songs);
+    }
     model.setQuery(query);
     _toTop();
   }
 
-  void _show(LibraryView view, {TrackOrder? order, Playlist? playlist}) {
+  void _show(LibraryView view, {TrackOrder? order, Playlist? playlist, String folder = ''}) {
+    _page = _Page.list;
     _search.clear();
     _selection.clear();
     _closePanel();
-    model.show(view, order: order, playlist: playlist);
+    model.show(view, order: order, playlist: playlist, folder: folder);
     _toTop();
     _listFocus.requestFocus();
   }
+
+  void _showPage(_Page page) {
+    _search.clear();
+    _selection.clear();
+    _closePanel();
+    // Playlists that are open here would otherwise still take what is done with the keyboard.
+    model.show(LibraryView.songs);
+    setState(() => _page = page);
+    _listFocus.requestFocus();
+  }
+
+  Future<void> _playFolder(String path) => attempt(context, 'play it', () async {
+    final ids = await model.library.allSongsInFolder(onComputer: false, path: path);
+    await player.playIds(ids, from: path.split('/').last);
+  });
+
+  Future<void> _enqueueFolder(String path) => attempt(context, 'add it to the queue', () async {
+    await player.enqueue(await model.library.allSongsInFolder(onComputer: false, path: path));
+  });
 
   void _open(TrackGroup? group) {
     _selection.clear();
@@ -183,13 +217,7 @@ class _DesktopPageState extends State<DesktopPage> {
     required VoidCallback onPlay,
     List<int>? places,
   }) {
-    Future<void> goTo(LibraryView view) async {
-      _selection.clear();
-      await model.openGroupOf(ids.inner.single, view);
-      _search.clear();
-      _toTop();
-    }
-
+    Future<void> goTo(LibraryView view) => _goToGroup(ids.inner.single, view);
     // The stars show a rating that all of them share.
     final ratings = ids.length > 200 ? const <int>{} : {for (final id in ids.inner) _ratingOf(id)};
     return showContextMenu(context, position, [
@@ -222,6 +250,15 @@ class _DesktopPageState extends State<DesktopPage> {
         menuItem('Go to artist', () => goTo(LibraryView.artists)),
       ],
     ]);
+  }
+
+  /// Opens the album or artist of a song.
+  Future<void> _goToGroup(int track, LibraryView view) async {
+    _selection.clear();
+    await model.openGroupOf(track, view);
+    _page = _Page.list;
+    _search.clear();
+    _toTop();
   }
 
   int _ratingOf(int id) =>
@@ -274,8 +311,9 @@ class _DesktopPageState extends State<DesktopPage> {
   /// Scrolls just enough to show the row.
   void _reveal(int index) {
     final position = _scroll.position;
+    final covered = _selection.length > 1 ? selectionBarSpace : 0;
     final top = index * trackRowHeight;
-    final bottom = top + trackRowHeight - position.viewportDimension;
+    final bottom = top + trackRowHeight - position.viewportDimension + covered;
     if (position.pixels > top) {
       position.jumpTo(top);
     } else if (position.pixels < bottom) {
@@ -286,7 +324,7 @@ class _DesktopPageState extends State<DesktopPage> {
   void _showCurrentTrack() {
     final id = player.trackId;
     if (id == null) return;
-    final index = _showsSongs ? model.ids.inner.indexOf(id) : -1;
+    final index = _showsSongs && _page == _Page.list ? model.ids.inner.indexOf(id) : -1;
     _closePanel();
     if (index >= 0) {
       _select(index);
@@ -315,7 +353,8 @@ class _DesktopPageState extends State<DesktopPage> {
   }
 
   VoidCallback? _controlKey(LogicalKeyboardKey key) => switch (key) {
-    LogicalKeyboardKey.keyA when _listFocus.hasPrimaryFocus && _showsSongs && _panel == null =>
+    LogicalKeyboardKey.keyA
+        when _listFocus.hasPrimaryFocus && _showsSongs && _page == _Page.list && _panel == null =>
       () => setState(_selection.all),
     LogicalKeyboardKey.keyF => () {
       _closePanel();
@@ -344,8 +383,8 @@ class _DesktopPageState extends State<DesktopPage> {
   VoidCallback? _listKey(LogicalKeyboardKey key) {
     if (key == LogicalKeyboardKey.space) return player.toggle;
     if (_panel != null) return key == LogicalKeyboardKey.escape ? _closePanel : null;
-    // Albums and artists use the ordinary keys for moving between buttons.
-    if (!_showsSongs) return null;
+    // The rest of the pages use the ordinary keys for moving between buttons.
+    if (!_showsSongs || _page != _Page.list) return null;
     final cursor = _selection.cursor;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isAltPressed) return _altKey(key);
@@ -356,8 +395,7 @@ class _DesktopPageState extends State<DesktopPage> {
     int page() =>
         _scroll.hasClients ? (_scroll.position.viewportDimension / trackRowHeight).floor() : 1;
     return switch (key) {
-      LogicalKeyboardKey.escape ||
-      LogicalKeyboardKey.backspace => model.opened == null ? null : () => _open(null),
+      LogicalKeyboardKey.escape || LogicalKeyboardKey.backspace => _back,
       LogicalKeyboardKey.delete =>
         !model.arrangeable || _selection.isEmpty ? null : () => _removePlaces(_selection.keys),
       LogicalKeyboardKey.enter ||
@@ -370,6 +408,15 @@ class _DesktopPageState extends State<DesktopPage> {
       LogicalKeyboardKey.end => () => go(model.length - 1),
       _ => null,
     };
+  }
+
+  /// Out of an album or artist, or up from a folder.
+  VoidCallback? get _back {
+    if (model.query.isNotEmpty) return null;
+    if (model.opened != null) return () => _open(null);
+    if (model.view != LibraryView.folder || !model.folder.contains('/')) return null;
+    final parent = model.folder.substring(0, model.folder.lastIndexOf('/'));
+    return () => _show(LibraryView.folder, folder: parent);
   }
 
   static final _stars = {
@@ -396,6 +443,33 @@ class _DesktopPageState extends State<DesktopPage> {
   }
 
   Widget _content() {
+    if (_page == _Page.settings) {
+      return SettingsColumns(
+        columns: desktopSettings(
+          settings: widget.settings,
+          model: model,
+          player: player,
+          sync: widget.sync,
+          updater: widget.updater,
+          tray: widget.tray,
+        ),
+      );
+    }
+    if (_page == _Page.home) {
+      if (model.libraryEmpty || !model.loaded) return _Empty(model: model);
+      return HomeView(
+        model: model,
+        player: player,
+        onOpenAlbum: (album) {
+          _show(LibraryView.albums);
+          _open(TrackGroup.album(album));
+        },
+        onOpenFolder: (path) => _show(LibraryView.folder, folder: path),
+        onShowAdded: () => _show(LibraryView.songs, order: TrackOrder.recentlyAdded),
+        onMenu: (ids, position, onPlay) => _showMenu(ids, position, onPlay: onPlay),
+        onRate: _rate,
+      );
+    }
     final searching = model.query.isNotEmpty;
     if (!_showsSongs && model.length > 0) {
       return GroupGrid(
@@ -412,28 +486,31 @@ class _DesktopPageState extends State<DesktopPage> {
     }
     final list = model.length == 0
         ? _Empty(model: model)
-        : TrackTable(
-            model: model,
-            player: player,
-            controller: _scroll,
-            selection: _selection,
-            onSelect: _click,
-            onPlay: _play,
-            onOrder: (order) => _show(LibraryView.songs, order: order),
-            onMenu: (index, position) {
-              if (!_selection.containsKey(model.keys[index])) _select(index);
-              final ids = _selectedIds;
-              _showMenu(
-                ids,
-                position,
-                // A single song brings the rest of the list along, like a double click.
-                onPlay: () => ids.length == 1 ? _play(index) : player.playIds(ids),
-                places: model.arrangeable ? _selection.keys : null,
-              );
-            },
-            onRate: (index, stars) => _rate(Int64List.fromList([model.ids.inner[index]]), stars),
-            onMove: _move,
+        : _withSelectionBar(
+            TrackTable(
+              model: model,
+              player: player,
+              controller: _scroll,
+              selection: _selection,
+              onSelect: _click,
+              onPlay: _play,
+              onOrder: (order) => _show(LibraryView.songs, order: order),
+              onMenu: (index, position) {
+                if (!_selection.containsKey(model.keys[index])) _select(index);
+                final ids = _selectedIds;
+                _showMenu(
+                  ids,
+                  position,
+                  // A single song brings the rest of the list along, like a double click.
+                  onPlay: () => ids.length == 1 ? _play(index) : player.playIds(ids),
+                  places: model.arrangeable ? _selection.keys : null,
+                );
+              },
+              onRate: (index, stars) => _rate(Int64List.fromList([model.ids.inner[index]]), stars),
+              onMove: _move,
+            ),
           );
+    if (!searching && model.view == LibraryView.folder) return _folder(list);
     final header = searching ? null : _header();
     if (header == null) return list;
     return Column(
@@ -444,15 +521,98 @@ class _DesktopPageState extends State<DesktopPage> {
     );
   }
 
+  /// What can be done with several songs, without looking for the menu.
+  Widget _withSelectionBar(Widget table) => Stack(
+    fit: StackFit.expand,
+    children: [
+      table,
+      if (_selection.length > 1)
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: selectionBarMargin,
+          child: DesktopSelectionBar(
+            count: _selection.length,
+            onPlay: () => player.playIds(_selectedIds),
+            onPlayNext: () => player.playNext(_selectedIds),
+            onEnqueue: () => player.enqueue(_selectedIds),
+            onAddToPlaylist: () => addToPlaylist(context, model, _selectedIds),
+            onEditTags: () => editTags(context, model, player, _selectedIds),
+            onClear: () => setState(_selection.clear),
+          ),
+        ),
+    ],
+  );
+
+  Widget _folder(Widget songs) {
+    final path = model.folder;
+    final empty = model.length == 0 && model.subfolders.isEmpty;
+    final folders = FolderGrid(
+      folders: model.subfolders,
+      onOpen: (folder) => _show(LibraryView.folder, folder: folder.path),
+      onMenu: (folder, position) => showContextMenu(context, position, [
+        menuItem('Play', () => _playFolder(folder.path)),
+        menuItem('Add to queue', () => _enqueueFolder(folder.path)),
+      ]),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          FolderBar(
+            path: path,
+            onOpen: (path) => _show(LibraryView.folder, folder: path),
+            onPlay: empty ? null : () => _playFolder(path),
+            onEnqueue: empty ? null : () => _enqueueFolder(path),
+          ),
+          if (model.length == 0 && model.subfolders.isNotEmpty)
+            Expanded(child: folders)
+          else ...[
+            if (model.subfolders.isNotEmpty)
+              // Many folders scroll by themselves, so that the songs below always show.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.4),
+                child: folders,
+              ),
+            Expanded(child: songs),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// How long the songs play in all. Null for long lists, because it reads every song.
+  String? _playingTime(Int64List ids) {
+    if (ids.inner.isEmpty || ids.length > 500) return null;
+    final rows = model.library.rows(ids: ids);
+    return formatPlayingTime(
+      Duration(milliseconds: rows.fold(0, (sum, row) => sum + row.durationMs)),
+    );
+  }
+
   /// What is above the songs of an album, artist or playlist.
   Widget? _header() {
     if (model.opened case final opened?) {
+      final album = opened.album;
+      final artist = album?.artist;
       return _ListHeader(
         title: opened.title,
-        subtitle: opened.subtitle,
-        cover: Cover(path: opened.cover, size: 144),
+        artist: artist,
+        onArtist: () => _goToGroup(opened.ids.inner.first, LibraryView.artists),
+        subtitle: [
+          if (album == null)
+            opened.subtitle
+          else ...[
+            if (artist == null) 'Various artists',
+            if (album.year case final year?) '$year',
+            countSongs(opened.ids.length),
+          ],
+          ?_playingTime(opened.ids),
+        ].join(' · '),
+        cover: Cover(path: opened.cover, size: 172, radius: album == null ? 86 : 14),
         onPlay: () => _play(0),
+        onShuffle: () => player.playShuffled(opened.ids, from: opened.title),
         onEnqueue: () => player.enqueue(opened.ids),
+        onEditTags: album == null ? null : () => editTags(context, model, player, opened.ids),
       );
     }
     final playlist = model.playlist;
@@ -463,9 +623,11 @@ class _DesktopPageState extends State<DesktopPage> {
       subtitle: [
         playlist.smart ? 'Smart playlist' : 'Playlist',
         if (model.loaded) countSongs(model.length),
+        ?_playingTime(model.ids),
       ].join(' · '),
       cover: _PlaylistCover(smart: playlist.smart),
       onPlay: empty ? null : () => _play(0),
+      onShuffle: empty ? null : () => player.playShuffled(model.ids, from: playlist.name),
       onEnqueue: empty ? null : () => player.enqueue(model.ids),
       onEditRules: playlist.smart ? () => editRules(context, model, playlist) : null,
       onMenu: (position) =>
@@ -486,19 +648,12 @@ class _DesktopPageState extends State<DesktopPage> {
             child: Sidebar(
               model: model,
               player: player,
+              home: _page == _Page.home,
+              settings: _page == _Page.settings,
+              onHome: () => _showPage(_Page.home),
               onShow: _show,
               onPhones: () => PhonesDialog.show(context, widget.sync),
-              onSettings: () => SettingsPage.show(
-                context,
-                desktopSettings(
-                  settings: widget.settings,
-                  model: model,
-                  player: player,
-                  sync: widget.sync,
-                  updater: widget.updater,
-                  tray: widget.tray,
-                ),
-              ),
+              onSettings: () => _showPage(_Page.settings),
               updater: widget.updater,
               onUpdates: (updater) => UpdateDialog.show(context, updater),
             ),
@@ -561,7 +716,11 @@ class _DesktopPageState extends State<DesktopPage> {
   Widget _topRow() {
     final theme = Theme.of(context);
     // Albums, artists and playlists have a header of their own.
-    final title = model.query.isNotEmpty
+    final title = _page == _Page.home
+        ? 'Home'
+        : _page == _Page.settings
+        ? 'Settings'
+        : model.query.isNotEmpty
         ? 'Search'
         : model.opened != null
         ? null
@@ -571,18 +730,15 @@ class _DesktopPageState extends State<DesktopPage> {
             LibraryView.albums => 'Albums',
             LibraryView.artists => 'Artists',
             LibraryView.playlist => null,
+            LibraryView.folder => model.folder.split('/').last,
           };
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 18, 28, 10),
       child: Row(
         spacing: 14,
         children: [
-          if (model.opened != null && model.query.isEmpty)
-            IconButton(
-              tooltip: 'Back',
-              onPressed: () => _open(null),
-              icon: const Icon(Icons.arrow_back),
-            ),
+          if (_back case final back? when _page == _Page.list)
+            IconButton(tooltip: 'Back', onPressed: back, icon: const Icon(Icons.arrow_back)),
           if (title != null)
             Flexible(
               flex: 0,
@@ -600,7 +756,7 @@ class _DesktopPageState extends State<DesktopPage> {
               ),
             ),
           Expanded(
-            child: model.length == 0
+            child: model.length == 0 || _page != _Page.list
                 ? const SizedBox.shrink()
                 : Text(
                     _selection.length > 1
@@ -637,7 +793,11 @@ class _ListHeader extends StatelessWidget {
     required this.subtitle,
     required this.cover,
     required this.onPlay,
+    required this.onShuffle,
     required this.onEnqueue,
+    this.artist,
+    this.onArtist,
+    this.onEditTags,
     this.onEditRules,
     this.onMenu,
   });
@@ -646,7 +806,13 @@ class _ListHeader extends StatelessWidget {
   final String subtitle;
   final Widget cover;
   final VoidCallback? onPlay;
+  final VoidCallback? onShuffle;
   final VoidCallback? onEnqueue;
+
+  /// Leads to the artist, in front of [subtitle].
+  final String? artist;
+  final VoidCallback? onArtist;
+  final VoidCallback? onEditTags;
   final VoidCallback? onEditRules;
 
   /// Called with the place of the button on the screen.
@@ -655,6 +821,8 @@ class _ListHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
+    final muted = TextStyle(color: colors.onSurfaceVariant);
     final onMenu = this.onMenu;
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 4, 28, 16),
@@ -672,22 +840,51 @@ class _ListHeader extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: text.headlineLarge!.copyWith(fontWeight: FontWeight.w800),
                 ),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                Row(
+                  children: [
+                    if (artist case final artist?) ...[
+                      Flexible(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(4),
+                          onTap: onArtist,
+                          child: Text(
+                            artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: colors.primary, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                      Text(' · ', style: muted),
+                    ],
+                    Flexible(
+                      child: Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: muted,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
-                Row(
+                Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     FilledButton.icon(
                       onPressed: onPlay,
                       icon: const Icon(Icons.play_arrow),
                       label: const Text('Play'),
                     ),
+                    FilledButton.tonalIcon(
+                      onPressed: onShuffle,
+                      icon: const Icon(Icons.shuffle),
+                      label: const Text('Shuffle'),
+                    ),
                     TextButton(onPressed: onEnqueue, child: const Text('Add to queue')),
+                    if (onEditTags != null)
+                      TextButton(onPressed: onEditTags, child: const Text('Edit tags')),
                     if (onEditRules != null)
                       TextButton(onPressed: onEditRules, child: const Text('Edit rules')),
                     if (onMenu != null)
@@ -720,7 +917,7 @@ class _PlaylistCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox.square(
-      dimension: 144,
+      dimension: 172,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: SviriColors.burgundy,

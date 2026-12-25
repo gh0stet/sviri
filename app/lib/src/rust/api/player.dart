@@ -11,7 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'tags.dart';
 
 // These functions are ignored because they are not marked as `pub`: `item_id`, `paths`, `replaced`, `track_at`, `update`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Replaced`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Replaced`, `Waveforms`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `drop`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopPlayer>>
@@ -136,6 +136,10 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
 
   /// Sends the state now and after every change. Can be called once.
   Stream<PlayerUpdate> updates();
+
+  /// How loud a queue item is from beginning to end, in `bars` parts from 0 to 1. Missing if another
+  /// one is asked for before it is done, or if the song is on a phone.
+  Future<Float32List?> waveform({required PlatformInt64 item, required int bars});
 }
 
 /// What songs with ReplayGain tags are made equally loud by.

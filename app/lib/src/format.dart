@@ -5,6 +5,13 @@ String formatDuration(Duration d) {
   return d.inHours > 0 ? '${d.inHours}:${two(minutes)}:$seconds' : '$minutes:$seconds';
 }
 
+/// `40 s`, `24 min` or `1 h 5 min`
+String formatPlayingTime(Duration d) {
+  if (d.inSeconds < 60) return '${d.inSeconds} s';
+  final minutes = (d.inSeconds / 60).round();
+  return minutes < 60 ? '$minutes min' : '${minutes ~/ 60} h ${minutes % 60} min';
+}
+
 /// `820 KB`, `34 MB` or `1.2 GB`
 String formatBytes(int bytes) => switch (bytes) {
   < 1000 * 1000 => '${(bytes / 1000).ceil()} KB',

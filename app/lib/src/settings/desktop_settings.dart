@@ -18,35 +18,39 @@ import 'storage_group.dart';
 import 'updates_group.dart';
 import 'window_group.dart';
 
-/// What can be set on a computer.
-List<Widget> desktopSettings({
+/// What can be set on a computer, in two columns of groups.
+(List<Widget>, List<Widget>) desktopSettings({
   required Settings settings,
   required LibraryModel model,
   required DesktopPlayer player,
   required DesktopSync sync,
   Updater? updater,
   Tray? tray,
-}) => [
-  FoldersGroup(model: model),
-  PlaybackGroup(
-    player: player,
-    more: [
-      AutoplayTiles(player: player),
-      if (player.needsScreen) KeepScreenOnTile(player: player),
-    ],
-  ),
-  if (tray != null) WindowGroup(tray: tray),
-  SharingGroup(sync: sync),
-  AppearanceGroup(settings: settings),
-  if (updater != null) UpdatesGroup(updater: updater),
-  StorageGroup(dataDir: model.dataDir, onOpenFolder: () => _openFolder(model.dataDir)),
-  const AboutGroup(
-    privacy:
-        'Nothing, unless you turn it on. Phones that you have added talk to this computer '
-        'directly, on your home network. Checking for updates asks GitHub for the newest version. '
-        'There are no accounts and no statistics.',
-  ),
-];
+}) => (
+  [
+    FoldersGroup(model: model),
+    PlaybackGroup(
+      player: player,
+      more: [
+        AutoplayTiles(player: player),
+        if (player.needsScreen) KeepScreenOnTile(player: player),
+      ],
+    ),
+    StorageGroup(dataDir: model.dataDir, onOpenFolder: () => _openFolder(model.dataDir)),
+  ],
+  [
+    AppearanceGroup(settings: settings),
+    if (tray != null) WindowGroup(tray: tray),
+    SharingGroup(sync: sync),
+    if (updater != null) UpdatesGroup(updater: updater),
+    const AboutGroup(
+      privacy:
+          'Nothing, unless you turn it on. Phones that you have added talk to this computer '
+          'directly, on your home network. Checking for updates asks GitHub for the newest '
+          'version. There are no accounts and no statistics.',
+    ),
+  ],
+);
 
 class AutoplayTiles extends StatelessWidget {
   const AutoplayTiles({super.key, required this.player});

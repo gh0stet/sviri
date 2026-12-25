@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:music_app/main.dart';
 import 'package:music_app/src/desktop/desktop_page.dart';
 import 'package:music_app/src/desktop/desktop_player.dart';
+import 'package:music_app/src/desktop/folder_bar.dart';
 import 'package:music_app/src/desktop/full_screen.dart';
 import 'package:music_app/src/desktop/group_grid.dart';
 import 'package:music_app/src/desktop/now_playing_view.dart';
@@ -48,6 +49,8 @@ void main() {
 
     await waitFor(tester, 'the first-run page', () => shows('Choose a folder'));
     await tester.tap(find.text('Choose a folder'));
+    await waitFor(tester, 'the start page', () => shows('Recently added'));
+    await tester.tap(find.widgetWithText(ListTile, 'Songs'));
     await waitFor(tester, 'the songs', () => shows('3 songs'));
 
     // The whole list, as it was before there were mixes. Those come further down.
@@ -116,7 +119,7 @@ void main() {
     await waitFor(tester, 'the albums', () => inGrid('One') && inGrid('Two'));
     expect(queue, findsNothing);
     await tester.tap(find.text('One'));
-    await waitFor(tester, 'the album', () => shows('Add to queue') && shows('1 song'));
+    await waitFor(tester, 'the album', () => shows('Add to queue') && shows('Shuffle'));
     await tester.tap(find.text('Add to queue'));
     await waitFor(tester, 'the longer queue', () => player.queue.length == 4);
     expect(queued(), ['Alpha', 'Bravo', 'Émigré', 'Alpha']);
@@ -166,6 +169,15 @@ void main() {
     await player.playFrom(page.model, 0);
     await waitFor(tester, 'the whole list', () => player.queue.length == 3);
     expect(player.queueInfo.own, 3);
+
+    // The start page shows what was played, and a library folder leads to the folders in it.
+    await tester.tap(find.text('Home'));
+    await waitFor(tester, 'the start page', () => shows('Recently added') && shows('View all'));
+    await tester.tap(find.widgetWithText(ListTile, 'Songs é'));
+    await waitFor(tester, 'the folder', () => find.byType(FolderBar).evaluate().isNotEmpty);
+    await waitFor(tester, 'its songs', () => shows('3 songs') && shows('Bravo'));
+    await tester.tap(find.widgetWithText(ListTile, 'Songs'));
+    await waitFor(tester, 'all songs', () => find.byType(FolderBar).evaluate().isEmpty);
 
     // Sharing with phones is off until the user turns it on. `test/sync_test.dart` does the rest.
     await tester.tap(find.text('Phones'));

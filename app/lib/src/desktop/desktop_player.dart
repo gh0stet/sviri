@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show VoidCallback;
@@ -109,22 +110,39 @@ class DesktopPlayer extends Player {
     // An album or a playlist is meant as a whole. In the list of all songs only the one that was
     // clicked is meant.
     final whole =
-        model.query.isEmpty && (model.opened != null || model.view == LibraryView.playlist);
-    final repeatsQueue = repeat == rust.PlayerRepeat.all;
-    if (!whole && autoplay && !repeatsQueue && afterSong == AfterSong.mix) {
-      return _play(Int64List.fromList([row.id]), 0, row.title, mix: true);
-    }
+        model.query.isEmpty &&
+        (model.opened != null ||
+            model.view == LibraryView.playlist ||
+            model.view == LibraryView.folder);
     final name = switch (model) {
       LibraryModel(query: != '') => 'Search',
       LibraryModel(:final opened?) => opened.title,
       LibraryModel(view: LibraryView.playlist, :final playlist?) => playlist.name,
+      LibraryModel(view: LibraryView.folder, :final folder) => folder.split('/').last,
       _ => 'Songs',
     };
-    return _play(model.ids, index, name);
+    return whole
+        ? _play(model.ids, index, name)
+        : playSong(row, list: model.ids, index: index, from: name);
+  }
+
+  /// Plays one song of a [list] that is not meant as a whole, and then others like it, or the rest
+  /// of the list if the user prefers that.
+  Future<void> playSong(TrackRow song, {required Int64List list, int? index, String from = ''}) {
+    if (autoplay && repeat != rust.PlayerRepeat.all && afterSong == AfterSong.mix) {
+      return _play(Int64List.fromList([song.id]), 0, song.title, mix: true);
+    }
+    return _play(list, index ?? list.inner.indexOf(song.id), from);
   }
 
   /// [from] is what the songs are, such as the name of an album.
   Future<void> playIds(Int64List ids, {String from = ''}) => _play(ids, 0, from);
+
+  /// Turns shuffle on, and starts with any of the songs.
+  Future<void> playShuffled(Int64List ids, {String from = ''}) {
+    if (!shuffle) toggleShuffle();
+    return _play(ids, math.Random().nextInt(ids.length), from);
+  }
 
   /// Plays a song, and then others like it, also if autoplay was off.
   Future<void> startMix(TrackRow song) {
@@ -227,6 +245,14 @@ class DesktopPlayer extends Player {
   Future<void> setMixFilter(rust.MixFilter filter) async {
     await _player.setMixFilter(filter: filter);
     _readInfo();
+  }
+
+  /// How loud a queue item is from beginning to end, each part from 0 to 1. Null if there is none, or
+  /// if another one was asked for before it was done.
+  Future<List<double>?> waveform(int item, int bars) async {
+    final levels = await _player.waveform(item: item, bars: bars);
+    // Hearing is not linear. Without this, all but the loudest parts look the same.
+    return levels == null ? null : [for (final level in levels) math.pow(level, 0.7).toDouble()];
   }
 
   /// The current song's cover in its full size, still encoded. Null if there is none.

@@ -2,6 +2,16 @@
 
 What users read about a new version. The app shows the section of a version when it offers it.
 
+## 0.6.0
+
+- This version upgrades your library. Older versions cannot open it afterwards.
+- A home screen with the current song and its waveform, what you played last, and what is new.
+- Click a folder on the left to browse your music folder by folder.
+- Album pages show track numbers and playing time, with Shuffle and a link to the artist.
+- Select several songs, and a bar offers Play, Queue, Playlist and Edit tags.
+- The settings open inside the window.
+- For the new phone app: it shows the computer's queue and can change it, and it can take the music over at the same position. Update both apps for that.
+
 ## 0.5.0
 
 - This version upgrades your library. Older versions cannot open it afterwards.

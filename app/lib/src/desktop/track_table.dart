@@ -7,6 +7,7 @@ import '../library_model.dart';
 import '../rust/api/library.dart';
 import '../star_rating.dart';
 import 'desktop_player.dart';
+import 'desktop_selection_bar.dart' show selectionBarSpace;
 import 'track_selection.dart';
 
 const trackRowHeight = 48.0;
@@ -19,8 +20,8 @@ class _Columns extends StatelessWidget {
   const _Columns({
     this.padding = 28,
     required this.title,
-    required this.artist,
-    required this.album,
+    this.artist,
+    this.album,
     required this.rating,
     required this.plays,
     required this.duration,
@@ -29,8 +30,10 @@ class _Columns extends StatelessWidget {
   /// On both sides.
   final double padding;
   final Widget title;
-  final Widget artist;
-  final Widget album;
+
+  /// Null where all songs have the same.
+  final Widget? artist;
+  final Widget? album;
   final Widget rating;
   final Widget plays;
   final Widget duration;
@@ -43,8 +46,8 @@ class _Columns extends StatelessWidget {
         spacing: 16,
         children: [
           Expanded(flex: 5, child: title),
-          Expanded(flex: 3, child: artist),
-          Expanded(flex: 3, child: album),
+          if (artist case final artist?) Expanded(flex: 3, child: artist),
+          if (album case final album?) Expanded(flex: 3, child: album),
           if (constraints.maxWidth + 2 * padding >= _wide) ...[
             SizedBox(width: 90, child: rating),
             SizedBox(
@@ -115,6 +118,7 @@ class TrackTable extends StatelessWidget {
                       buildDefaultDragHandles: false,
                       itemExtent: trackRowHeight,
                       itemCount: model.length,
+                      padding: const EdgeInsets.only(bottom: selectionBarSpace),
                       // `to` is the place after the row was taken out.
                       onReorderItem: (from, to) => onMove(from, to >= from ? to + 1 : to),
                       itemBuilder: _row,
@@ -123,6 +127,7 @@ class TrackTable extends StatelessWidget {
                       controller: controller,
                       itemExtent: trackRowHeight,
                       itemCount: model.length,
+                      padding: const EdgeInsets.only(bottom: selectionBarSpace),
                       itemBuilder: _row,
                     ),
             ),
@@ -132,16 +137,26 @@ class TrackTable extends StatelessWidget {
     ],
   );
 
+  bool get _inAlbum => model.query.isEmpty && model.opened?.album != null;
+
+  /// A collection by many artists says who each song is by.
+  bool get _showsArtist =>
+      model.query.isNotEmpty ||
+      model.opened == null ||
+      (_inAlbum && model.opened!.album!.artist == null);
+
   Widget _row(BuildContext context, int index) {
     final key = model.keys[index];
     final track = model.row(index);
     if (track == null) return SizedBox.shrink(key: ValueKey(key));
-    return _TrackRow(
+    return TrackTableRow(
       key: ValueKey(key),
       track: track,
       selected: selection.containsKey(key),
       current: track.id == player.track?.id,
       dragIndex: model.arrangeable ? index : null,
+      number: _inAlbum ? index + 1 : null,
+      showArtist: _showsArtist,
       onSelect: () => onSelect(index),
       onPlay: () => onPlay(index),
       onMenu: (position) => onMenu(index, position),
@@ -160,8 +175,8 @@ class TrackTable extends StatelessWidget {
     );
     return _Columns(
       title: column('Title', TrackOrder.title),
-      artist: column('Artist', TrackOrder.artist),
-      album: column('Album', TrackOrder.album),
+      artist: _showsArtist ? column('Artist', TrackOrder.artist) : null,
+      album: _inAlbum ? null : column('Album', TrackOrder.album),
       rating: const _HeaderCell(label: 'Rating'),
       plays: const _HeaderCell(label: 'Plays'),
       duration: const _HeaderCell(label: 'Length'),
@@ -200,8 +215,9 @@ class _HeaderCell extends StatelessWidget {
   }
 }
 
-class _TrackRow extends StatefulWidget {
-  const _TrackRow({
+/// One song in the columns of the table.
+class TrackTableRow extends StatefulWidget {
+  const TrackTableRow({
     super.key,
     required this.track,
     required this.selected,
@@ -211,6 +227,8 @@ class _TrackRow extends StatefulWidget {
     required this.onMenu,
     required this.onRate,
     required this.dragIndex,
+    this.number,
+    this.showArtist = true,
   });
 
   final TrackRow track;
@@ -218,6 +236,10 @@ class _TrackRow extends StatefulWidget {
 
   /// The number of the row if it can be dragged to another place.
   final int? dragIndex;
+
+  /// Takes the place of the cover and the album, inside an album.
+  final int? number;
+  final bool showArtist;
 
   /// The player is on this track.
   final bool current;
@@ -227,10 +249,10 @@ class _TrackRow extends StatefulWidget {
   final ValueChanged<int> onRate;
 
   @override
-  State<_TrackRow> createState() => _TrackRowState();
+  State<TrackTableRow> createState() => _TrackTableRowState();
 }
 
-class _TrackRowState extends State<_TrackRow> {
+class _TrackTableRowState extends State<TrackTableRow> {
   static const _doubleClick = Duration(milliseconds: 500);
 
   final _sinceClick = Stopwatch();
@@ -291,18 +313,28 @@ class _TrackRowState extends State<_TrackRow> {
                   Stack(
                     alignment: Alignment.center,
                     children: [
-                      Cover(path: track.cover, size: 36),
+                      if (widget.number case final number?)
+                        SizedBox.square(
+                          dimension: 36,
+                          child: Center(
+                            child: _hovered || widget.current
+                                ? null
+                                : Text('$number', style: secondary),
+                          ),
+                        )
+                      else
+                        Cover(path: track.cover, size: 36),
                       if (_hovered)
                         Tooltip(
                           message: 'Play',
                           child: InkWell(
                             canRequestFocus: false,
                             onTap: widget.onPlay,
-                            child: const _OnCover(Icons.play_arrow),
+                            child: _OnCover(Icons.play_arrow, bare: widget.number != null),
                           ),
                         )
                       else if (widget.current)
-                        const _OnCover(Icons.graphic_eq),
+                        _OnCover(Icons.graphic_eq, bare: widget.number != null),
                     ],
                   ),
                   Expanded(
@@ -318,7 +350,9 @@ class _TrackRowState extends State<_TrackRow> {
                   ),
                 ],
               ),
-              artist: track.artist.isNotEmpty || artist.isEmpty
+              artist: !widget.showArtist
+                  ? null
+                  : track.artist.isNotEmpty || artist.isEmpty
                   ? text(artist, secondary)
                   : Row(
                       spacing: 6,
@@ -327,7 +361,7 @@ class _TrackRowState extends State<_TrackRow> {
                         Expanded(child: text(artist, secondary)),
                       ],
                     ),
-              album: text(track.album, secondary),
+              album: widget.number != null ? null : text(track.album, secondary),
               rating: StarRating(
                 stars: track.rating,
                 showEmpty: _hovered || widget.selected,
@@ -365,19 +399,26 @@ class _Dimmed extends StatelessWidget {
 
 /// An icon on top of a row's cover, readable on any picture.
 class _OnCover extends StatelessWidget {
-  const _OnCover(this.icon);
+  const _OnCover(this.icon, {required this.bare});
 
   final IconData icon;
+
+  /// There is no cover below it.
+  final bool bare;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: 36,
     child: DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Colors.black54,
-        borderRadius: BorderRadius.all(Radius.circular(6)),
+      decoration: BoxDecoration(
+        color: bare ? null : Colors.black54,
+        borderRadius: const BorderRadius.all(Radius.circular(6)),
       ),
-      child: Icon(icon, size: 22, color: Colors.white),
+      child: Icon(
+        icon,
+        size: 22,
+        color: bare ? Theme.of(context).colorScheme.primary : Colors.white,
+      ),
     ),
   );
 }
