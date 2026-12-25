@@ -13,7 +13,9 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::mpsc::{Sender, channel};
 
 use super::link::{self, DEAD_AFTER, LATE_AFTER, WAITING_MESSAGES};
-use super::{Command, Message, NowPlaying, PhoneSong, PlayerInfo, SongRef, Status, Wanted};
+use super::{
+    Command, Message, NowPlaying, PhoneSong, PlayerInfo, QueueItem, QueueView, SongRef, Status, Wanted,
+};
 use crate::connection::{Desktop, protocol};
 use crate::{Error, Result};
 
@@ -49,6 +51,16 @@ pub enum Connection {
     TooOld,
 }
 
+/// What comes next on the computer, with the effect of commands that are still on their way.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RemoteQueue {
+    /// Another one after every change.
+    pub version: i64,
+    pub view: QueueView,
+    /// For each item, the song in the library of this phone, if it is in there.
+    pub tracks: Vec<Option<i64>>,
+}
+
 /// What the phone shows.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RemoteState {
@@ -62,6 +74,8 @@ pub struct RemoteState {
     pub status: Option<Status>,
     /// The current song in the library of this phone, if it is in there.
     pub track: Option<i64>,
+    /// What comes after the current song. `None` if the app on the computer is too old to say.
+    pub queue: Option<Arc<RemoteQueue>>,
     /// Songs of this phone are on their way to the computer, so it must stay awake.
     pub sending: bool,
     /// Something for the user to read, with a number that changes for each one.
@@ -82,6 +96,10 @@ struct State {
     player: Option<PlayerInfo>,
     status: Option<(Status, Instant)>,
     track: Option<i64>,
+    /// As the computer has sent it.
+    queue: Option<RemoteQueue>,
+    /// With the effect of `pending`.
+    shown_queue: Option<Arc<RemoteQueue>>,
     pending: Vec<Pending>,
     seq: u64,
     lost_at: Option<Instant>,
@@ -185,7 +203,16 @@ impl Remote {
 
     /// Plays tracks of this phone's library on the computer, wherever they are, and picks it.
     /// `index` is into `tracks`. `moved_at` is the position if the phone was playing them already.
-    pub fn start(&self, tracks: &[i64], index: usize, moved_at: Option<Duration>) -> Result<()> {
+    /// `source` is what they are from, such as the name of an album. With `mix` it is a single song,
+    /// and the computer goes on with songs like it.
+    pub fn start(
+        &self,
+        tracks: &[i64],
+        index: usize,
+        moved_at: Option<Duration>,
+        source: String,
+        mix: bool,
+    ) -> Result<()> {
         let songs = self.songs(tracks)?;
         // Songs that nobody can play are left out, which moves the ones behind them.
         let first = tracks.get(index);
@@ -197,7 +224,7 @@ impl Remote {
         };
         let songs = songs.into_iter().map(|(_, song)| song).collect();
         let position_ms = moved_at.map_or(0, |at| at.as_millis() as i64);
-        self.send(Command::Start { songs, index, position_ms, moved: moved_at.is_some() })?;
+        self.send(Command::Start { songs, index, position_ms, moved: moved_at.is_some(), source, mix })?;
         self.pick(Output::Computer);
         Ok(())
     }
@@ -275,6 +302,7 @@ impl Remote {
         self.change(|state| {
             state.lose();
             (state.status, state.track, state.player, state.lost_at) = (None, None, None, None);
+            state.queue = None;
             (state.connection, state.restart, state.failures) = (Connection::Off, true, 0);
         });
     }
@@ -375,6 +403,14 @@ impl Remote {
                     state.status = Some((status, Instant::now()));
                 });
             }
+            Message::Queue { player, queue } => {
+                let tracks = queue.items.iter().map(|item| self.track(&item.song)).collect();
+                self.change(|state| {
+                    if state.player.as_ref().is_some_and(|p| p.id == player) {
+                        state.queue = Some(RemoteQueue { version: 0, view: queue, tracks });
+                    }
+                });
+            }
             Message::Failed { reason, .. } => self.notify(reason),
             Message::Played { id, at } => drop(self.library.record_play(id, at)),
             Message::Want { request, offset, what } => {
@@ -430,6 +466,7 @@ impl Remote {
     }
 
     fn changed(&self) {
+        self.lock().show_queue();
         self.wake.notify_all();
         self.report();
     }
@@ -469,6 +506,23 @@ impl State {
         self.visible || controls && self.not_playing_since.is_none_or(|since| since.elapsed() < LINGER)
     }
 
+    /// Brings `shown_queue` up to date.
+    fn show_queue(&mut self) {
+        let Some(mut queue) = self.queue.clone() else {
+            self.shown_queue = None;
+            return;
+        };
+        self.pending.iter().for_each(|pending| predict_queue(&mut queue, &pending.command));
+        let last = self.shown_queue.as_ref();
+        queue.version = last.map_or(1, |last| last.version);
+        if last.is_some_and(|last| **last != queue) {
+            queue.version += 1;
+        } else if last.is_some() {
+            return;
+        }
+        self.shown_queue = Some(Arc::new(queue));
+    }
+
     fn shown(&self) -> RemoteState {
         let status = self.status.as_ref().map(|(status, at)| {
             let mut status = at_now(status, *at);
@@ -481,6 +535,7 @@ impl State {
             active: self.active(),
             status,
             track: self.track,
+            queue: self.shown_queue.clone(),
             sending: self.sending > 0,
             notice: self.notice.clone(),
         }
@@ -507,6 +562,43 @@ fn predict(status: &mut Status, Pending { command, at, .. }: &Pending) {
         Command::SetShuffle { shuffle } => status.shuffle = *shuffle,
         Command::SetRepeat { repeat } => status.repeat = *repeat,
         // Only the computer knows what comes next.
+        _ => {}
+    }
+}
+
+/// The same for what comes next. The command may already be part of `queue`.
+fn predict_queue(queue: &mut RemoteQueue, command: &Command) {
+    let RemoteQueue { view, tracks, .. } = queue;
+    let find = |items: &[QueueItem], id: i64| items.iter().position(|item| item.item == id);
+    match command {
+        Command::JumpTo { item } => {
+            if let Some(index) = find(&view.items, *item) {
+                view.items.drain(..=index);
+                tracks.drain(..=index);
+                view.own = view.own.saturating_sub(index + 1);
+            }
+        }
+        Command::Remove { item } => {
+            if let Some(index) = find(&view.items, *item) {
+                view.items.remove(index);
+                tracks.remove(index);
+                view.own -= usize::from(index < view.own);
+            }
+        }
+        Command::Move { item, after } => {
+            let Some(from) = find(&view.items, *item) else { return };
+            let (moved, track) = (view.items.remove(from), tracks.remove(from));
+            // The current song is not in the list.
+            let mut to = find(&view.items, *after).map_or(0, |index| index + 1);
+            if from < view.own {
+                to = to.min(view.own - 1);
+            } else if to < view.own || view.own == 0 && to == 0 {
+                view.own += 1;
+            }
+            view.items.insert(to, moved);
+            tracks.insert(to, track);
+        }
+        Command::SetMixFilter { filter } => view.filter = *filter,
         _ => {}
     }
 }

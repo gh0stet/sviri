@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use anyhow::Result;
 use flutter_rust_bridge::frb;
 use music_core::{
-    Availability, FolderWatcher, Library, ScanProgress, ScanReport, Track, TrackStats, WatchTiming,
+    Availability, FolderWatcher, Library, MixFilter, ScanProgress, ScanReport, Track, TrackStats, WatchTiming,
 };
 
 use crate::frb_generated::StreamSink;
@@ -141,6 +141,13 @@ impl MusicLibrary {
 
     pub fn search(&self, text: String) -> Result<Vec<i64>> {
         Ok(self.library.search(&text)?)
+    }
+
+    /// The song and up to `count` that go well with it, all of them on this device. Empty if the song is
+    /// not.
+    pub fn mix(&self, track: i64, count: u32) -> Result<Vec<i64>> {
+        let songs = self.library.mix(&[track], &[track].into(), MixFilter::All, count as usize)?;
+        Ok(if songs.is_empty() { songs } else { [vec![track], songs].concat() })
     }
 
     /// Those of `ids` that this device can play without the paired computer.

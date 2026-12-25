@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../android_player.dart';
 import '../playlist_actions.dart';
+import 'computer_up_next.dart';
 import 'library_tab.dart' show Empty;
 import 'phone_app.dart';
 import 'phone_theme.dart';
@@ -36,10 +37,9 @@ class _UpNextState extends State<UpNext> {
     listenable: app.player,
     builder: (context, _) {
       if (app.player.computer != null) {
-        return Empty(
-          'What is up next on ${app.player.computerName} is not shown here yet. '
-          'You see it on the computer.',
-        );
+        final queue = app.player.computerQueue;
+        if (queue != null) return ComputerUpNext(queue: queue);
+        return Empty('To see here what is up next, update Sviri on ${app.player.computerName}.');
       }
       final first = here.queueIndex + 1;
       final ids = here.queueIds;
@@ -66,45 +66,24 @@ class _UpNextState extends State<UpNext> {
     },
   );
 
-  Widget _top(BuildContext context) {
-    final strong = TextStyle(fontWeight: FontWeight.w700, color: context.colors.onSurface);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(text: 'On '),
-                  TextSpan(text: 'this phone', style: strong),
-                  if (here.source.isNotEmpty) ...[
-                    const TextSpan(text: ', from '),
-                    TextSpan(text: here.source, style: strong),
-                  ],
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, color: context.colors.onSurfaceVariant),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Save as a playlist',
-            icon: const Icon(Icons.playlist_add),
-            onPressed: here.queueIds.isEmpty
-                ? null
-                : () => newPlaylist(context, app.model, tracks: Int64List.fromList(here.queueIds)),
-          ),
-          IconButton(
-            tooltip: 'Clear what is up next',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: here.queueIndex + 1 >= here.queueIds.length ? null : here.clearQueue,
-          ),
-        ],
+  Widget _top(BuildContext context) => QueueTop(
+    device: 'this phone',
+    source: here.source,
+    buttons: [
+      IconButton(
+        tooltip: 'Save as a playlist',
+        icon: const Icon(Icons.playlist_add),
+        onPressed: here.queueIds.isEmpty
+            ? null
+            : () => newPlaylist(context, app.model, tracks: Int64List.fromList(here.queueIds)),
       ),
-    );
-  }
+      IconButton(
+        tooltip: 'Clear what is up next',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: here.queueIndex + 1 >= here.queueIds.length ? null : here.clearQueue,
+      ),
+    ],
+  );
 
   Widget _row(SongRows rows, int place, int index) {
     // A song can be in the queue twice, and its place changes when another one moves.
@@ -126,13 +105,65 @@ class _UpNextState extends State<UpNext> {
         inPlayer: true,
         onRemoveFromQueue: () => unawaited(here.removeFromQueue(place)),
       ),
-      handle: ReorderableDragStartListener(
-        index: index,
-        child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 18),
-          child: Icon(Icons.drag_handle, semanticLabel: 'Move'),
+      handle: QueueHandle(index),
+    );
+  }
+}
+
+/// Says where the queue plays and what it was started from.
+class QueueTop extends StatelessWidget {
+  const QueueTop({super.key, required this.device, required this.source, this.buttons = const []});
+
+  final String device;
+  final String source;
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) {
+    final strong = TextStyle(fontWeight: FontWeight.w700, color: context.colors.onSurface);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(text: 'On '),
+                    TextSpan(text: device, style: strong),
+                    if (source.isNotEmpty) ...[
+                      const TextSpan(text: ', from '),
+                      TextSpan(text: source, style: strong),
+                    ],
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, color: context.colors.onSurfaceVariant),
+              ),
+            ),
+            ...buttons,
+          ],
         ),
       ),
     );
   }
+}
+
+/// Moves the song at [index] in a list that can be reordered.
+class QueueHandle extends StatelessWidget {
+  const QueueHandle(this.index, {super.key});
+
+  final int index;
+
+  @override
+  Widget build(BuildContext context) => ReorderableDragStartListener(
+    index: index,
+    child: const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 18),
+      child: Icon(Icons.drag_handle, semanticLabel: 'Move'),
+    ),
+  );
 }

@@ -1,6 +1,7 @@
 //! Phones that control the player of a desktop, over real sockets. Only the player is fake.
 
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -9,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use music_core::{Library, SortOrder};
 use music_sync::control::{
-    Command, Connection, NowPlaying, Output, Player, Remote, RemoteState, Repeat, SongRef, Stage, Status,
+    Command, Connection, NowPlaying, Output, Player, QueueItem, QueueView, Remote, RemoteState, Repeat,
+    SongRef, Stage, Status,
 };
 use music_sync::{Phone, Server};
 use tempfile::TempDir;
@@ -48,6 +50,7 @@ fn scan(library: &Library) {
 struct FakePlayer {
     library: Arc<Library>,
     queue: Mutex<Vec<SongRef>>,
+    source: Mutex<String>,
     status: Mutex<Status>,
 }
 
@@ -76,6 +79,37 @@ impl FakePlayer {
 }
 
 impl Player for FakePlayer {
+    fn queue_mark(&self) -> u64 {
+        // The real one is a hash too.
+        let mut hasher = DefaultHasher::new();
+        format!("{:?}", self.queue()).hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Everything is the user's own, and a song's place in the library is its item.
+    fn queue(&self) -> QueueView {
+        let songs = self.queue.lock().unwrap();
+        let next = self.status().item.map_or(0, |item| item as usize + 1);
+        let items: Vec<_> = (next..songs.len())
+            .map(|i| QueueItem {
+                item: i as i64,
+                song: NowPlaying {
+                    id: match &songs[i] {
+                        SongRef::Computer(id) => *id,
+                        SongRef::Phone(song) => song.id,
+                    },
+                    ..NowPlaying::default()
+                },
+            })
+            .collect();
+        QueueView {
+            own: items.len(),
+            items,
+            source: self.source.lock().unwrap().clone(),
+            ..QueueView::default()
+        }
+    }
+
     fn status(&self) -> Status {
         self.status.lock().unwrap().clone()
     }
@@ -92,7 +126,8 @@ impl Player for FakePlayer {
             Command::SetMuted { muted } => self.status.lock().unwrap().muted = muted,
             Command::SetShuffle { shuffle } => self.status.lock().unwrap().shuffle = shuffle,
             Command::SetRepeat { repeat } => self.status.lock().unwrap().repeat = repeat,
-            Command::Start { songs, index, position_ms, .. } => {
+            Command::Start { songs, index, position_ms, source, .. } => {
+                *self.source.lock().unwrap() = source;
                 *self.queue.lock().unwrap() = songs;
                 self.show(index);
                 let mut status = self.status.lock().unwrap();
@@ -100,6 +135,9 @@ impl Player for FakePlayer {
             }
             Command::PlayNext { .. } => return Err("not today".into()),
             Command::Enqueue { songs } => self.queue.lock().unwrap().extend(songs),
+            Command::JumpTo { item } => self.show(item as usize),
+            Command::Remove { item } => drop(self.queue.lock().unwrap().remove(item as usize)),
+            Command::Move { .. } | Command::SetMixFilter { .. } => {}
         }
         Ok(())
     }
@@ -124,6 +162,7 @@ impl Desktop {
         let player = Arc::new(FakePlayer {
             library: library.clone(),
             queue: Mutex::default(),
+            source: Mutex::default(),
             status: Mutex::default(),
         });
         let stage = Stage::new(library.clone(), "Desk", &dir.path().join("arriving"), || {}).unwrap();
@@ -211,7 +250,7 @@ fn a_phone_starts_and_controls_music_on_the_desktop() {
     assert_eq!(phone.state().output, Output::Computer);
 
     let tracks = phone.tracks();
-    remote.start(&tracks, 1, None).unwrap();
+    remote.start(&tracks, 1, None, String::new(), false).unwrap();
     wait("Bravo", || phone.title() == "Bravo");
     assert_eq!(phone.state().track, Some(tracks[1]));
     assert!(phone.status().playing && phone.state().active);
@@ -241,6 +280,38 @@ fn a_phone_starts_and_controls_music_on_the_desktop() {
 }
 
 #[test]
+fn the_phone_shows_and_changes_what_is_up_next() {
+    let desktop = Desktop::new();
+    let phone = Handset::new(&desktop);
+    let tracks = phone.tracks();
+    let next = || phone.state().queue.map(|queue| queue.tracks.clone()).unwrap_or_default();
+    phone.remote().start(&tracks, 0, None, "Library".into(), false).unwrap();
+    wait("the queue", || next() == [Some(tracks[1]), Some(tracks[2])]);
+    let first = phone.state().queue.unwrap();
+    assert_eq!((first.view.source.as_str(), first.view.own), ("Library", 2));
+
+    // Shown before the desktop has answered.
+    phone.remote().send(Command::Move { item: 2, after: 0 }).unwrap();
+    let moved = phone.state().queue.unwrap();
+    assert_eq!(moved.tracks, [Some(tracks[2]), Some(tracks[1])]);
+    assert!(moved.version > first.version);
+    // This desktop ignores it, and has the last word.
+    wait("the real order", || next() == [Some(tracks[1]), Some(tracks[2])]);
+
+    phone.remote().send(Command::Remove { item: 1 }).unwrap();
+    assert_eq!(next(), [Some(tracks[2])]);
+    wait("the removal", || desktop.queue_len() == 2);
+    phone.remote().send(Command::JumpTo { item: 1 }).unwrap();
+    assert!(next().is_empty());
+    wait("the jump", || phone.title() == "Charlie");
+
+    // Somebody at the desktop adds a song.
+    desktop.player.queue.lock().unwrap().push(SongRef::Computer(1));
+    desktop.stage.changed();
+    wait("the new song", || next().len() == 1);
+}
+
+#[test]
 fn songs_of_the_phone_play_on_the_desktop() {
     let desktop = Desktop::new();
     let phone = Handset::new(&desktop);
@@ -252,7 +323,7 @@ fn songs_of_the_phone_play_on_the_desktop() {
     let mine = tracks[3];
 
     // Moved over while it played on the phone.
-    phone.remote().start(&tracks, 3, Some(Duration::from_secs(4))).unwrap();
+    phone.remote().start(&tracks, 3, Some(Duration::from_secs(4)), String::new(), false).unwrap();
     wait("the song", || phone.title() == "Mine");
     assert!(phone.status().position_ms >= 4000);
     assert_eq!(phone.state().track, Some(mine));
@@ -284,7 +355,7 @@ fn songs_of_the_phone_play_on_the_desktop() {
 fn two_people_who_skip_at_once_skip_one_song() {
     let desktop = Desktop::new();
     let (one, two) = (Handset::new(&desktop), Handset::new(&desktop));
-    one.remote().start(&one.tracks(), 0, None).unwrap();
+    one.remote().start(&one.tracks(), 0, None, String::new(), false).unwrap();
     wait("the music on both", || one.title() == "Alpha" && two.title() == "Alpha");
 
     // Both saw the first song.
@@ -305,7 +376,7 @@ fn two_people_who_skip_at_once_skip_one_song() {
 fn the_music_goes_on_without_the_phone_and_the_phone_comes_back() {
     let mut desktop = Desktop::new();
     let phone = Handset::new(&desktop);
-    phone.remote().start(&phone.tracks(), 0, None).unwrap();
+    phone.remote().start(&phone.tracks(), 0, None, String::new(), false).unwrap();
     wait("the music", || phone.title() == "Alpha");
 
     desktop.server = None;

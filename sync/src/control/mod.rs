@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 pub use arriving::ArrivingSong;
 pub(crate) use remote::run_link;
-pub use remote::{Connection, Output, Remote, RemoteState};
+pub use remote::{Connection, Output, Remote, RemoteQueue, RemoteState};
 pub(crate) use stage::{PART_BODY, serve_link};
 pub use stage::{Player, Stage};
 
@@ -57,6 +57,18 @@ pub enum SongRef {
     Phone(PhoneSong),
 }
 
+/// What the computer picks from to go on with once the user's own songs are through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MixFilter {
+    #[default]
+    All,
+    Favourites,
+    RarelyPlayed,
+    /// Like [`QueueView::topic`].
+    Similar,
+}
+
 /// What a remote can ask for. There is no toggle, so that two people who both press pause get one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
@@ -96,12 +108,33 @@ pub enum Command {
         /// Continues at `position_ms` with what another device was playing, in its order.
         #[serde(default)]
         moved: bool,
+        /// What the songs are from, such as the name of an album.
+        #[serde(default)]
+        source: String,
+        /// It is a single song, and songs like it follow.
+        #[serde(default)]
+        mix: bool,
     },
     PlayNext {
         songs: Vec<SongRef>,
     },
     Enqueue {
         songs: Vec<SongRef>,
+    },
+    // Only for computers that send their queue. Older ones do not know the rest.
+    JumpTo {
+        item: i64,
+    },
+    Remove {
+        item: i64,
+    },
+    /// Puts an item right behind another one.
+    Move {
+        item: i64,
+        after: i64,
+    },
+    SetMixFilter {
+        filter: MixFilter,
     },
 }
 
@@ -131,6 +164,36 @@ pub struct Status {
     pub shuffle: bool,
     #[serde(default)]
     pub repeat: Repeat,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueueItem {
+    /// The same song can be in the queue twice, with different items.
+    pub item: i64,
+    pub song: NowPlaying,
+}
+
+/// What comes after the current song.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct QueueView {
+    /// The next ones, up to [`QueueView::MOST`].
+    pub items: Vec<QueueItem>,
+    /// How many there are behind `items`.
+    pub more: usize,
+    /// How many of `items` are the user's own. The computer has picked the others.
+    pub own: usize,
+    /// What the queue was started from. Can be empty.
+    pub source: String,
+    /// It was started from the single song that `source` names.
+    pub mix: bool,
+    pub filter: MixFilter,
+    /// A genre or a folder. Empty if not known.
+    pub topic: String,
+}
+
+impl QueueView {
+    /// Enough to scroll through, and small enough to send after every song.
+    pub const MOST: usize = 200;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,6 +240,11 @@ enum Message {
         /// The last command of the receiver that is part of this.
         seen: u64,
     },
+    /// After every change, and before the status that has the command which caused it.
+    Queue {
+        player: String,
+        queue: QueueView,
+    },
     /// Something for the user to read.
     Failed {
         player: String,
@@ -212,13 +280,24 @@ mod tests {
             art_key: None,
         };
         let songs = vec![SongRef::Computer(12), SongRef::Phone(song)];
-        let command = Command::Start { songs, index: 1, position_ms: 0, moved: false };
+        let command = Command::Start {
+            songs,
+            index: 1,
+            position_ms: 0,
+            moved: false,
+            source: String::new(),
+            mix: false,
+        };
         let message = Message::Do { player: COMPUTER.into(), seq: 3, command };
         let json = serde_json::to_string(&message).unwrap();
         assert!(json.starts_with(
             r#"{"type":"do","player":"computer","seq":3,"command":{"do":"start","songs":[12,{"owner":"","id":7,"#
         ));
         assert_eq!(serde_json::from_str::<Message>(&json).unwrap(), message);
+
+        // From an older app.
+        let older = r#"{"do":"start","songs":[1],"index":0,"position_ms":0}"#;
+        assert!(serde_json::from_str::<Command>(older).is_ok());
 
         // From a newer app.
         let newer = r#"{"type":"status","player":"x","seen":0,"new":1,"status":{"playing":true,"moving":true,

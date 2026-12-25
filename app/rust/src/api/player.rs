@@ -187,6 +187,7 @@ impl DesktopPlayer {
         stage.set_player(Some(Arc::new(Controlled {
             player: player.clone(),
             library: library.clone(),
+            autoplay: autoplay.clone(),
             stage: Arc::downgrade(&stage),
         })));
         Ok(Self {
@@ -468,17 +469,7 @@ impl DesktopPlayer {
     /// Autoplay does not bring the song back.
     #[frb(sync)]
     pub fn remove_from_queue(&self, item: i64) {
-        let (queue, own) = self.player.queue_and_own();
-        if let Some(index) = queue.iter().position(|other| other.id == item_id(item)) {
-            let path = queue[index].path.to_str();
-            if let Ok(Some(track)) = path.map_or(Ok(None), |path| self.library.track_at(path)) {
-                self.autoplay.reject(track.id);
-            }
-            if index < own {
-                self.autoplay.edited();
-            }
-        }
-        self.player.remove(item_id(item));
+        self.autoplay.remove(&self.library, &self.player, item_id(item));
     }
 
     /// Moves an item so that it ends up at `index`.

@@ -95,6 +95,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** Gives the lock screen, the notification and the keys to the player that the app shows. */
+    /** Whether the controls on this phone are for the computer now. */
+    val controlsComputer get() = session.player === remote
+
     private fun onRemote(state: RemoteState) {
         stayAwake.set(state.awake)
         if (state.active) {

@@ -18,9 +18,22 @@ abstract class PhoneSync implements RustOpaqueInterface {
 
   Future<void> cancelDownloads();
 
+  void computerJumpTo({required PlatformInt64 item});
+
+  /// Lets autoplay on the computer pick again.
+  void computerMixFilter({required MixFilter filter});
+
+  /// Puts an item behind another one, or right behind the current song if there is none.
+  void computerMove({required PlatformInt64 item, PlatformInt64? after});
+
   void computerNext();
 
   void computerPrevious();
+
+  /// Null if the app on the computer is too old to say.
+  ComputerQueue? computerQueue();
+
+  void computerRemove({required PlatformInt64 item});
 
   void computerRepeat({required PlayerRepeat repeat});
 
@@ -75,10 +88,14 @@ abstract class PhoneSync implements RustOpaqueInterface {
 
   /// Plays songs of this phone's list on the computer, wherever they are, and picks it.
   /// `moved_at_ms` is the position if this phone was already playing them.
+  /// `source` is what they are from, such as the name of an album. With `mix` it is a single song,
+  /// and the computer goes on with songs like it.
   Future<void> startOnComputer({
     required Int64List ids,
     required int index,
     PlatformInt64? movedAtMs,
+    required String source,
+    required bool mix,
   });
 
   /// Syncs in the background, then continues with downloads.
@@ -197,6 +214,92 @@ class ComputerPlayer {
           repeat == other.repeat;
 }
 
+/// What comes after the current song of the computer.
+class ComputerQueue {
+  /// The next ones. There can be more behind them.
+  final List<ComputerQueueItem> items;
+  final int more;
+
+  /// How many of `items` are the user's own. The ones behind them are from autoplay.
+  final int own;
+
+  /// What the queue was started from. Can be empty.
+  final String source;
+
+  /// It was started from the single song that `source` names.
+  final bool mix;
+  final MixFilter filter;
+
+  /// The genre or folder that [`MixFilter::Similar`] stands for. Empty if not known.
+  final String topic;
+
+  const ComputerQueue({
+    required this.items,
+    required this.more,
+    required this.own,
+    required this.source,
+    required this.mix,
+    required this.filter,
+    required this.topic,
+  });
+
+  @override
+  int get hashCode =>
+      items.hashCode ^
+      more.hashCode ^
+      own.hashCode ^
+      source.hashCode ^
+      mix.hashCode ^
+      filter.hashCode ^
+      topic.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComputerQueue &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          more == other.more &&
+          own == other.own &&
+          source == other.source &&
+          mix == other.mix &&
+          filter == other.filter &&
+          topic == other.topic;
+}
+
+class ComputerQueueItem {
+  final PlatformInt64 item;
+
+  /// Id in the library of this phone, if it is in there.
+  final PlatformInt64? trackId;
+  final String title;
+  final String artist;
+  final PlatformInt64 durationMs;
+
+  const ComputerQueueItem({
+    required this.item,
+    this.trackId,
+    required this.title,
+    required this.artist,
+    required this.durationMs,
+  });
+
+  @override
+  int get hashCode =>
+      item.hashCode ^ trackId.hashCode ^ title.hashCode ^ artist.hashCode ^ durationMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComputerQueueItem &&
+          runtimeType == other.runtimeType &&
+          item == other.item &&
+          trackId == other.trackId &&
+          title == other.title &&
+          artist == other.artist &&
+          durationMs == other.durationMs;
+}
+
 class ComputerSong {
   /// Id in the library of this phone, if it is in there.
   final PlatformInt64? trackId;
@@ -241,6 +344,9 @@ class ComputerState {
   final bool active;
   final ComputerPlayer? player;
 
+  /// Changes with [`PhoneSync::computer_queue`]. 0 if there is none.
+  final PlatformInt64 queueVersion;
+
   /// Something for the user to read. The number is another one each time.
   final String? notice;
   final PlatformInt64 noticeNumber;
@@ -250,6 +356,7 @@ class ComputerState {
     required this.picked,
     required this.active,
     this.player,
+    required this.queueVersion,
     this.notice,
     required this.noticeNumber,
   });
@@ -260,6 +367,7 @@ class ComputerState {
       picked.hashCode ^
       active.hashCode ^
       player.hashCode ^
+      queueVersion.hashCode ^
       notice.hashCode ^
       noticeNumber.hashCode;
 
@@ -272,6 +380,7 @@ class ComputerState {
           picked == other.picked &&
           active == other.active &&
           player == other.player &&
+          queueVersion == other.queueVersion &&
           notice == other.notice &&
           noticeNumber == other.noticeNumber;
 }

@@ -47,17 +47,22 @@ The user picks where music plays: on the computer or on this phone. The computer
 |---|---|
 | `players {players: [{id, name, kind}]}` | First message, and after every change. Kind is `computer` or `tv` |
 | `status {player, status, seen}` | After every change. `seen` is the last command of this phone that is part of it |
+| `queue {player, queue}` | After every change, and before the status with the command that caused it |
 | `want {request, id, offset, what}` | Asks for one of the phone's own songs, or its cover |
 | `played {id, at}` | One of the phone's songs was played, for its play count |
 
-A status has the current song, the item in the queue, position, volume, shuffle and repeat. It is small, because the queue stays with the player. The position is only sent when it is not where it should be by now. In between, the phone counts for itself.
+A status has the current song, the item in the queue, position, volume, shuffle and repeat. It is small, because the queue is sent on its own. The position is only sent when it is not where it should be by now. In between, the phone counts for itself.
 
-Commands: `play`, `pause`, `next`, `previous`, `seek`, `set_volume`, `set_muted`, `set_shuffle`, `set_repeat`, `start`, `play_next`, `enqueue`. The last three carry songs: a number for one from the computer's library, an object for one of the phone's own.
+A queue has the next 200 items with their songs, how many follow, how many are the user's own and not from autoplay, and what it was started from.
+
+Commands: `play`, `pause`, `next`, `previous`, `seek`, `set_volume`, `set_muted`, `set_shuffle`, `set_repeat`, `start`, `play_next`, `enqueue`. The last three carry songs: a number for one from the computer's library, an object for one of the phone's own. `start` also says what the songs are from, and with `mix` that songs like the first one should follow.
+
+`jump_to`, `remove`, `move {item, after}` and `set_mix_filter` change the queue. They name items and not places, so they still hit the right song when somebody else has changed the queue. A computer that never sends a `queue` does not know them, so the phone does not offer them then.
 
 ### Low delay
 
 - One connection stays open, so a command costs one trip through the Wi-Fi.
-- The phone shows the effect of play, pause, seek and volume at once. When `seen` reaches the command, the real state takes over. After 3 seconds without an answer the prediction is dropped.
+- The phone shows the effect of play, pause, seek, volume and changes to the queue at once. When `seen` reaches the command, the real state takes over. After 3 seconds without an answer the prediction is dropped.
 
 ### Two people press at once
 

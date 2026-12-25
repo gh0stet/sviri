@@ -278,6 +278,7 @@ class PhoneApp {
         action(Icons.queue_music, 'Add to queue', () => addToQueue(id, next: false)),
       ],
       actions: [
+        action(Icons.auto_awesome_outlined, 'Start a mix', () => player.startMix(track)),
         if (onRemoveFromQueue != null)
           action(Icons.close, 'Remove from the queue', onRemoveFromQueue),
         action(Icons.playlist_add, 'Add to playlist', () => addToPlaylist(context, model, id)),

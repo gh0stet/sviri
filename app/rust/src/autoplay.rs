@@ -38,6 +38,8 @@ pub struct Info {
 #[derive(Default)]
 struct State {
     on: bool,
+    /// On for this queue only, because somebody asked for a mix.
+    on_for_now: bool,
     filter: MixFilter,
     info: Info,
     /// `info` has its topic, or there is none.
@@ -81,7 +83,13 @@ impl Autoplay {
     pub fn set_on(&self, on: bool) {
         let mut state = self.state();
         state.on = on;
+        state.on_for_now = false;
         state.exhausted = None;
+    }
+
+    /// Goes on after this queue even if autoplay is off.
+    pub fn set_on_for_now(&self) {
+        self.state().on_for_now = true;
     }
 
     /// Replaces what autoplay has picked so far.
@@ -124,8 +132,18 @@ impl Autoplay {
         self.state().info.clone()
     }
 
-    pub fn reject(&self, track: i64) {
-        self.state().rejected.insert(track);
+    /// Takes an item out of the queue, and does not bring its song back.
+    pub fn remove(&self, library: &Library, player: &Player, item: ItemId) {
+        let (queue, own) = player.queue_and_own();
+        if let Some(index) = queue.iter().position(|other| other.id == item) {
+            if let Ok(tracks) = tracks_of(library, &queue[index..=index]) {
+                self.state().rejected.extend(tracks);
+            }
+            if index < own {
+                self.edited();
+            }
+        }
+        player.remove(item);
     }
 
     pub fn edited(&self) {
@@ -142,7 +160,7 @@ impl Autoplay {
         let (queue, own) = player.queue_and_own();
         let (Some(first), Some(last)) = (queue.first(), queue.last()) else { return Ok(()) };
         let missing = MOST.saturating_sub(queue.len() - own);
-        if !state.on || player.status().repeat == Repeat::All {
+        if !(state.on || state.on_for_now) || player.status().repeat == Repeat::All {
             if own < queue.len() {
                 player.clear_autoplay();
             }

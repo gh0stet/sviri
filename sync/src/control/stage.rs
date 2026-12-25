@@ -13,7 +13,7 @@ use tokio::sync::mpsc::{Sender, channel};
 
 use super::arriving::{Arrivals, ArrivingSong, Ask};
 use super::link::{self, WAITING_MESSAGES};
-use super::{COMPUTER, Command, Message, PhoneSong, PlayerInfo, SongRef, Status, Wanted};
+use super::{COMPUTER, Command, Message, PhoneSong, PlayerInfo, QueueView, SongRef, Status, Wanted};
 use crate::server::is_cover_key;
 
 /// The largest piece of a song that is accepted.
@@ -24,6 +24,11 @@ const DRIFT_MS: i64 = 400;
 /// Something that makes sound, seen from the phones.
 pub trait Player: Send + Sync {
     fn status(&self) -> Status;
+
+    /// Changes whenever [`Player::queue`] does. Asked all the time, so it must be quick.
+    fn queue_mark(&self) -> u64;
+
+    fn queue(&self) -> QueueView;
 
     /// Carries out a command. [`Player::status`] shows the effect as soon as this returns.
     fn run(&self, command: Command) -> Result<(), String>;
@@ -58,6 +63,8 @@ pub struct Stage {
     /// Held for a whole command, so that they happen one after the other.
     turn: Mutex<Option<Skip>>,
     sent: Mutex<Option<Sent>>,
+    /// The last queue that was sent, with its mark.
+    sent_queue: Mutex<Option<(u64, QueueView)>>,
     songs: Mutex<HashMap<String, PhoneSong>>,
     arrivals: Arrivals,
     covers: Mutex<HashMap<u64, String>>,
@@ -82,6 +89,7 @@ impl Stage {
             links: Mutex::default(),
             turn: Mutex::default(),
             sent: Mutex::default(),
+            sent_queue: Mutex::default(),
             songs: Mutex::default(),
             arrivals: Arrivals::new(dir)?,
             covers: Mutex::default(),
@@ -101,6 +109,7 @@ impl Stage {
             return;
         }
         let Some(player) = lock(&self.player).clone() else { return };
+        self.tell_queue(&*player, None);
         self.tell(player.status(), None);
     }
 
@@ -207,6 +216,25 @@ impl Stage {
         }
     }
 
+    /// Sends what is up next to all phones if it is new, and in any case to `asked`.
+    fn tell_queue(&self, player: &dyn Player, asked: Option<&str>) {
+        let mut sent = lock(&self.sent_queue);
+        let mark = player.queue_mark();
+        let mut new = false;
+        if sent.as_ref().is_none_or(|(last, _)| *last != mark) {
+            let queue = player.queue();
+            new = sent.as_ref().is_none_or(|(_, last)| *last != queue);
+            *sent = Some((mark, queue));
+        }
+        let Some((_, queue)) = &*sent else { return };
+        for (device, link) in &*lock(&self.links) {
+            if new || asked == Some(device) {
+                let _ =
+                    link.messages.try_send(Message::Queue { player: COMPUTER.into(), queue: queue.clone() });
+            }
+        }
+    }
+
     fn receive(&self, device: &str, message: Message, late: bool) {
         match message {
             Message::Do { player, seq, command } if player == COMPUTER => {
@@ -240,6 +268,7 @@ impl Stage {
                 self.report(&reason);
             }
         }
+        self.tell_queue(&*player, None);
         let status = player.status();
         if skip {
             *last_skip = Some(Skip { device: device.to_owned(), to: status.item });
@@ -282,6 +311,7 @@ pub async fn serve_link(stage: Arc<Stage>, device: String, stream: impl AsyncRea
     let _leave = Leave { stage: stage.clone(), device: device.clone(), number };
     (stage.on_change)();
     if let Some(player) = lock(&stage.player).clone() {
+        stage.tell_queue(&*player, Some(&device));
         stage.tell(player.status(), Some(&device));
     }
     link::run(stream, outgoing, |message, late| {
