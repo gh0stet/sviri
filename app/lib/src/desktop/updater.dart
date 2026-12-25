@@ -173,7 +173,11 @@ class Updater extends ChangeNotifier {
       final request = await client.getUrl(Uri.parse(url)).timeout(silence);
       final answer = await request.close().timeout(silence);
       if (answer.statusCode != HttpStatus.ok) {
-        throw HttpException('The server answered ${answer.statusCode}');
+        throw HttpException(
+          answer.statusCode == HttpStatus.notFound
+              ? 'nothing is published there yet'
+              : 'the server has a problem (${answer.statusCode}). Try again later',
+        );
       }
       return await read(answer.timeout(silence));
     } finally {
