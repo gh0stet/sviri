@@ -894,7 +894,7 @@ impl Engine {
 }
 
 /// Applied before libmpv starts.
-const OPTIONS: &[(&str, &str)] = &[
+pub(crate) const OPTIONS: &[(&str, &str)] = &[
     ("idle", "yes"),
     // Audio only. Covers come from the library.
     ("vid", "no"),
@@ -920,7 +920,7 @@ const OPTIONS: &[(&str, &str)] = &[
     ("cover-art-auto", "no"),
 ];
 
-fn default_library() -> Result<PathBuf> {
+pub(crate) fn default_library() -> Result<PathBuf> {
     if cfg!(target_os = "linux") {
         return Ok("libmpv.so.2".into());
     }
@@ -934,13 +934,13 @@ fn default_library() -> Result<PathBuf> {
     Ok(path)
 }
 
-fn is_stream(path: &Path) -> bool {
+pub(crate) fn is_stream(path: &Path) -> bool {
     path.to_str().is_some_and(|path| path.starts_with(STREAM_PREFIX))
 }
 
 /// Checks and converts a path. It must be absolute, because libmpv reads `http://…` and similar
 /// as instructions to go elsewhere, and an absolute path can never look like that.
-fn mpv_path(path: &Path) -> Result<CString> {
+pub(crate) fn mpv_path(path: &Path) -> Result<CString> {
     if !path.is_absolute() && !is_stream(path) {
         return Err(Error::RelativePath(path.to_owned()));
     }

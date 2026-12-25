@@ -638,3 +638,24 @@ fn songs_can_come_from_the_app_instead_of_a_file() {
         assert!(plain.player.append(vec![stream("whole.wav")]).is_err());
     }
 }
+
+#[test]
+fn a_song_is_drawn_without_playing_it() {
+    let library = std::env::var_os("MUSIC_PLAYER_LIBMPV").map(PathBuf::from);
+    let dir = TempDir::new().unwrap();
+    let temp = dir.path().join("samples");
+    let files = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/files");
+    for name in ["sine-1.mp3", "sine-1.m4a", "sine-1.flac", "sine-1.opus"] {
+        let bars = match waveform(library.as_deref(), &files.join(name), &temp, 10, || true) {
+            Err(Error::Library { .. }) if library.is_none() => return,
+            bars => bars.unwrap().unwrap(),
+        };
+        // A tone is equally loud all the way.
+        assert_eq!(bars.len(), 10);
+        assert!(bars[1..9].iter().all(|bar| *bar > 0.8), "{name}: {bars:?}");
+        assert!(!temp.exists());
+    }
+    let no = waveform(library.as_deref(), &files.join("sine-1.mp3"), &temp, 10, || false).unwrap();
+    assert!(no.is_none() && !temp.exists());
+    assert!(waveform(library.as_deref(), &files.join("missing.mp3"), &temp, 10, || true).is_err());
+}

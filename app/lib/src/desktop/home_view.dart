@@ -11,6 +11,7 @@ import '../rust/api/library.dart';
 import '../theme.dart';
 import 'desktop_player.dart';
 import 'track_table.dart';
+import 'waveform.dart';
 
 /// What was played and added lately.
 class HomeView extends StatefulWidget {
@@ -96,6 +97,7 @@ class _HomeViewState extends State<HomeView> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.only(bottom: 24),
     children: [
+      _NowPlaying(player: player),
       if (_played.isNotEmpty) ...[const _Title('Recently played'), _cards()],
       if (_added.isNotEmpty) ...[
         _Title('Recently added', onViewAll: widget.onShowAdded),
@@ -179,6 +181,67 @@ class _HomeViewState extends State<HomeView> {
       },
     );
   }
+}
+
+/// The current song and its waveform.
+class _NowPlaying extends StatelessWidget {
+  const _NowPlaying({required this.player});
+
+  final DesktopPlayer player;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: player,
+    builder: (context, _) {
+      if (!player.hasTrack) return const SizedBox.shrink();
+      final theme = Theme.of(context);
+      return Container(
+        margin: const EdgeInsets.fromLTRB(28, 4, 28, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        decoration: BoxDecoration(
+          color: SviriColors.of(context).panel,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Cover(path: player.cover, size: 60),
+            const SizedBox(width: 14),
+            Expanded(
+              flex: 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    player.playing ? 'Now playing' : 'Paused',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    player.title!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    player.artistOrFolder,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 20),
+            Expanded(flex: 6, child: WaveformBar(player: player)),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _Title extends StatelessWidget {

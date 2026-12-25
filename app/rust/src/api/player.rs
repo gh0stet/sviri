@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -126,6 +126,16 @@ pub struct DesktopPlayer {
     phones_changed: Arc<AtomicBool>,
     autoplay: Arc<Autoplay>,
     replaced: Mutex<Option<Replaced>>,
+    waveforms: Waveforms,
+}
+
+struct Waveforms {
+    libmpv: Option<PathBuf>,
+    /// Where the samples are while they are read.
+    temp: PathBuf,
+    /// Goes up with every song that is asked for, so that the ones before it stop.
+    asked: AtomicU64,
+    one_at_a_time: Mutex<()>,
 }
 
 impl Drop for DesktopPlayer {
@@ -150,9 +160,16 @@ impl DesktopPlayer {
         silent: bool,
     ) -> Result<DesktopPlayer> {
         let autoplay = Arc::new(Autoplay::default());
+        let libmpv = libmpv.map(PathBuf::from);
+        let waveforms = Waveforms {
+            libmpv: libmpv.clone(),
+            temp: Path::new(&data_dir).join("waveform.tmp"),
+            asked: AtomicU64::new(0),
+            one_at_a_time: Mutex::default(),
+        };
         let (started, opened_with_file) = open_file::take_or_start(|| {
             let started = open_file::start(Config {
-                library: libmpv.map(PathBuf::from),
+                library: libmpv,
                 mpv_options: if silent { vec![("ao".into(), "null".into())] } else { vec![] },
                 ..Config::default()
             })?;
@@ -183,6 +200,7 @@ impl DesktopPlayer {
             phones_changed,
             autoplay,
             replaced: Mutex::default(),
+            waveforms,
         })
     }
 
@@ -339,6 +357,21 @@ impl DesktopPlayer {
     pub fn keep_in_queue(&self, item: i64) {
         self.autoplay.edited();
         self.player.keep(item_id(item));
+    }
+
+    /// How loud a queue item is from beginning to end, in `bars` parts from 0 to 1. Missing if another
+    /// one is asked for before it is done, or if the song is on a phone.
+    pub fn waveform(&self, item: i64, bars: u32) -> Result<Option<Vec<f32>>> {
+        let queue = self.player.queue();
+        let Some(item) = queue.iter().find(|other| other.id == item_id(item)) else { return Ok(None) };
+        let Waveforms { libmpv, temp, asked, one_at_a_time } = &self.waveforms;
+        let this = asked.fetch_add(1, Ordering::Relaxed) + 1;
+        let _turn = one_at_a_time.lock().unwrap_or_else(PoisonError::into_inner);
+        let wanted = || asked.load(Ordering::Relaxed) == this;
+        if !wanted() {
+            return Ok(None);
+        }
+        Ok(music_player::waveform(libmpv.as_deref(), &item.path, temp, bars as usize, wanted)?)
     }
 
     /// The cover of a queue item in its full size, still encoded. Missing if the song has none, or is on

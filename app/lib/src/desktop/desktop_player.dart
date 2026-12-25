@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show VoidCallback;
@@ -238,6 +239,14 @@ class DesktopPlayer extends Player {
   Future<void> setMixFilter(rust.MixFilter filter) async {
     await _player.setMixFilter(filter: filter);
     _readInfo();
+  }
+
+  /// How loud a queue item is from beginning to end, each part from 0 to 1. Null if there is none, or
+  /// if another one was asked for before it was done.
+  Future<List<double>?> waveform(int item, int bars) async {
+    final levels = await _player.waveform(item: item, bars: bars);
+    // Hearing is not linear. Without this, all but the loudest parts look the same.
+    return levels == null ? null : [for (final level in levels) math.pow(level, 0.7).toDouble()];
   }
 
   /// The current song's cover in its full size, still encoded. Null if there is none.
