@@ -368,6 +368,9 @@ class TrackRow {
   final String title;
   final String artist;
   final String album;
+
+  /// The name of the folder that the file is in. Empty for songs that are not on this device.
+  final String folder;
   final int durationMs;
   final String? cover;
   final TrackPlace place;
@@ -384,6 +387,7 @@ class TrackRow {
     required this.title,
     required this.artist,
     required this.album,
+    required this.folder,
     required this.durationMs,
     this.cover,
     required this.place,
@@ -398,6 +402,7 @@ class TrackRow {
       title.hashCode ^
       artist.hashCode ^
       album.hashCode ^
+      folder.hashCode ^
       durationMs.hashCode ^
       cover.hashCode ^
       place.hashCode ^
@@ -414,6 +419,7 @@ class TrackRow {
           title == other.title &&
           artist == other.artist &&
           album == other.album &&
+          folder == other.folder &&
           durationMs == other.durationMs &&
           cover == other.cover &&
           place == other.place &&

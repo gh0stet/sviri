@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 blake3 = "1.8"
 encoding_rs = "0.8"
+fastrand = "2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 lofty = "0.26"
 unicode-normalization = "0.1"

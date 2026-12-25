@@ -7,9 +7,12 @@ import 'player.dart';
 
 /// Position, slider and length of the current track.
 class SeekBar extends StatefulWidget {
-  const SeekBar({super.key, required this.player});
+  const SeekBar({super.key, required this.player, this.padding = 16});
 
   final Player player;
+
+  /// On both sides.
+  final double padding;
 
   @override
   State<SeekBar> createState() => _SeekBarState();
@@ -62,7 +65,7 @@ class _SeekBarState extends State<SeekBar> {
       final value = _dragged ?? (total == 0 ? 0.0 : position.inMilliseconds / total);
       final style = Theme.of(context).textTheme.labelSmall;
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: widget.padding),
         child: Row(
           children: [
             Text(formatDuration(position), style: style),

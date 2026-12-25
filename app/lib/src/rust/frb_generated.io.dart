@@ -254,6 +254,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TrackRow> dco_decode_list_track_row(dynamic raw);
 
   @protected
+  MixFilter dco_decode_mix_filter(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -336,6 +339,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProblemKind dco_decode_problem_kind(dynamic raw);
+
+  @protected
+  QueueInfo dco_decode_queue_info(dynamic raw);
 
   @protected
   QueueItems dco_decode_queue_items(dynamic raw);
@@ -624,6 +630,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TrackRow> sse_decode_list_track_row(SseDeserializer deserializer);
 
   @protected
+  MixFilter sse_decode_mix_filter(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -706,6 +715,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProblemKind sse_decode_problem_kind(SseDeserializer deserializer);
+
+  @protected
+  QueueInfo sse_decode_queue_info(SseDeserializer deserializer);
 
   @protected
   QueueItems sse_decode_queue_items(SseDeserializer deserializer);
@@ -1011,6 +1023,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_track_row(List<TrackRow> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_mix_filter(MixFilter self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -1093,6 +1108,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_problem_kind(ProblemKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_queue_info(QueueInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_queue_items(QueueItems self, SseSerializer serializer);

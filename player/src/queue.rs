@@ -51,15 +51,22 @@ pub struct Snapshot {
     pub shuffle: Option<Vec<usize>>,
     /// Index into `items`. `None` only while the queue is empty.
     pub current: Option<usize>,
+    /// What autoplay continues with after `items`.
+    pub autoplay: Vec<Item>,
 }
 
 /// Items in the order they play. Shuffling reorders `items` itself, so what the UI shows is
 /// always what comes next.
+///
+/// The last ones can be from autoplay. They always come after the current item: one that gets
+/// played, and those that were skipped to get there, belong to the user's own items from then on.
 #[derive(Default)]
 pub struct Queue {
     items: Vec<Item>,
     /// Index into `items`. `None` only while the queue is empty.
     current: Option<usize>,
+    /// How many of the last `items` are from autoplay.
+    autoplay: usize,
     repeat: Repeat,
     /// The order to return to when shuffle is turned off. `None` while it is off.
     unshuffled: Option<Vec<ItemId>>,
@@ -84,11 +91,63 @@ impl Queue {
         self.unshuffled.is_some()
     }
 
+    /// How many items at the start are the user's own. The rest is from autoplay.
+    pub fn own(&self) -> usize {
+        self.items.len() - self.autoplay
+    }
+
+    /// Adds what is to play once the user's own items are through. Repeating the queue leaves no
+    /// room for that.
+    pub fn add_autoplay(&mut self, items: Vec<Item>) {
+        if self.current.is_some() && self.repeat != Repeat::All {
+            self.autoplay += items.len();
+            self.items.extend(items);
+        }
+    }
+
+    pub fn clear_autoplay(&mut self) {
+        self.items.truncate(self.own());
+        self.autoplay = 0;
+    }
+
+    /// Makes an item from autoplay the last of the user's own.
+    pub fn keep(&mut self, id: ItemId) {
+        let own = self.own();
+        if let Some(from) = self.index_of(id).filter(|&from| from >= own) {
+            self.items[own..=from].rotate_right(1);
+            self.adopt(own + 1);
+        }
+    }
+
+    /// Makes the first `count` items the user's own.
+    fn adopt(&mut self, count: usize) {
+        let own = self.own();
+        if count > own {
+            if let Some(order) = &mut self.unshuffled {
+                order.extend(self.items[own..count].iter().map(|item| item.id));
+            }
+            self.autoplay = self.items.len() - count;
+        }
+    }
+
+    /// The same for a single item that already is between the user's own.
+    fn adopt_moved(&mut self, id: ItemId) {
+        self.autoplay -= 1;
+        if let Some(order) = &mut self.unshuffled {
+            order.push(id);
+        }
+    }
+
+    fn adopt_current(&mut self) {
+        self.adopt(self.current.map_or(0, |current| current + 1));
+    }
+
     /// Replaces the queue. When shuffle is on, the item at `start` still comes first.
     pub fn replace(&mut self, items: Vec<Item>, start: usize) {
         let shuffled = self.shuffled();
         self.next_round = None;
         self.unshuffled = None;
+        self.autoplay = 0;
         self.current = (!items.is_empty()).then(|| start.min(items.len() - 1));
         self.items = items;
         if shuffled {
@@ -98,20 +157,21 @@ impl Queue {
 
     pub fn snapshot(&self) -> Snapshot {
         let current = self.current().map(|item| item.id);
+        let (own, autoplay) = self.items.split_at(self.own());
+        let (mut items, autoplay) = (own.to_vec(), autoplay.to_vec());
         let Some(order) = &self.unshuffled else {
-            return Snapshot { items: self.items.clone(), shuffle: None, current: self.current };
+            return Snapshot { items, shuffle: None, current: self.current, autoplay };
         };
         let index: HashMap<ItemId, usize> = order.iter().copied().zip(0..).collect();
-        let mut items = self.items.clone();
         items.sort_by_key(|item| index[&item.id]);
-        let shuffle = self.items.iter().map(|item| index[&item.id]).collect();
-        Snapshot { items, shuffle: Some(shuffle), current: current.map(|id| index[&id]) }
+        let shuffle = own.iter().map(|item| index[&item.id]).collect();
+        Snapshot { items, shuffle: Some(shuffle), current: current.map(|id| index[&id]), autoplay }
     }
 
     /// The opposite of [`Queue::snapshot`]. Without a usable shuffle order the queue is not
     /// shuffled.
     pub fn restore(&mut self, saved: Snapshot) {
-        let Snapshot { items, shuffle, current } = saved;
+        let Snapshot { items, shuffle, current, autoplay } = saved;
         let current = current.and_then(|index| items.get(index)).or(items.first()).map(|item| item.id);
         let shuffle = shuffle.filter(|order| {
             let mut sorted = order.clone();
@@ -124,11 +184,14 @@ impl Queue {
             Some(order) => order.into_iter().map(|index| items[index].clone()).collect(),
             None => items,
         };
+        self.autoplay = 0;
         self.current = current.and_then(|id| self.index_of(id));
+        self.add_autoplay(autoplay);
     }
 
+    /// Adds items behind the user's own and in front of what autoplay would play.
     pub fn append(&mut self, items: Vec<Item>) {
-        self.insert(self.items.len(), items);
+        self.insert(self.own(), items);
     }
 
     pub fn insert_next(&mut self, items: Vec<Item>) {
@@ -140,9 +203,10 @@ impl Queue {
             return;
         }
         self.next_round = None;
+        let own = self.own();
         if let Some(order) = &mut self.unshuffled {
             // After the same neighbour as in the shuffled order, or at the end for an append.
-            let before = at.checked_sub(1).filter(|_| at < self.items.len()).map(|i| self.items[i].id);
+            let before = at.checked_sub(1).filter(|_| at < own).map(|i| self.items[i].id);
             let position = before.and_then(|id| order.iter().position(|&other| other == id));
             let position = position.map_or(order.len(), |i| i + 1);
             order.splice(position..position, new.iter().map(|item| item.id));
@@ -158,6 +222,9 @@ impl Queue {
             return Removed::Nothing;
         };
         self.next_round = None;
+        if index >= self.own() {
+            self.autoplay -= 1;
+        }
         self.items.remove(index);
         if let Some(order) = &mut self.unshuffled {
             order.retain(|&other| other != id);
@@ -171,27 +238,35 @@ impl Queue {
         }
         let past_end = index == self.items.len();
         self.current = (!self.items.is_empty()).then_some(if past_end { 0 } else { index });
+        self.adopt_current();
         match self.items.is_empty() || (past_end && self.repeat != Repeat::All) {
             true => Removed::LastPlaying,
             false => Removed::Current,
         }
     }
 
-    /// Moves an item so that it ends up at `index`.
+    /// Moves an item so that it ends up at `index`. The user's own items stay in front of those from
+    /// autoplay, and one of the latter that is moved in between them becomes the user's own.
     pub fn move_to(&mut self, id: ItemId, index: usize) {
         let Some(from) = self.index_of(id) else {
             return;
         };
         self.next_round = None;
+        let own = self.own();
         let current = self.current().map(|item| item.id);
+        let last = if from < own { own - 1 } else { self.items.len() - 1 };
         let item = self.items.remove(from);
-        self.items.insert(index.min(self.items.len()), item);
+        self.items.insert(index.min(last), item);
+        if from >= own && index < own {
+            self.adopt_moved(id);
+        }
         self.current = current.and_then(|id| self.index_of(id));
     }
 
     pub fn select(&mut self, id: ItemId) -> bool {
         let index = self.index_of(id);
         self.current = index.or(self.current);
+        self.adopt_current();
         index.is_some()
     }
 
@@ -202,6 +277,9 @@ impl Queue {
 
     pub fn set_repeat(&mut self, repeat: Repeat) {
         self.repeat = repeat;
+        if repeat == Repeat::All {
+            self.clear_autoplay();
+        }
     }
 
     pub fn set_shuffle(&mut self, on: bool) {
@@ -210,17 +288,19 @@ impl Queue {
         }
         self.next_round = None;
         let current = self.current().map(|item| item.id);
+        let own = self.own();
+        let items = &mut self.items[..own];
         match self.unshuffled.take() {
             None => {
-                self.unshuffled = Some(self.items.iter().map(|item| item.id).collect());
+                self.unshuffled = Some(items.iter().map(|item| item.id).collect());
                 if let Some(current) = self.current {
-                    self.items.swap(0, current);
-                    fastrand::shuffle(&mut self.items[1..]);
+                    items.swap(0, current);
+                    fastrand::shuffle(&mut items[1..]);
                 }
             }
             Some(order) => {
                 let position: HashMap<_, _> = order.into_iter().zip(0..).collect();
-                self.items.sort_by_key(|item| position[&item.id]);
+                items.sort_by_key(|item| position[&item.id]);
             }
         }
         self.current = current.and_then(|id| self.index_of(id));
@@ -251,6 +331,7 @@ impl Queue {
                 self.items = round;
             }
         }
+        self.adopt_current();
         true
     }
 
@@ -418,6 +499,56 @@ mod tests {
     }
 
     #[test]
+    fn autoplay_continues_after_the_users_own_items() {
+        let mut queue = queue(2, 0);
+        queue.add_autoplay(items(10..14));
+        assert_eq!(queue.own(), 2);
+        queue.append(items(2..3));
+        queue.insert_next(items(3..4));
+        assert_eq!((ids(&queue), queue.own()), (vec![0, 3, 1, 2, 10, 11, 12, 13], 4));
+        // Own items stay in front.
+        queue.move_to(ItemId(0), 6);
+        assert_eq!((ids(&queue), queue.own()), (vec![3, 1, 2, 0, 10, 11, 12, 13], 4));
+        assert_eq!(current(&queue), Some(0));
+        assert_eq!(play(&mut queue, 1), [10]);
+        assert_eq!(queue.own(), 5);
+        queue.keep(ItemId(13));
+        assert_eq!((ids(&queue), queue.own()), (vec![3, 1, 2, 0, 10, 13, 11, 12], 6));
+        assert_eq!(queue.remove(ItemId(11)), Removed::Other);
+        assert_eq!(queue.own(), 6);
+        queue.move_to(ItemId(12), 0);
+        assert_eq!((ids(&queue), queue.own(), current(&queue)), (vec![12, 3, 1, 2, 0, 10, 13], 7, Some(10)));
+    }
+
+    #[test]
+    fn what_autoplay_adds_is_not_shuffled_and_not_repeated() {
+        let mut queue = queue(5, 1);
+        queue.add_autoplay(items(10..15));
+        queue.set_shuffle(true);
+        assert_eq!(ids(&queue)[5..], [10, 11, 12, 13, 14]);
+        // Skips two, which then count as played.
+        queue.select(ItemId(12));
+        assert_eq!(queue.own(), 8);
+        let mut restored = Queue::default();
+        restored.restore(queue.snapshot());
+        assert_eq!((ids(&restored), restored.own(), current(&restored)), (ids(&queue), 8, Some(12)));
+        queue.set_shuffle(false);
+        assert_eq!(ids(&queue), [0, 1, 2, 3, 4, 10, 11, 12, 13, 14]);
+        queue.set_repeat(Repeat::All);
+        assert_eq!(play(&mut queue, 1), [0]);
+        queue.add_autoplay(items(20..22));
+        assert_eq!((queue.items().len(), queue.own()), (8, 8));
+    }
+
+    #[test]
+    fn removing_the_last_own_item_goes_on_with_autoplay() {
+        let mut queue = queue(1, 0);
+        queue.add_autoplay(items(10..12));
+        assert_eq!(queue.remove(ItemId(0)), Removed::Current);
+        assert_eq!((current(&queue), queue.own()), (Some(10), 1));
+    }
+
+    #[test]
     fn a_restored_queue_plays_and_unshuffles_like_the_original() {
         let mut original = queue(9, 4);
         let mut plain = Queue::default();
@@ -441,7 +572,12 @@ mod tests {
     fn a_damaged_snapshot_still_gives_a_working_queue() {
         for shuffle in [vec![], vec![0, 0, 1], vec![0, 1, 7]] {
             let mut queue = queue(1, 0);
-            queue.restore(Snapshot { items: items(0..3), shuffle: Some(shuffle), current: Some(9) });
+            queue.restore(Snapshot {
+                items: items(0..3),
+                shuffle: Some(shuffle),
+                current: Some(9),
+                ..Default::default()
+            });
             assert_eq!((ids(&queue), current(&queue)), (vec![0, 1, 2], Some(0)));
             assert!(!queue.shuffled());
         }

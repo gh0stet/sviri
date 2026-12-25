@@ -6,12 +6,15 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
-use music_core::Library;
-use music_player::{Config, Event, GainMode, ItemId, Player, Repeat, ReplayGain, State, Status};
+use music_core::{Library, MixFilter as CoreFilter};
+use music_player::{
+    Config, Event, GainMode, Item, ItemId, Player, Repeat, ReplayGain, Snapshot, State, Status,
+};
 use music_sync::control::Stage;
 
 use super::library::{MusicLibrary, TrackPlace, TrackRow, row};
 use super::tags::TagChanges;
+use crate::autoplay::{Autoplay, Source};
 use crate::frb_generated::StreamSink;
 use crate::media_keys::MediaKeys;
 use crate::open_file::{self, OtherSongs, file_name};
@@ -32,6 +35,36 @@ pub enum PlayerRepeat {
     Off,
     All,
     One,
+}
+
+/// What autoplay picks from.
+pub enum MixFilter {
+    All,
+    /// Rated with 4 stars or more, or played often.
+    Favourites,
+    RarelyPlayed,
+    /// The genre or folder in [`QueueInfo::topic`].
+    Similar,
+}
+
+pub struct QueueInfo {
+    /// How many of the items are the user's own. The ones behind them are from autoplay.
+    pub own: u32,
+    /// What the queue was started from, such as the name of an album. Can be empty.
+    pub source: String,
+    /// It was started from a single song, which `source` names.
+    pub mix: bool,
+    pub filter: MixFilter,
+    /// The genre of the songs, or their folder if they name none. Empty when not known.
+    pub topic: String,
+}
+
+/// A queue that was replaced, and what it takes to put it back.
+struct Replaced {
+    queue: Snapshot,
+    source: Source,
+    position: Duration,
+    playing: bool,
 }
 
 /// What songs with ReplayGain tags are made equally loud by.
@@ -91,6 +124,8 @@ pub struct DesktopPlayer {
     /// Where phones find this player.
     pub(crate) stage: Arc<Stage>,
     phones_changed: Arc<AtomicBool>,
+    autoplay: Arc<Autoplay>,
+    replaced: Mutex<Option<Replaced>>,
 }
 
 impl Drop for DesktopPlayer {
@@ -114,6 +149,7 @@ impl DesktopPlayer {
         libmpv: Option<String>,
         silent: bool,
     ) -> Result<DesktopPlayer> {
+        let autoplay = Arc::new(Autoplay::default());
         let (started, opened_with_file) = open_file::take_or_start(|| {
             let started = open_file::start(Config {
                 library: libmpv.map(PathBuf::from),
@@ -121,7 +157,7 @@ impl DesktopPlayer {
                 ..Config::default()
             })?;
             // An unreadable queue must not keep the app from starting.
-            let _ = session::restore(&library.library, &started.player);
+            let _ = session::restore(&library.library, &started.player, &autoplay);
             Ok(started)
         })?;
         let (player, library) = (started.player, library.library.clone());
@@ -145,6 +181,8 @@ impl DesktopPlayer {
             opened_with_file,
             stage,
             phones_changed,
+            autoplay,
+            replaced: Mutex::default(),
         })
     }
 
@@ -167,6 +205,7 @@ impl DesktopPlayer {
         let library = self.library.clone();
         let tags_edited = self.tags_edited.clone();
         let keep_screen_on = self.keep_screen_on.clone();
+        let autoplay = self.autoplay.clone();
         let (stage, phones_changed) = (Arc::downgrade(&self.stage), self.phones_changed.clone());
         // Weak, because the loop below ends when the player is dropped.
         let player = Arc::downgrade(&self.player);
@@ -187,10 +226,12 @@ impl DesktopPlayer {
                 awake.set(status.state == State::Playing, keep_screen_on.load(Ordering::Relaxed));
                 let counted = match &event {
                     Some(event) => session.on_event(&library, &stage, &status, event),
-                    None => session.on_quiet(&library, &stage, &player, &status),
+                    None => session.on_quiet(&library, &stage, &player, &autoplay, &status),
                 };
                 let edited = tags_edited.swap(false, Ordering::Relaxed);
                 let phones = phones_changed.swap(false, Ordering::Relaxed);
+                // Without it the music stops at the end of the queue, as it does without autoplay.
+                let _ = autoplay.fill(&library, &player);
                 if event.is_none() && !counted && !edited && !phones {
                     continue;
                 }
@@ -206,14 +247,102 @@ impl DesktopPlayer {
         Ok(())
     }
 
-    /// Replaces the queue with `ids` and plays the one at `start`.
-    pub fn play(&self, ids: Vec<i64>, start: u32) -> Result<()> {
+    /// Replaces the queue with `ids` and plays the one at `start`. `source` is what the user started,
+    /// such as the name of an album. With `mix` it is a single song, and autoplay goes on with songs like
+    /// it. Returns whether the queue before that was one that the user has worked on, see
+    /// [`DesktopPlayer::undo_play`].
+    pub fn play(&self, ids: Vec<i64>, start: u32, source: String, mix: bool) -> Result<bool> {
         let tracks = self.library.tracks(&ids)?;
         // Tracks that no longer exist are left out, which moves the ones behind them.
         let first = ids.get(start as usize);
         let start = tracks.iter().position(|t| Some(&t.id) == first).unwrap_or(0);
-        self.player.play_all(tracks.into_iter().map(|t| t.path.into()).collect(), start)?;
+        let edited = self.autoplay.is_edited();
+        let status = self.player.status();
+        let replaced = Replaced {
+            queue: self.player.snapshot(),
+            source: self.autoplay.info().source,
+            position: status.position,
+            playing: status.state == State::Playing,
+        };
+        let items = self.player.play_all(tracks.into_iter().map(|t| t.path.into()).collect(), start)?;
+        self.autoplay.started(Source { name: source, mix }, &items);
+        *self.replaced() = edited.then_some(replaced);
+        Ok(edited)
+    }
+
+    /// Puts back the queue that the last [`DesktopPlayer::play`] has replaced, where it was.
+    pub fn undo_play(&self) -> Result<()> {
+        let Some(Replaced { queue, source, position, playing }) = self.replaced().take() else {
+            return Ok(());
+        };
+        let paths = |items: Vec<Item>| items.into_iter().map(|item| item.path.to_path_buf()).collect();
+        let current = queue.current.unwrap_or(0);
+        let items = self.player.restore(paths(queue.items), queue.shuffle, current, position)?;
+        self.player.add_autoplay(paths(queue.autoplay))?;
+        self.autoplay.started(source, &items);
+        self.autoplay.edited();
+        if playing {
+            self.player.play();
+        }
         Ok(())
+    }
+
+    fn replaced(&self) -> std::sync::MutexGuard<'_, Option<Replaced>> {
+        self.replaced.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether to go on with songs from the library when the queue is through.
+    #[frb(sync)]
+    pub fn set_autoplay(&self, on: bool) {
+        self.autoplay.set_on(on);
+        if !on {
+            self.player.clear_autoplay();
+        }
+    }
+
+    /// Lets autoplay pick again. A new queue starts with all songs.
+    pub fn set_mix_filter(&self, filter: MixFilter) -> Result<()> {
+        let filter = match filter {
+            MixFilter::All => CoreFilter::All,
+            MixFilter::Favourites => CoreFilter::Favourites,
+            MixFilter::RarelyPlayed => CoreFilter::RarelyPlayed,
+            MixFilter::Similar => CoreFilter::Similar,
+        };
+        self.autoplay.set_filter(filter, &self.player);
+        self.autoplay.fill(&self.library, &self.player)
+    }
+
+    /// What there is to say about the queue besides its items.
+    #[frb(sync)]
+    pub fn queue_info(&self) -> QueueInfo {
+        let info = self.autoplay.info();
+        QueueInfo {
+            own: self.player.queue_and_own().1 as u32,
+            source: info.source.name,
+            mix: info.source.mix,
+            filter: match self.autoplay.filter() {
+                CoreFilter::All => MixFilter::All,
+                CoreFilter::Favourites => MixFilter::Favourites,
+                CoreFilter::RarelyPlayed => MixFilter::RarelyPlayed,
+                CoreFilter::Similar => MixFilter::Similar,
+            },
+            topic: info.topic,
+        }
+    }
+
+    /// Makes an item that autoplay has picked the last of the user's own.
+    #[frb(sync)]
+    pub fn keep_in_queue(&self, item: i64) {
+        self.autoplay.edited();
+        self.player.keep(item_id(item));
+    }
+
+    /// The cover of a queue item in its full size, still encoded. Missing if the song has none, or is on
+    /// a phone.
+    pub fn picture(&self, item: i64) -> Option<Vec<u8>> {
+        let queue = self.player.queue();
+        let item = queue.iter().find(|other| other.id == item_id(item))?;
+        music_core::picture_of(&item.path)
     }
 
     /// Replaces the queue with the songs in the folder of `file` and plays `file`. They do not have
@@ -224,12 +353,14 @@ impl DesktopPlayer {
 
     /// Puts tracks right after the current one.
     pub fn play_next(&self, ids: Vec<i64>) -> Result<()> {
+        self.autoplay.edited();
         self.player.insert_next(self.paths(&ids)?)?;
         Ok(())
     }
 
-    /// Puts tracks at the end of the queue.
+    /// Puts tracks at the end of the queue, in front of what autoplay has picked.
     pub fn enqueue(&self, ids: Vec<i64>) -> Result<()> {
+        self.autoplay.edited();
         self.player.append(self.paths(&ids)?)?;
         Ok(())
     }
@@ -242,10 +373,10 @@ impl DesktopPlayer {
         self.player.clear();
     }
 
-    /// The tracks in the queue, in the order they play. Without those that are only on a phone.
+    /// The user's own tracks in the queue, in the order they play. Without those that are only on a phone.
     pub fn queue_tracks(&self) -> Result<Vec<i64>> {
-        let queue = self.player.queue();
-        let paths = queue.iter().filter_map(|item| item.path.to_str());
+        let (queue, own) = self.player.queue_and_own();
+        let paths = queue[..own].iter().filter_map(|item| item.path.to_str());
         let mut ids = Vec::with_capacity(queue.len());
         for path in paths {
             ids.extend(self.library.track_at(path)?.map(|track| track.id));
@@ -299,12 +430,19 @@ impl DesktopPlayer {
 
     #[frb(sync)]
     pub fn remove_from_queue(&self, item: i64) {
+        let (queue, own) = self.player.queue_and_own();
+        let picked = queue[own..].iter().find(|other| other.id == item_id(item));
+        match picked.and_then(|item| self.library.track_at(item.path.to_str()?).ok()?) {
+            Some(track) => self.autoplay.reject(track.id),
+            None => self.autoplay.edited(),
+        }
         self.player.remove(item_id(item));
     }
 
     /// Moves an item so that it ends up at `index`.
     #[frb(sync)]
     pub fn move_in_queue(&self, item: i64, index: u32) {
+        self.autoplay.edited();
         self.player.move_to(item_id(item), index as usize);
     }
 
@@ -398,6 +536,7 @@ fn track_at(library: &Library, stage: &Stage, path: &Path) -> Option<TrackRow> {
             title: song.title,
             artist: song.artist,
             album: song.album,
+            folder: String::new(),
             duration_ms: song.duration_ms.try_into().unwrap_or(i32::MAX),
             cover: cover.map(|path| path.to_string_lossy().into_owned()),
             place: TrackPlace::Here,

@@ -121,7 +121,14 @@ List<PopupMenuEntry<VoidCallback>> playlistMenu(
 ) {
   Future<Int64List> tracks() => model.library.playlistTracks(playlist: playlist.id);
   return [
-    menuItem('Play', () => attempt(context, 'play it', () async => player.playIds(await tracks()))),
+    menuItem(
+      'Play',
+      () => attempt(
+        context,
+        'play it',
+        () async => player.playIds(await tracks(), from: playlist.name),
+      ),
+    ),
     menuItem(
       'Add to queue',
       () => attempt(context, 'add it to the queue', () async => player.enqueue(await tracks())),

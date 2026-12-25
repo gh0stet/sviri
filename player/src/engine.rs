@@ -116,6 +116,7 @@ pub struct Player {
 struct Shared {
     status: Status,
     queue: Arc<[Item]>,
+    own: usize,
 }
 
 type Task = Box<dyn FnOnce(&mut Engine) + Send>;
@@ -166,6 +167,7 @@ impl Player {
                 shuffle: false,
             },
             queue: Arc::new([]),
+            own: 0,
         }));
         let engine = Engine {
             mpv,
@@ -194,6 +196,36 @@ impl Player {
     /// The queue in the order it plays.
     pub fn queue(&self) -> Arc<[Item]> {
         lock(&self.shared).queue.clone()
+    }
+
+    /// The queue, and how many items at its start are not from autoplay.
+    pub fn queue_and_own(&self) -> (Arc<[Item]>, usize) {
+        let shared = lock(&self.shared);
+        (shared.queue.clone(), shared.own)
+    }
+
+    /// Adds what is to play after the user's own items. The queue keeps these behind everything that
+    /// is added in other ways.
+    pub fn add_autoplay(&self, paths: Vec<PathBuf>) -> Result<Vec<ItemId>> {
+        self.add(paths, |engine, items| {
+            engine.queue.add_autoplay(items);
+            engine.queue_changed();
+        })
+    }
+
+    pub fn clear_autoplay(&self) {
+        self.run(|engine| {
+            engine.queue.clear_autoplay();
+            engine.queue_changed();
+        });
+    }
+
+    /// Makes an item from autoplay the last of the user's own.
+    pub fn keep(&self, id: ItemId) {
+        self.run(move |engine| {
+            engine.queue.keep(id);
+            engine.queue_changed();
+        });
     }
 
     /// Replaces the queue and plays from index `start`.
@@ -235,7 +267,7 @@ impl Player {
     ) -> Result<Vec<ItemId>> {
         self.add(paths, move |engine, items| {
             engine.unload();
-            engine.queue.restore(Snapshot { items, shuffle, current: Some(current) });
+            engine.queue.restore(Snapshot { items, shuffle, current: Some(current), autoplay: Vec::new() });
             engine.seek(position);
             engine.queue_changed();
         })
@@ -275,7 +307,7 @@ impl Player {
     ) -> Result<Vec<ItemId>> {
         self.add(paths, move |engine, items| {
             engine.unload();
-            engine.queue.restore(Snapshot { items, shuffle: None, current: Some(start) });
+            engine.queue.restore(Snapshot { items, current: Some(start), ..Default::default() });
             engine.seek(position);
             if play {
                 engine.resume_current(false);
@@ -351,6 +383,7 @@ impl Player {
         self.run(move |engine| {
             if engine.queue.select(id) {
                 engine.play_current(false);
+                engine.publish_queue();
             }
         });
     }
@@ -428,8 +461,7 @@ impl Player {
     pub fn set_repeat(&self, repeat: Repeat) {
         self.run(move |engine| {
             engine.queue.set_repeat(repeat);
-            engine.prepare_next();
-            engine.publish();
+            engine.queue_changed();
         });
     }
 
@@ -816,9 +848,10 @@ impl Engine {
     fn publish_queue(&self) {
         let changed = {
             let mut shared = lock(&self.shared);
-            let changed = *shared.queue != *self.queue.items();
+            let changed = *shared.queue != *self.queue.items() || shared.own != self.queue.own();
             if changed {
                 shared.queue = self.queue.items().into();
+                shared.own = self.queue.own();
             }
             changed
         };

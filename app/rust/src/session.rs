@@ -9,18 +9,23 @@ use music_core::{Library, PlayCounter, Queue};
 use music_player::{Event, Item, ItemId, Player, Repeat, State, Status};
 use music_sync::control::Stage;
 
+use crate::autoplay::{Autoplay, Source, tracks_of};
 use crate::stage::{guest, guest_key};
 
 /// How often the position is saved while music plays. A crash costs no more than this.
 const POSITION_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Loads the queue of the last session into a new player, stopped where it was.
-pub fn restore(library: &Library, player: &Player) -> Result<()> {
+pub fn restore(library: &Library, player: &Player, autoplay: &Autoplay) -> Result<()> {
     let Some(queue) = library.load_queue()? else { return Ok(()) };
-    let paths: Vec<PathBuf> = library.tracks(&queue.tracks)?.into_iter().map(|t| t.path.into()).collect();
+    let paths = |tracks: &[i64]| -> Result<Vec<PathBuf>> {
+        Ok(library.tracks(tracks)?.into_iter().map(|t| t.path.into()).collect())
+    };
     let shuffle = queue.shuffle.map(|order| order.into_iter().map(|index| index as usize).collect());
     let position = std::time::Duration::from_millis(queue.position_ms.max(0) as u64);
-    player.restore(paths, shuffle, queue.current as usize, position)?;
+    let items = player.restore(paths(&queue.tracks)?, shuffle, queue.current as usize, position)?;
+    player.add_autoplay(paths(&queue.autoplay)?)?;
+    autoplay.started(Source { name: queue.source, mix: queue.mix }, &items);
     Ok(())
 }
 
@@ -60,12 +65,19 @@ impl Session {
     }
 
     /// Call this when there has been no event for a moment. Returns whether a play was counted.
-    pub fn on_quiet(&mut self, library: &Library, stage: &Stage, player: &Player, status: &Status) -> bool {
+    pub fn on_quiet(
+        &mut self,
+        library: &Library,
+        stage: &Stage,
+        player: &Player,
+        autoplay: &Autoplay,
+        status: &Status,
+    ) -> bool {
         let counted = self.count(library, stage, status);
         // Not after every event: dragging an item around or adding an album causes many at once.
         // A failure costs the saved queue and not the music, and the next change tries again.
         if std::mem::take(&mut self.unsaved) {
-            self.saved_at = save_queue(library, player, status).unwrap_or_default();
+            self.saved_at = save_queue(library, player, autoplay, status).unwrap_or_default();
         }
         let state = (status.state, status.current.as_ref().map(|item| item.id));
         let due = status.state == State::Playing
@@ -96,7 +108,12 @@ impl Session {
 
 /// Saves the queue without the files that are not in the library. Returns where each item is in
 /// what was saved.
-fn save_queue(library: &Library, player: &Player, status: &Status) -> Result<HashMap<ItemId, u32>> {
+fn save_queue(
+    library: &Library,
+    player: &Player,
+    autoplay: &Autoplay,
+    status: &Status,
+) -> Result<HashMap<ItemId, u32>> {
     let snapshot = player.snapshot();
     let mut tracks = Vec::with_capacity(snapshot.items.len());
     let mut saved_at = HashMap::with_capacity(snapshot.items.len());
@@ -113,8 +130,12 @@ fn save_queue(library: &Library, player: &Player, status: &Status) -> Result<Has
     }
     let index = |i: usize| snapshot.items.get(i).and_then(|item| saved_at.get(&item.id)).copied();
     let current = snapshot.current.and_then(index);
+    let Source { name, mix } = autoplay.info().source;
     library.save_queue(&Queue {
         tracks,
+        autoplay: tracks_of(library, &snapshot.autoplay)?,
+        source: name,
+        mix,
         shuffle: snapshot.shuffle.map(|order| order.into_iter().filter_map(index).collect()),
         current: current.unwrap_or(0),
         position_ms: if current.is_some() { status.position.as_millis() as i64 } else { 0 },

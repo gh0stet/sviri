@@ -1232,6 +1232,7 @@ dependencies = [
  "blake3",
  "chardetng",
  "encoding_rs",
+ "fastrand",
  "hound",
  "image",
  "lofty",

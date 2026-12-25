@@ -10,7 +10,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'tags.dart';
 
-// These functions are ignored because they are not marked as `pub`: `item_id`, `paths`, `track_at`, `update`
+// These functions are ignored because they are not marked as `pub`: `item_id`, `paths`, `replaced`, `track_at`, `update`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Replaced`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `drop`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopPlayer>>
@@ -22,10 +23,13 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   /// Here and not in the library, because Windows may refuse to replace the song while it plays.
   Future<void> editTags({required PlatformInt64 track, required TagChanges changes});
 
-  /// Puts tracks at the end of the queue.
+  /// Puts tracks at the end of the queue, in front of what autoplay has picked.
   Future<void> enqueue({required Int64List ids});
 
   void jumpTo({required PlatformInt64 item});
+
+  /// Makes an item that autoplay has picked the last of the user's own.
+  void keepInQueue({required PlatformInt64 item});
 
   /// Moves an item so that it ends up at `index`.
   void moveInQueue({required PlatformInt64 item, required int index});
@@ -63,8 +67,20 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   /// Whether the app was started to play a file.
   bool get openedWithFile;
 
-  /// Replaces the queue with `ids` and plays the one at `start`.
-  Future<void> play({required Int64List ids, required int start});
+  /// The cover of a queue item in its full size, still encoded. Missing if the song has none, or is on
+  /// a phone.
+  Future<Uint8List?> picture({required PlatformInt64 item});
+
+  /// Replaces the queue with `ids` and plays the one at `start`. `source` is what the user started,
+  /// such as the name of an album. With `mix` it is a single song, and autoplay goes on with songs like
+  /// it. Returns whether the queue before that was one that the user has worked on, see
+  /// [`DesktopPlayer::undo_play`].
+  Future<bool> play({
+    required Int64List ids,
+    required int start,
+    required String source,
+    required bool mix,
+  });
 
   /// Puts tracks right after the current one.
   Future<void> playNext({required Int64List ids});
@@ -79,20 +95,29 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   /// The name of the file of a queue item, for those that are not in the library.
   String? queueFileName({required PlatformInt64 item});
 
+  /// What there is to say about the queue besides its items.
+  QueueInfo queueInfo();
+
   /// The track of a queue item, if both still exist. Its id is 0 if it is only on a phone.
   TrackRow? queueRow({required PlatformInt64 item});
 
-  /// The tracks in the queue, in the order they play. Without those that are only on a phone.
+  /// The user's own tracks in the queue, in the order they play. Without those that are only on a phone.
   Future<Int64List> queueTracks();
 
   void removeFromQueue({required PlatformInt64 item});
 
   void seek({required PlatformInt64 positionMs});
 
+  /// Whether to go on with songs from the library when the queue is through.
+  void setAutoplay({required bool on_});
+
   /// Keeps the screen on while music plays on battery.
   void setKeepScreenOn({required bool keep});
 
   void setLevelling({required Levelling levelling});
+
+  /// Lets autoplay pick again. A new queue starts with all songs.
+  Future<void> setMixFilter({required MixFilter filter});
 
   void setMuted({required bool muted});
 
@@ -105,6 +130,9 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
 
   void toggle();
 
+  /// Puts back the queue that the last [`DesktopPlayer::play`] has replaced, where it was.
+  Future<void> undoPlay();
+
   /// Sends the state now and after every change. Can be called once.
   Stream<PlayerUpdate> updates();
 }
@@ -116,6 +144,18 @@ enum Levelling {
 
   /// Quiet songs of an album stay quiet.
   album,
+}
+
+/// What autoplay picks from.
+enum MixFilter {
+  all,
+
+  /// Rated with 4 stars or more, or played often.
+  favourites,
+  rarelyPlayed,
+
+  /// The genre or folder in [`QueueInfo::topic`].
+  similar,
 }
 
 /// A song that was opened from outside the library.
@@ -239,4 +279,42 @@ class PlayerUpdate {
           tracksChanged == other.tracksChanged &&
           phones == other.phones &&
           error == other.error;
+}
+
+class QueueInfo {
+  /// How many of the items are the user's own. The ones behind them are from autoplay.
+  final int own;
+
+  /// What the queue was started from, such as the name of an album. Can be empty.
+  final String source;
+
+  /// It was started from a single song, which `source` names.
+  final bool mix;
+  final MixFilter filter;
+
+  /// The genre of the songs, or their folder if they name none. Empty when not known.
+  final String topic;
+
+  const QueueInfo({
+    required this.own,
+    required this.source,
+    required this.mix,
+    required this.filter,
+    required this.topic,
+  });
+
+  @override
+  int get hashCode =>
+      own.hashCode ^ source.hashCode ^ mix.hashCode ^ filter.hashCode ^ topic.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is QueueInfo &&
+          runtimeType == other.runtimeType &&
+          own == other.own &&
+          source == other.source &&
+          mix == other.mix &&
+          filter == other.filter &&
+          topic == other.topic;
 }

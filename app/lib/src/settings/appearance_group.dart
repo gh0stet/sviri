@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../settings.dart';
 import 'settings_page.dart';
 
-const themeSetting = Setting('theme', ThemeMode.system, ThemeMode.values);
+const themeSetting = Setting('theme', ThemeMode.dark, ThemeMode.values);
 
 class AppearanceGroup extends StatelessWidget {
   const AppearanceGroup({super.key, required this.settings});
@@ -20,9 +20,9 @@ class AppearanceGroup extends StatelessWidget {
           title: 'Theme',
           value: settings.get(themeSetting),
           choices: const {
-            ThemeMode.system: 'Same as the system',
+            ThemeMode.dark: 'Black',
             ThemeMode.light: 'Light',
-            ThemeMode.dark: 'Dark',
+            ThemeMode.system: 'Same as the system',
           },
           onChanged: (theme) => settings.set(themeSetting, theme),
         ),

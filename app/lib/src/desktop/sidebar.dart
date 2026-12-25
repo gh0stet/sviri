@@ -8,6 +8,7 @@ import '../library_model.dart';
 import '../playlist_actions.dart';
 import '../rust/api/library.dart';
 import '../rust/api/playlists.dart';
+import '../theme.dart';
 import 'desktop_player.dart';
 import 'playlist_menu.dart';
 import 'updater.dart';
@@ -47,127 +48,182 @@ class Sidebar extends StatelessWidget {
   final ValueChanged<Updater> onUpdates;
   final void Function(LibraryView view, {TrackOrder? order, Playlist? playlist}) onShow;
 
+  static const _colors = ColorScheme.dark(
+    primary: SviriColors.peach,
+    onPrimary: SviriColors.deep,
+    surface: SviriColors.deep,
+    onSurface: SviriColors.onSide,
+    onSurfaceVariant: SviriColors.onSideMuted,
+    outline: SviriColors.onSideMuted,
+    outlineVariant: SviriColors.sideLine,
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // The same in both themes, so it can't take its colours from the page.
+    return Theme(
+      data: themeOf(_colors, SviriColors.dark).copyWith(
+        tooltipTheme: theme.tooltipTheme,
+        listTileTheme: ListTileThemeData(
+          dense: true,
+          minTileHeight: 36,
+          minLeadingWidth: 20,
+          horizontalTitleGap: 11,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          iconColor: SviriColors.onSide,
+          textColor: SviriColors.onSide,
+          selectedColor: SviriColors.peach,
+          selectedTileColor: SviriColors.raised,
+          titleTextStyle: theme.textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      ),
+      child: Material(
+        color: SviriColors.deep,
+        child: Builder(builder: _content),
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context) {
     final songs = model.view == LibraryView.songs;
     final recent = model.order == TrackOrder.recentlyAdded;
     Widget entry(
       IconData icon,
       String title, {
-      required bool selected,
       required VoidCallback onTap,
-    }) => ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      selected: selected,
-      selectedTileColor: theme.colorScheme.secondaryContainer,
-      onTap: onTap,
+      bool selected = false,
+      Widget? trailing,
+    }) => Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: ListTile(
+        leading: Icon(icon, size: 20),
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: trailing,
+        selected: selected,
+        onTap: onTap,
+      ),
     );
-    return Material(
-      color: theme.colorScheme.surfaceContainerLow,
-      child: ListTileTheme(
-        data: const ListTileThemeData(
-          dense: true,
-          horizontalTitleGap: 10,
-          contentPadding: EdgeInsets.symmetric(horizontal: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              entry(
-                Icons.library_music_outlined,
-                'All songs',
-                selected: songs && !recent,
-                onTap: () =>
-                    onShow(LibraryView.songs, order: recent ? TrackOrder.title : model.order),
-              ),
-              entry(
-                Icons.schedule,
-                'Recently added',
-                selected: songs && recent,
-                onTap: () => onShow(LibraryView.songs, order: TrackOrder.recentlyAdded),
-              ),
-              entry(
-                Icons.album_outlined,
-                'Albums',
-                selected: model.view == LibraryView.albums,
-                onTap: () => onShow(LibraryView.albums),
-              ),
-              entry(
-                Icons.person_outline,
-                'Artists',
-                selected: model.view == LibraryView.artists,
-                onTap: () => onShow(LibraryView.artists),
-              ),
-              Expanded(
-                child: ListView(
-                  children: [
-                    _Heading(
-                      title: 'Playlists',
-                      tooltip: 'Add a playlist',
-                      onAdd: (position) => showContextMenu(context, position, [
-                        menuItem('New playlist', () => newPlaylist(context, model)),
-                        menuItem('New smart playlist', () => newSmartPlaylist(context, model)),
-                        menuItem('Import M3U', () => importPlaylist(context, model)),
-                      ]),
-                    ),
-                    for (final playlist in model.playlists)
-                      GestureDetector(
-                        onSecondaryTapUp: (details) => showContextMenu(
-                          context,
-                          details.globalPosition,
-                          playlistMenu(context, model, player, playlist),
-                        ),
-                        child: ListTile(
-                          leading: Icon(playlist.smart ? Icons.auto_awesome : Icons.queue_music),
-                          title: Text(playlist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          selected:
-                              model.view == LibraryView.playlist &&
-                              model.playlist?.id == playlist.id,
-                          selectedTileColor: theme.colorScheme.secondaryContainer,
-                          onTap: () => onShow(LibraryView.playlist, playlist: playlist),
-                        ),
-                      ),
-                    _Heading(
-                      title: 'Folders',
-                      tooltip: 'Add a folder',
-                      onAdd: (_) => pickFolder(model),
-                      onMenu: (position) => showContextMenu(context, position, [
-                        menuItem('Scan again', model.rescan),
-                        menuItem('Show the scan log', () => showScanLog(model)),
-                      ]),
-                    ),
-                    for (final folder in model.folders)
-                      _FolderTile(
-                        path: folder,
-                        unavailable: model.unavailableFolders.contains(folder),
-                        onRemove: () => model.removeFolder(folder),
-                      ),
-                  ],
-                ),
-              ),
-              _Status(model: model),
-              entry(Icons.smartphone, 'Phones', selected: false, onTap: onPhones),
-              entry(Icons.settings_outlined, 'Settings', selected: false, onTap: onSettings),
-              if (updater case final updater?)
-                ListenableBuilder(
-                  listenable: updater,
-                  builder: (context, _) => updater.release == null
-                      ? const SizedBox.shrink()
-                      : entry(
-                          Icons.system_update_alt,
-                          'Update available',
-                          selected: true,
-                          onTap: () => onUpdates(updater),
-                        ),
-                ),
-            ],
+    const line = Divider(height: 17, indent: 12, endIndent: 12);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 20, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 12, bottom: 18),
+            child: Image.asset(
+              'assets/logo.png',
+              height: 36,
+              alignment: Alignment.centerLeft,
+              semanticLabel: 'Sviri',
+            ),
           ),
-        ),
+          entry(
+            Icons.music_note_outlined,
+            'Songs',
+            selected: songs && !recent,
+            onTap: () => onShow(LibraryView.songs, order: recent ? TrackOrder.title : model.order),
+          ),
+          entry(
+            Icons.schedule,
+            'Recently added',
+            selected: songs && recent,
+            onTap: () => onShow(LibraryView.songs, order: TrackOrder.recentlyAdded),
+          ),
+          entry(
+            Icons.album_outlined,
+            'Albums',
+            selected: model.view == LibraryView.albums,
+            onTap: () => onShow(LibraryView.albums),
+          ),
+          entry(
+            Icons.person_outline,
+            'Artists',
+            selected: model.view == LibraryView.artists,
+            onTap: () => onShow(LibraryView.artists),
+          ),
+          line,
+          Expanded(
+            // The highlight of a tile is painted on the nearest material, which has to scroll too.
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListView(
+                children: [
+                  _Heading(
+                    title: 'Playlists',
+                    tooltip: 'Add a playlist',
+                    onAdd: (position) => showContextMenu(context, position, [
+                      menuItem('New playlist', () => newPlaylist(context, model)),
+                      menuItem('New smart playlist', () => newSmartPlaylist(context, model)),
+                      menuItem('Import M3U', () => importPlaylist(context, model)),
+                    ]),
+                  ),
+                  for (final playlist in model.playlists)
+                    GestureDetector(
+                      onSecondaryTapUp: (details) => showContextMenu(
+                        context,
+                        details.globalPosition,
+                        playlistMenu(context, model, player, playlist),
+                      ),
+                      child: entry(
+                        playlist.smart ? Icons.auto_awesome_outlined : Icons.queue_music,
+                        playlist.name,
+                        selected:
+                            model.view == LibraryView.playlist && model.playlist?.id == playlist.id,
+                        onTap: () => onShow(LibraryView.playlist, playlist: playlist),
+                      ),
+                    ),
+                  _Heading(
+                    title: 'Folders',
+                    tooltip: 'Add a folder',
+                    onAdd: (_) => pickFolder(model),
+                    onMenu: (position) => showContextMenu(context, position, [
+                      menuItem('Scan again', model.rescan),
+                      menuItem('Show the scan log', () => showScanLog(model)),
+                    ]),
+                  ),
+                  for (final folder in model.folders)
+                    _FolderTile(
+                      path: folder,
+                      unavailable: model.unavailableFolders.contains(folder),
+                      onRemove: () => model.removeFolder(folder),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          _Status(model: model),
+          line,
+          ListenableBuilder(
+            listenable: player,
+            builder: (context, _) => entry(
+              Icons.smartphone,
+              'Phones',
+              trailing: player.phones.isEmpty
+                  ? null
+                  : Text(
+                      '${player.phones.length} connected',
+                      style: const TextStyle(color: SviriColors.peach, fontSize: 12),
+                    ),
+              onTap: onPhones,
+            ),
+          ),
+          entry(Icons.settings_outlined, 'Settings', onTap: onSettings),
+          if (updater case final updater?)
+            ListenableBuilder(
+              listenable: updater,
+              builder: (context, _) => updater.release == null
+                  ? const SizedBox.shrink()
+                  : entry(
+                      Icons.system_update_alt,
+                      'Update available',
+                      selected: true,
+                      onTap: () => onUpdates(updater),
+                    ),
+            ),
+        ],
       ),
     );
   }
@@ -200,7 +256,13 @@ class _Heading extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(12, 16, 0, 4),
     child: Row(
       children: [
-        Expanded(child: Text(title, style: Theme.of(context).textTheme.labelMedium)),
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.labelMedium!
+                .copyWith(color: SviriColors.onSideMuted),
+          ),
+        ),
         if (onMenu case final onMenu?) _button(Icons.more_horiz, 'More about $title', onMenu),
         _button(Icons.add, tooltip, onAdd),
       ],
@@ -224,7 +286,7 @@ class _FolderTile extends StatelessWidget {
     message: path,
     waitDuration: const Duration(milliseconds: 500),
     child: ListTile(
-      leading: Icon(unavailable ? Icons.folder_off_outlined : Icons.folder_outlined),
+      leading: Icon(unavailable ? Icons.folder_off_outlined : Icons.folder_outlined, size: 20),
       title: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: unavailable ? const Text('Not connected') : null,
       trailing: IconButton(

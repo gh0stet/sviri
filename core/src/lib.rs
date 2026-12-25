@@ -18,6 +18,7 @@ mod index;
 mod lyrics;
 mod m3u;
 mod merge;
+mod mix;
 mod model;
 mod native;
 mod own_files;
@@ -55,6 +56,7 @@ pub use index::{ScanProgress, ScanReport};
 pub use lyrics::{LyricLine, Lyrics, LyricsSource};
 pub use m3u::PlaylistImport;
 pub use merge::{ItemState, PlayState, PlaylistState, RatingState, SyncSide, UserChanges};
+pub use mix::MixFilter;
 pub use model::{SortOrder, Track};
 pub use own_files::OwnFileCandidate;
 pub use playlist::{Playlist, PlaylistItem};
@@ -66,7 +68,7 @@ pub use smart::{
 };
 pub use sound::Sound;
 pub use stats::{PlayCounter, TrackStats, counts_as_play};
-pub use tags::{Tags, is_audio, read as read_tags};
+pub use tags::{Tags, is_audio, picture_of, read as read_tags};
 pub use uploads::{Upload, sound_of_song};
 #[cfg(feature = "watch")]
 pub use watch::{FolderWatcher, WatchTiming};

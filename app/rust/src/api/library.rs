@@ -43,6 +43,8 @@ pub struct TrackRow {
     pub title: String,
     pub artist: String,
     pub album: String,
+    /// The name of the folder that the file is in. Empty for songs that are not on this device.
+    pub folder: String,
     pub duration_ms: i32,
     pub cover: Option<String>,
     pub place: TrackPlace,
@@ -300,11 +302,13 @@ pub(crate) fn row(library: &Library, track: Track, stats: TrackStats) -> TrackRo
     // Covers from the computer arrive after the songs do.
     let cover = cover(library, track.art_key)
         .filter(|path| matches!(place, TrackPlace::Here | TrackPlace::Copying) || Path::new(path).exists());
+    let folder = Path::new(&track.path).parent().and_then(Path::file_name);
     TrackRow {
         id: track.id,
         title: track.title,
         artist: track.artist,
         album: track.album,
+        folder: folder.map_or(String::new(), |name| name.to_string_lossy().into_owned()),
         duration_ms: track.duration_ms.try_into().unwrap_or(i32::MAX),
         cover,
         place,

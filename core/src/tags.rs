@@ -93,6 +93,13 @@ pub fn read_from(mut reader: impl Read + Seek, path: &Path) -> Result<Tags> {
     })
 }
 
+/// The cover of the song at `path` in its full size, still encoded: the one in the file, or else the
+/// one next to it.
+pub fn picture_of(path: &Path) -> Option<Vec<u8>> {
+    let embedded = read(path).ok().and_then(|tags| tags.cover);
+    embedded.or_else(|| folder_cover(path.parent()?))
+}
+
 /// First non-empty value of `key`, looking at the main tag before any others. MP3 files often
 /// carry an ID3v1 tag that has a field the ID3v2 tag lacks.
 pub fn text(file: &TaggedFile, key: ItemKey) -> Option<String> {

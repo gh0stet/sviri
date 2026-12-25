@@ -320,12 +320,12 @@ void main() {
     expect(calls.last.method, 'setLevelling');
     expect(calls.last.arguments, 'off');
     expect(find.text('Off'), findsOneWidget);
-    expect(theme(), ThemeMode.system);
-    await tap(tester, find.text('Theme'));
-    await tap(tester, find.text('Dark'));
     expect(theme(), ThemeMode.dark);
+    await tap(tester, find.text('Theme'));
+    await tap(tester, find.text('Light'));
+    expect(theme(), ThemeMode.light);
     final kept = Settings.load(dir.path);
-    expect((kept.get(levellingSetting), kept.get(themeSetting)), (Levelling.off, ThemeMode.dark));
+    expect((kept.get(levellingSetting), kept.get(themeSetting)), (Levelling.off, ThemeMode.light));
 
     await tester.ensureVisible(find.text('Licenses'));
     await tap(tester, find.text('Licenses'));

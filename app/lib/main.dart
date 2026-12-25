@@ -21,6 +21,7 @@ import 'src/rust/api/sync.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings.dart';
 import 'src/settings/appearance_group.dart';
+import 'src/theme.dart';
 
 /// [args] is the file to play, if there is one. Only on Linux: the Windows runner plays it before
 /// Dart starts, see `rust/src/open_file.rs`.
@@ -104,14 +105,11 @@ class MusicApp extends StatelessWidget {
 
   final Widget home;
 
-  /// For the theme. Without them it is the one of the system.
+  /// For the theme. Without them it is the default one.
   final Settings? settings;
 
-  static ThemeData _theme(Brightness brightness) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3D6B5C), brightness: brightness),
-  );
-  static final _light = _theme(Brightness.light);
-  static final _dark = _theme(Brightness.dark);
+  static final _light = sviriTheme(Brightness.light);
+  static final _dark = sviriTheme(Brightness.dark);
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +120,7 @@ class MusicApp extends StatelessWidget {
         title: 'Music',
         theme: _light,
         darkTheme: _dark,
-        themeMode: settings?.get(themeSetting),
+        themeMode: settings?.get(themeSetting) ?? themeSetting.standard,
         builder: (context, child) => _SystemBars(child: child!),
         home: home,
       ),
