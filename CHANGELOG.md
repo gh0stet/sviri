@@ -2,6 +2,16 @@
 
 What users read about a new version. The app shows the section of a version when it offers it.
 
+## 0.5.0
+
+- This version upgrades your library. Older versions cannot open it afterwards.
+- A new look in burgundy and peach, black by default. A light theme is in the settings.
+- The queue opens on the right, next to the current song and its large cover.
+- Full screen with the cover: press F11 or click the cover. Esc leaves.
+- Autoplay: when your queue ends, similar songs from your library follow. You can switch it off in the queue.
+- Double-click a song under Songs or in a search, and a mix of similar songs follows it instead of the rest of the list. "After a single song" in the settings changes that back.
+- Fixed a rare crash while playing songs from the phone.
+
 ## 0.4.0
 
 - The phone is a remote for the computer. Tap a song on the phone and it plays on the computer, also if only the phone has it. Both apps need this version.
