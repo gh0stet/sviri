@@ -11,6 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'tags.dart';
 
 // These functions are ignored because they are not marked as `pub`: `item_id`, `paths`, `track_at`, `update`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopPlayer>>
 abstract class DesktopPlayer implements RustOpaqueInterface {
@@ -33,14 +34,19 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
 
   /// Starts with the queue of the last session, stopped where it was.
   ///
-  /// `libmpv` is only for tests. Without it, the library that ships with the app is used.
+  /// `data_dir` is where songs of phones are kept while they play. `name` is what phones show
+  /// for this computer. `libmpv` is only for tests. Without it, the library that ships with the app is used.
   /// `silent` plays without a sound device, also for tests.
   static Future<DesktopPlayer> open({
     required MusicLibrary library_,
+    required String dataDir,
+    required String name,
     String? libmpv,
     required bool silent,
   }) => RustLib.instance.api.crateApiPlayerDesktopPlayerOpen(
     library_: library_,
+    dataDir: dataDir,
+    name: name,
     libmpv: libmpv,
     silent: silent,
   );
@@ -58,10 +64,10 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   /// Ids of the queue's items in the order they play. The same track can be in it twice.
   Int64List queue();
 
-  /// The track of a queue item, if both still exist.
+  /// The track of a queue item, if both still exist. Its id is 0 if it is only on a phone.
   TrackRow? queueRow({required PlatformInt64 item});
 
-  /// The tracks in the queue, in the order they play.
+  /// The tracks in the queue, in the order they play. Without those that are only on a phone.
   Future<Int64List> queueTracks();
 
   void removeFromQueue({required PlatformInt64 item});
@@ -110,7 +116,7 @@ enum PlayerRepeat { off, all, one }
 class PlayerUpdate {
   final PlayState state;
 
-  /// The selected track, also while stopped.
+  /// The selected track, also while stopped. Its id is 0 if it is only on a phone.
   final TrackRow? track;
   final double volume;
   final bool muted;
@@ -126,6 +132,9 @@ class PlayerUpdate {
   /// The tags, ratings or play counts of tracks may differ from what was sent before.
   final bool tracksChanged;
 
+  /// Ids of the phones that are connected and can control this player.
+  final List<String> phones;
+
   /// Why a track or the sound device just failed.
   final String? error;
 
@@ -139,6 +148,7 @@ class PlayerUpdate {
     this.queueItem,
     required this.queueChanged,
     required this.tracksChanged,
+    required this.phones,
     this.error,
   });
 
@@ -153,6 +163,7 @@ class PlayerUpdate {
       queueItem.hashCode ^
       queueChanged.hashCode ^
       tracksChanged.hashCode ^
+      phones.hashCode ^
       error.hashCode;
 
   @override
@@ -169,5 +180,6 @@ class PlayerUpdate {
           queueItem == other.queueItem &&
           queueChanged == other.queueChanged &&
           tracksChanged == other.tracksChanged &&
+          phones == other.phones &&
           error == other.error;
 }

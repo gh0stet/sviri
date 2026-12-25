@@ -547,3 +547,89 @@ fn survives_impatient_users() {
     rig.until("playing", |status| status.position > Duration::from_millis(50));
     assert_eq!(rig.player.status().current.unwrap().id, last);
 }
+
+/// A song that has only arrived up to `arrived`. Reading past that waits.
+struct Arriving {
+    data: std::io::Cursor<Vec<u8>>,
+    arrived: usize,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl std::io::Read for Arriving {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let len = self.data.get_ref().len();
+        while self.data.position() as usize >= self.arrived && self.arrived < len {
+            if self.cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let left = self.arrived.saturating_sub(self.data.position() as usize).min(buffer.len());
+        self.data.read(&mut buffer[..left])
+    }
+}
+
+impl std::io::Seek for Arriving {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.data.seek(to)
+    }
+}
+
+impl SongStream for Arriving {
+    fn size(&self) -> Option<u64> {
+        Some(self.data.get_ref().len() as u64)
+    }
+
+    fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
+        let cancelled = self.cancelled.clone();
+        Box::new(move || cancelled.store(true, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+#[test]
+fn songs_can_come_from_the_app_instead_of_a_file() {
+    let (dir, paths) = songs(&[0.5, 60.0]);
+    let folder = dir.path().to_owned();
+    let open: OpenStream = std::sync::Arc::new(move |path| {
+        let (name, all) = match path.strip_prefix(STREAM_PREFIX) {
+            Some("whole.wav") => ("Песен 0 é.wav", true),
+            Some("stuck.wav") => ("Песен 1 é.wav", false),
+            _ => return Err(std::io::ErrorKind::NotFound.into()),
+        };
+        let data = std::fs::read(folder.join(name))?;
+        let arrived = if all { data.len() } else { data.len() / 20 };
+        Ok(Box::new(Arriving { data: std::io::Cursor::new(data), arrived, cancelled: Default::default() }))
+    });
+    let library = std::env::var_os("MUSIC_PLAYER_LIBMPV").map(PathBuf::from);
+    let mpv_options = vec![("ao".into(), "null".into())];
+    let config = Config { library, mpv_options, streams: Some(open), ..Default::default() };
+    let Ok((player, events)) = Player::new(config) else { return };
+    let rig = Rig { player, events };
+    let stream = |name: &str| PathBuf::from(format!("{STREAM_PREFIX}{name}"));
+
+    rig.player.play_all(vec![stream("whole.wav"), stream("lost.wav"), paths[1].clone()], 0).unwrap();
+    rig.wait_started();
+    rig.wait("TrackEnded", |e| matches!(e, Event::TrackEnded { completed: true, .. }).then_some(()));
+    rig.wait("TrackFailed", |e| matches!(e, Event::TrackFailed { .. }).then_some(()));
+    rig.until("the ordinary file", |s| s.position > Duration::from_millis(200));
+
+    // One that waits for more must not hold up the player when the user skips it.
+    rig.player
+        .take_over(vec![stream("stuck.wav"), paths[1].clone()], 0, Duration::from_secs(1), true)
+        .unwrap();
+    rig.until("the arriving song", |s| s.position > Duration::from_millis(1500));
+    rig.player.seek(Duration::from_secs(30));
+    std::thread::sleep(Duration::from_millis(200));
+    let asked = Instant::now();
+    rig.player.next();
+    rig.until("the next song", |s| {
+        s.current.as_ref().is_some_and(|item| *item.path == *paths[1])
+            && s.position > Duration::from_millis(100)
+    });
+    assert!(asked.elapsed() < Duration::from_secs(2), "{:?}", asked.elapsed());
+
+    // Without the app's help such a path is refused.
+    if let Some(plain) = silent() {
+        assert!(plain.player.append(vec![stream("whole.wav")]).is_err());
+    }
+}

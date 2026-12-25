@@ -8,13 +8,33 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `lock`, `lyrics`, `playback_source`, `state`, `with`
+import 'player.dart';
+
+// These functions are ignored because they are not marked as `pub`: `computer_state`, `cover_of`, `lock`, `lyrics`, `playback_source`, `remote`, `state`, `with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>
 abstract class PhoneSync implements RustOpaqueInterface {
   Future<void> cancelCopying();
 
   Future<void> cancelDownloads();
+
+  void computerNext();
+
+  void computerPrevious();
+
+  void computerRepeat({required PlayerRepeat repeat});
+
+  void computerSeek({required PlatformInt64 positionMs});
+
+  void computerShuffle({required bool shuffle});
+
+  void computerToggle();
+
+  /// The computer's player. Sends the state now and after every change.
+  Stream<ComputerState> computerUpdates();
+
+  /// 0 to 100.
+  void computerVolume({required double volume});
 
   Future<void> copyAllToComputer();
 
@@ -29,15 +49,37 @@ abstract class PhoneSync implements RustOpaqueInterface {
 
   Future<void> downloadAll();
 
+  Future<void> enqueueOnComputer({required Int64List ids});
+
   static Future<PhoneSync> open({required MusicLibrary library_, required String dataDir}) =>
       RustLib.instance.api.crateApiSyncPhoneSyncOpen(library_: library_, dataDir: dataDir);
 
   /// Pairs with the computer that shows the QR code with this text. Returns why it did not work.
   Future<SyncProblem?> pair({required String code, required String phoneName});
 
+  /// Chooses whether taps on songs play on the computer or here.
+  void pickComputer({required bool computer});
+
+  Future<void> playNextOnComputer({required Int64List ids});
+
   Future<void> removeAllDownloads();
 
   Future<void> removeDownloads({required Int64List ids});
+
+  /// Whether this phone itself makes sound.
+  void setPlayingHere({required bool playing});
+
+  /// Whether the app is on screen. The phone looks for the computer only then, or while it
+  /// controls music.
+  void setVisible({required bool visible});
+
+  /// Plays songs of this phone's list on the computer, wherever they are, and picks it.
+  /// `moved_at_ms` is the position if this phone was already playing them.
+  Future<void> startOnComputer({
+    required Int64List ids,
+    required int index,
+    PlatformInt64? movedAtMs,
+  });
 
   /// Syncs in the background, then continues with downloads.
   void sync_();
@@ -68,6 +110,9 @@ abstract class SyncServer implements RustOpaqueInterface {
   /// Picks the folder for songs from phones, and adds it to the library if it is not part of it.
   Future<void> setPhoneFolder({required String path});
 
+  /// Lets paired phones control `player`.
+  Future<void> sharePlayer({required DesktopPlayer player});
+
   /// `name` is what phones show for this computer. Songs from phones go to `phone_folder`, or
   /// without one to a folder inside the first folder of the library.
   static Future<SyncServer> start({
@@ -84,6 +129,151 @@ abstract class SyncServer implements RustOpaqueInterface {
 
   /// Closes the port and ends all transfers.
   Future<void> stop();
+}
+
+enum ComputerLink {
+  /// No computer, or nobody needs it.
+  off,
+
+  /// The computer is not in reach. The phone keeps trying.
+  searching,
+  connected,
+
+  /// The app on the computer has to be updated first.
+  tooOld,
+}
+
+/// The player on the computer, as the phone shows it.
+class ComputerPlayer {
+  final bool playing;
+
+  /// Whether the position moves. It does not while a song that plays is still loading.
+  final bool moving;
+  final PlatformInt64 positionMs;
+
+  /// Missing when the queue is empty.
+  final ComputerSong? song;
+
+  /// 0 to 100.
+  final double volume;
+  final bool muted;
+  final bool shuffle;
+  final PlayerRepeat repeat;
+
+  const ComputerPlayer({
+    required this.playing,
+    required this.moving,
+    required this.positionMs,
+    this.song,
+    required this.volume,
+    required this.muted,
+    required this.shuffle,
+    required this.repeat,
+  });
+
+  @override
+  int get hashCode =>
+      playing.hashCode ^
+      moving.hashCode ^
+      positionMs.hashCode ^
+      song.hashCode ^
+      volume.hashCode ^
+      muted.hashCode ^
+      shuffle.hashCode ^
+      repeat.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComputerPlayer &&
+          runtimeType == other.runtimeType &&
+          playing == other.playing &&
+          moving == other.moving &&
+          positionMs == other.positionMs &&
+          song == other.song &&
+          volume == other.volume &&
+          muted == other.muted &&
+          shuffle == other.shuffle &&
+          repeat == other.repeat;
+}
+
+class ComputerSong {
+  /// Id in the library of this phone, if it is in there.
+  final PlatformInt64? trackId;
+  final String title;
+  final String artist;
+  final String? cover;
+  final PlatformInt64 durationMs;
+
+  const ComputerSong({
+    this.trackId,
+    required this.title,
+    required this.artist,
+    this.cover,
+    required this.durationMs,
+  });
+
+  @override
+  int get hashCode =>
+      trackId.hashCode ^ title.hashCode ^ artist.hashCode ^ cover.hashCode ^ durationMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComputerSong &&
+          runtimeType == other.runtimeType &&
+          trackId == other.trackId &&
+          title == other.title &&
+          artist == other.artist &&
+          cover == other.cover &&
+          durationMs == other.durationMs;
+}
+
+/// The phone as the remote control of the computer.
+class ComputerState {
+  final ComputerLink link;
+
+  /// Taps on songs play on the computer, and not here.
+  final bool picked;
+
+  /// The controls on this phone are for the computer: it is picked, and it is there or was a
+  /// moment ago.
+  final bool active;
+  final ComputerPlayer? player;
+
+  /// Something for the user to read. The number is another one each time.
+  final String? notice;
+  final PlatformInt64 noticeNumber;
+
+  const ComputerState({
+    required this.link,
+    required this.picked,
+    required this.active,
+    this.player,
+    this.notice,
+    required this.noticeNumber,
+  });
+
+  @override
+  int get hashCode =>
+      link.hashCode ^
+      picked.hashCode ^
+      active.hashCode ^
+      player.hashCode ^
+      notice.hashCode ^
+      noticeNumber.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComputerState &&
+          runtimeType == other.runtimeType &&
+          link == other.link &&
+          picked == other.picked &&
+          active == other.active &&
+          player == other.player &&
+          notice == other.notice &&
+          noticeNumber == other.noticeNumber;
 }
 
 /// How far a transfer is, in either direction.

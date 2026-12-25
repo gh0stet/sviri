@@ -1,6 +1,6 @@
 # Sviri: v1 spec
 
-A personal player for music you already own, on Windows, macOS, Android and iOS. The desktop holds the library. The phone pairs with it over Wi-Fi and streams or downloads from it.
+A personal player for music you already own, on Windows, macOS, Android and iOS. The desktop holds the library. The phone pairs with it over Wi-Fi controls what plays on it, and copies songs both ways.
 
 **Priorities, in order:** speed, then privacy, then long-term stability. When a feature costs one of these, the feature loses.
 
@@ -34,7 +34,7 @@ All proposed.
 - Gapless playback and volume levelling (ReplayGain tags)
 - Queue, playlists, smart playlists
 - Tag editing and synced lyrics
-- Wi-Fi pairing by QR code, streaming, offline downloads
+- Wi-Fi pairing by QR code, the phone as remote control for the desktop, copying songs both ways
 - Opt-in tag fixer: identify a song, fill tags, fetch lyrics and artwork
 
 **After v1:** equalizer, themes, plugins, crossfade, listening statistics.
@@ -122,7 +122,7 @@ Proposed order.
 | M1 | Rust core: scan, watch, tags, search, playlists | Core tests pass and the targets above hold on desktop |
 | M2 | Windows player | Plays a real library day to day |
 | M3 | Android player | Same, on the phone's own files |
-| M4 | Wi-Fi sync | Phone streams and downloads from the desktop |
+| M4 | Wi-Fi sync | Phone controls the desktop, plays its own songs there, and copies songs both ways |
 | M5 | Tag fixer | Fixes a messy album in place |
 | M6 | macOS and iOS | Needs a Mac and an Apple developer account ($99 a year) for iPhone distribution |
 

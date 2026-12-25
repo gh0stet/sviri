@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 654708616;
+  int get rustContentHash => -799333548;
 
   static const kDefaultExternalLibraryLoaderConfig = ExternalLibraryLoaderConfig(
     stem: 'music_bridge',
@@ -111,6 +111,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<DesktopPlayer> crateApiPlayerDesktopPlayerOpen({
     required MusicLibrary library_,
+    required String dataDir,
+    required String name,
     String? libmpv,
     required bool silent,
   });
@@ -340,6 +342,25 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiSyncPhoneSyncCancelDownloads({required PhoneSync that});
 
+  void crateApiSyncPhoneSyncComputerNext({required PhoneSync that});
+
+  void crateApiSyncPhoneSyncComputerPrevious({required PhoneSync that});
+
+  void crateApiSyncPhoneSyncComputerRepeat({required PhoneSync that, required PlayerRepeat repeat});
+
+  void crateApiSyncPhoneSyncComputerSeek({
+    required PhoneSync that,
+    required PlatformInt64 positionMs,
+  });
+
+  void crateApiSyncPhoneSyncComputerShuffle({required PhoneSync that, required bool shuffle});
+
+  void crateApiSyncPhoneSyncComputerToggle({required PhoneSync that});
+
+  Stream<ComputerState> crateApiSyncPhoneSyncComputerUpdates({required PhoneSync that});
+
+  void crateApiSyncPhoneSyncComputerVolume({required PhoneSync that, required double volume});
+
   Future<void> crateApiSyncPhoneSyncCopyAllToComputer({required PhoneSync that});
 
   Future<void> crateApiSyncPhoneSyncCopyToComputer({
@@ -353,6 +374,11 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiSyncPhoneSyncDownloadAll({required PhoneSync that});
 
+  Future<void> crateApiSyncPhoneSyncEnqueueOnComputer({
+    required PhoneSync that,
+    required Int64List ids,
+  });
+
   Future<PhoneSync> crateApiSyncPhoneSyncOpen({
     required MusicLibrary library_,
     required String dataDir,
@@ -364,11 +390,29 @@ abstract class RustLibApi extends BaseApi {
     required String phoneName,
   });
 
+  void crateApiSyncPhoneSyncPickComputer({required PhoneSync that, required bool computer});
+
+  Future<void> crateApiSyncPhoneSyncPlayNextOnComputer({
+    required PhoneSync that,
+    required Int64List ids,
+  });
+
   Future<void> crateApiSyncPhoneSyncRemoveAllDownloads({required PhoneSync that});
 
   Future<void> crateApiSyncPhoneSyncRemoveDownloads({
     required PhoneSync that,
     required Int64List ids,
+  });
+
+  void crateApiSyncPhoneSyncSetPlayingHere({required PhoneSync that, required bool playing});
+
+  void crateApiSyncPhoneSyncSetVisible({required PhoneSync that, required bool visible});
+
+  Future<void> crateApiSyncPhoneSyncStartOnComputer({
+    required PhoneSync that,
+    required Int64List ids,
+    required int index,
+    PlatformInt64? movedAtMs,
   });
 
   void crateApiSyncPhoneSyncSync({required PhoneSync that});
@@ -392,6 +436,11 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiSyncSyncServerSetPhoneFolder({
     required SyncServer that,
     required String path,
+  });
+
+  Future<void> crateApiSyncSyncServerSharePlayer({
+    required SyncServer that,
+    required DesktopPlayer player,
   });
 
   Future<SyncServer> crateApiSyncSyncServerStart({
@@ -621,6 +670,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<DesktopPlayer> crateApiPlayerDesktopPlayerOpen({
     required MusicLibrary library_,
+    required String dataDir,
+    required String name,
     String? libmpv,
     required bool silent,
   }) {
@@ -632,6 +683,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             library_,
             serializer,
           );
+          sse_encode_String(dataDir, serializer);
+          sse_encode_String(name, serializer);
           sse_encode_opt_String(libmpv, serializer);
           sse_encode_bool(silent, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7, port: port_);
@@ -642,7 +695,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiPlayerDesktopPlayerOpenConstMeta,
-        argValues: [library_, libmpv, silent],
+        argValues: [library_, dataDir, name, libmpv, silent],
         apiImpl: this,
       ),
     );
@@ -650,7 +703,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiPlayerDesktopPlayerOpenConstMeta => const TaskConstMeta(
     debugName: "DesktopPlayer_open",
-    argNames: ["library_", "libmpv", "silent"],
+    argNames: ["library_", "dataDir", "name", "libmpv", "silent"],
   );
 
   @override
@@ -2250,6 +2303,226 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "PhoneSync_cancel_downloads", argNames: ["that"]);
 
   @override
+  void crateApiSyncPhoneSyncComputerNext({required PhoneSync that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncComputerNextConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncComputerNextConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_computer_next", argNames: ["that"]);
+
+  @override
+  void crateApiSyncPhoneSyncComputerPrevious({required PhoneSync that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncComputerPreviousConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncComputerPreviousConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_computer_previous", argNames: ["that"]);
+
+  @override
+  void crateApiSyncPhoneSyncComputerRepeat({
+    required PhoneSync that,
+    required PlayerRepeat repeat,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_player_repeat(repeat, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncComputerRepeatConstMeta,
+        argValues: [that, repeat],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncComputerRepeatConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_computer_repeat", argNames: ["that", "repeat"]);
+
+  @override
+  void crateApiSyncPhoneSyncComputerSeek({
+    required PhoneSync that,
+    required PlatformInt64 positionMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(positionMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncComputerSeekConstMeta,
+        argValues: [that, positionMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncComputerSeekConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_computer_seek", argNames: ["that", "positionMs"]);
+
+  @override
+  void crateApiSyncPhoneSyncComputerShuffle({required PhoneSync that, required bool shuffle}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_bool(shuffle, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncComputerShuffleConstMeta,
+        argValues: [that, shuffle],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncComputerShuffleConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_computer_shuffle", argNames: ["that", "shuffle"]);
+
+  @override
+  void crateApiSyncPhoneSyncComputerToggle({required PhoneSync that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncComputerToggleConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncComputerToggleConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_computer_toggle", argNames: ["that"]);
+
+  @override
+  Stream<ComputerState> crateApiSyncPhoneSyncComputerUpdates({required PhoneSync that}) {
+    final updates = RustStreamSink<ComputerState>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_computer_state_Sse(updates, serializer);
+            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68, port: port_);
+          },
+          codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
+          constMeta: kCrateApiSyncPhoneSyncComputerUpdatesConstMeta,
+          argValues: [that, updates],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return updates.stream;
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncComputerUpdatesConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_computer_updates", argNames: ["that", "updates"]);
+
+  @override
+  void crateApiSyncPhoneSyncComputerVolume({required PhoneSync that, required double volume}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_f_64(volume, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncComputerVolumeConstMeta,
+        argValues: [that, volume],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncComputerVolumeConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_computer_volume", argNames: ["that", "volume"]);
+
+  @override
   Future<void> crateApiSyncPhoneSyncCopyAllToComputer({required PhoneSync that}) {
     return handler.executeNormal(
       NormalTask(
@@ -2259,7 +2532,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2289,7 +2562,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_prim_i_64_strict(ids, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2316,7 +2589,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_prim_i_64_strict(ids, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2343,7 +2616,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_prim_i_64_strict(ids, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2369,7 +2642,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2386,6 +2659,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "PhoneSync_download_all", argNames: ["that"]);
 
   @override
+  Future<void> crateApiSyncPhoneSyncEnqueueOnComputer({
+    required PhoneSync that,
+    required Int64List ids,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_i_64_strict(ids, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncEnqueueOnComputerConstMeta,
+        argValues: [that, ids],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncEnqueueOnComputerConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_enqueue_on_computer", argNames: ["that", "ids"]);
+
+  @override
   Future<PhoneSync> crateApiSyncPhoneSyncOpen({
     required MusicLibrary library_,
     required String dataDir,
@@ -2399,7 +2702,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(dataDir, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2432,7 +2735,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(code, serializer);
           sse_encode_String(phoneName, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_sync_problem,
@@ -2449,6 +2752,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "PhoneSync_pair", argNames: ["that", "code", "phoneName"]);
 
   @override
+  void crateApiSyncPhoneSyncPickComputer({required PhoneSync that, required bool computer}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_bool(computer, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
+        constMeta: kCrateApiSyncPhoneSyncPickComputerConstMeta,
+        argValues: [that, computer],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncPickComputerConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_pick_computer", argNames: ["that", "computer"]);
+
+  @override
+  Future<void> crateApiSyncPhoneSyncPlayNextOnComputer({
+    required PhoneSync that,
+    required Int64List ids,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_i_64_strict(ids, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncPlayNextOnComputerConstMeta,
+        argValues: [that, ids],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncPlayNextOnComputerConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_play_next_on_computer", argNames: ["that", "ids"]);
+
+  @override
   Future<void> crateApiSyncPhoneSyncRemoveAllDownloads({required PhoneSync that}) {
     return handler.executeNormal(
       NormalTask(
@@ -2458,7 +2815,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2488,7 +2845,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_prim_i_64_strict(ids, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2505,6 +2862,90 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "PhoneSync_remove_downloads", argNames: ["that", "ids"]);
 
   @override
+  void crateApiSyncPhoneSyncSetPlayingHere({required PhoneSync that, required bool playing}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_bool(playing, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
+        constMeta: kCrateApiSyncPhoneSyncSetPlayingHereConstMeta,
+        argValues: [that, playing],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncSetPlayingHereConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_set_playing_here", argNames: ["that", "playing"]);
+
+  @override
+  void crateApiSyncPhoneSyncSetVisible({required PhoneSync that, required bool visible}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_bool(visible, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
+        constMeta: kCrateApiSyncPhoneSyncSetVisibleConstMeta,
+        argValues: [that, visible],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncSetVisibleConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_set_visible", argNames: ["that", "visible"]);
+
+  @override
+  Future<void> crateApiSyncPhoneSyncStartOnComputer({
+    required PhoneSync that,
+    required Int64List ids,
+    required int index,
+    PlatformInt64? movedAtMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_i_64_strict(ids, serializer);
+          sse_encode_u_32(index, serializer);
+          sse_encode_opt_box_autoadd_i_64(movedAtMs, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncStartOnComputerConstMeta,
+        argValues: [that, ids, index, movedAtMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncStartOnComputerConstMeta => const TaskConstMeta(
+    debugName: "PhoneSync_start_on_computer",
+    argNames: ["that", "ids", "index", "movedAtMs"],
+  );
+
+  @override
   void crateApiSyncPhoneSyncSync({required PhoneSync that}) {
     return handler.executeSync(
       SyncTask(
@@ -2514,7 +2955,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiSyncPhoneSyncSyncConstMeta,
@@ -2537,7 +2978,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2566,7 +3007,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               serializer,
             );
             sse_encode_StreamSink_phone_state_Sse(updates, serializer);
-            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73, port: port_);
+            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87, port: port_);
           },
           codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
           constMeta: kCrateApiSyncPhoneSyncUpdatesConstMeta,
@@ -2591,7 +3032,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiSyncSyncServerCancelPairingConstMeta,
@@ -2617,7 +3058,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               serializer,
             );
             sse_encode_StreamSink_sync_server_event_Sse(events, serializer);
-            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75, port: port_);
+            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89, port: port_);
           },
           codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
           constMeta: kCrateApiSyncSyncServerEventsConstMeta,
@@ -2642,7 +3083,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_pairing_qr,
@@ -2668,7 +3109,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -2694,7 +3135,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_paired_phone, decodeErrorData: null),
         constMeta: kCrateApiSyncSyncServerPhonesConstMeta,
@@ -2718,7 +3159,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(id, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2748,7 +3189,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(path, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2763,6 +3204,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiSyncSyncServerSetPhoneFolderConstMeta =>
       const TaskConstMeta(debugName: "SyncServer_set_phone_folder", argNames: ["that", "path"]);
+
+  @override
+  Future<void> crateApiSyncSyncServerSharePlayer({
+    required SyncServer that,
+    required DesktopPlayer player,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSyncServer(
+            that,
+            serializer,
+          );
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopPlayer(
+            player,
+            serializer,
+          );
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncSyncServerSharePlayerConstMeta,
+        argValues: [that, player],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncSyncServerSharePlayerConstMeta =>
+      const TaskConstMeta(debugName: "SyncServer_share_player", argNames: ["that", "player"]);
 
   @override
   Future<SyncServer> crateApiSyncSyncServerStart({
@@ -2782,7 +3256,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(dataDir, serializer);
           sse_encode_String(name, serializer);
           sse_encode_opt_String(phoneFolder, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2811,7 +3285,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiSyncSyncServerStopConstMeta,
@@ -2830,7 +3304,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -2854,7 +3328,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(path, serializer);
           sse_encode_box_autoadd_release(release, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2876,7 +3350,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 100, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_firewall_access,
@@ -2898,7 +3372,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 101, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiLibraryInitAppConstMeta,
@@ -2924,7 +3398,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(notice, serializer);
           sse_encode_String(current, serializer);
           sse_encode_list_String(keys, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 102, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_release,
@@ -3077,6 +3551,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<ComputerState> dco_decode_StreamSink_computer_state_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   RustStreamSink<PhoneState> dco_decode_StreamSink_phone_state_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
@@ -3137,6 +3617,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  ComputerPlayer dco_decode_box_autoadd_computer_player(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_computer_player(raw);
+  }
+
+  @protected
+  ComputerSong dco_decode_box_autoadd_computer_song(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_computer_song(raw);
   }
 
   @protected
@@ -3209,6 +3701,58 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int dco_decode_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  ComputerLink dco_decode_computer_link(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ComputerLink.values[raw as int];
+  }
+
+  @protected
+  ComputerPlayer dco_decode_computer_player(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8) throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return ComputerPlayer(
+      playing: dco_decode_bool(arr[0]),
+      moving: dco_decode_bool(arr[1]),
+      positionMs: dco_decode_i_64(arr[2]),
+      song: dco_decode_opt_box_autoadd_computer_song(arr[3]),
+      volume: dco_decode_f_64(arr[4]),
+      muted: dco_decode_bool(arr[5]),
+      shuffle: dco_decode_bool(arr[6]),
+      repeat: dco_decode_player_repeat(arr[7]),
+    );
+  }
+
+  @protected
+  ComputerSong dco_decode_computer_song(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5) throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return ComputerSong(
+      trackId: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      title: dco_decode_String(arr[1]),
+      artist: dco_decode_String(arr[2]),
+      cover: dco_decode_opt_String(arr[3]),
+      durationMs: dco_decode_i_64(arr[4]),
+    );
+  }
+
+  @protected
+  ComputerState dco_decode_computer_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6) throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return ComputerState(
+      link: dco_decode_computer_link(arr[0]),
+      picked: dco_decode_bool(arr[1]),
+      active: dco_decode_bool(arr[2]),
+      player: dco_decode_opt_box_autoadd_computer_player(arr[3]),
+      notice: dco_decode_opt_String(arr[4]),
+      noticeNumber: dco_decode_i_64(arr[5]),
+    );
   }
 
   @protected
@@ -3324,6 +3868,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  ComputerPlayer? dco_decode_opt_box_autoadd_computer_player(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_computer_player(raw);
+  }
+
+  @protected
+  ComputerSong? dco_decode_opt_box_autoadd_computer_song(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_computer_song(raw);
   }
 
   @protected
@@ -3477,7 +4033,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlayerUpdate dco_decode_player_update(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10) throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11) throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return PlayerUpdate(
       state: dco_decode_play_state(arr[0]),
       track: dco_decode_opt_box_autoadd_track_row(arr[1]),
@@ -3488,7 +4044,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       queueItem: dco_decode_opt_box_autoadd_i_64(arr[6]),
       queueChanged: dco_decode_bool(arr[7]),
       tracksChanged: dco_decode_bool(arr[8]),
-      error: dco_decode_opt_String(arr[9]),
+      phones: dco_decode_list_String(arr[9]),
+      error: dco_decode_opt_String(arr[10]),
     );
   }
 
@@ -3911,6 +4468,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<ComputerState> sse_decode_StreamSink_computer_state_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   RustStreamSink<PhoneState> sse_decode_StreamSink_phone_state_Sse(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     throw UnimplementedError('Unreachable ()');
@@ -3984,6 +4549,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ComputerPlayer sse_decode_box_autoadd_computer_player(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_computer_player(deserializer));
+  }
+
+  @protected
+  ComputerSong sse_decode_box_autoadd_computer_song(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_computer_song(deserializer));
+  }
+
+  @protected
   DownloadState sse_decode_box_autoadd_download_state(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_download_state(deserializer));
@@ -4053,6 +4630,72 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_32(deserializer));
+  }
+
+  @protected
+  ComputerLink sse_decode_computer_link(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ComputerLink.values[inner];
+  }
+
+  @protected
+  ComputerPlayer sse_decode_computer_player(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_playing = sse_decode_bool(deserializer);
+    var var_moving = sse_decode_bool(deserializer);
+    var var_positionMs = sse_decode_i_64(deserializer);
+    var var_song = sse_decode_opt_box_autoadd_computer_song(deserializer);
+    var var_volume = sse_decode_f_64(deserializer);
+    var var_muted = sse_decode_bool(deserializer);
+    var var_shuffle = sse_decode_bool(deserializer);
+    var var_repeat = sse_decode_player_repeat(deserializer);
+    return ComputerPlayer(
+      playing: var_playing,
+      moving: var_moving,
+      positionMs: var_positionMs,
+      song: var_song,
+      volume: var_volume,
+      muted: var_muted,
+      shuffle: var_shuffle,
+      repeat: var_repeat,
+    );
+  }
+
+  @protected
+  ComputerSong sse_decode_computer_song(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_trackId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_artist = sse_decode_String(deserializer);
+    var var_cover = sse_decode_opt_String(deserializer);
+    var var_durationMs = sse_decode_i_64(deserializer);
+    return ComputerSong(
+      trackId: var_trackId,
+      title: var_title,
+      artist: var_artist,
+      cover: var_cover,
+      durationMs: var_durationMs,
+    );
+  }
+
+  @protected
+  ComputerState sse_decode_computer_state(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_link = sse_decode_computer_link(deserializer);
+    var var_picked = sse_decode_bool(deserializer);
+    var var_active = sse_decode_bool(deserializer);
+    var var_player = sse_decode_opt_box_autoadd_computer_player(deserializer);
+    var var_notice = sse_decode_opt_String(deserializer);
+    var var_noticeNumber = sse_decode_i_64(deserializer);
+    return ComputerState(
+      link: var_link,
+      picked: var_picked,
+      active: var_active,
+      player: var_player,
+      notice: var_notice,
+      noticeNumber: var_noticeNumber,
+    );
   }
 
   @protected
@@ -4230,6 +4873,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  ComputerPlayer? sse_decode_opt_box_autoadd_computer_player(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_computer_player(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  ComputerSong? sse_decode_opt_box_autoadd_computer_song(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_computer_song(deserializer));
     } else {
       return null;
     }
@@ -4468,6 +5133,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_queueItem = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_queueChanged = sse_decode_bool(deserializer);
     var var_tracksChanged = sse_decode_bool(deserializer);
+    var var_phones = sse_decode_list_String(deserializer);
     var var_error = sse_decode_opt_String(deserializer);
     return PlayerUpdate(
       state: var_state,
@@ -4479,6 +5145,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       queueItem: var_queueItem,
       queueChanged: var_queueChanged,
       tracksChanged: var_tracksChanged,
+      phones: var_phones,
       error: var_error,
     );
   }
@@ -4888,6 +5555,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_StreamSink_computer_state_Sse(
+    RustStreamSink<ComputerState> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_computer_state,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_StreamSink_phone_state_Sse(
     RustStreamSink<PhoneState> self,
     SseSerializer serializer,
@@ -4987,6 +5671,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_computer_player(ComputerPlayer self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_computer_player(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_computer_song(ComputerSong self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_computer_song(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_download_state(DownloadState self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_download_state(self, serializer);
@@ -5056,6 +5752,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_computer_link(ComputerLink self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_computer_player(ComputerPlayer self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.playing, serializer);
+    sse_encode_bool(self.moving, serializer);
+    sse_encode_i_64(self.positionMs, serializer);
+    sse_encode_opt_box_autoadd_computer_song(self.song, serializer);
+    sse_encode_f_64(self.volume, serializer);
+    sse_encode_bool(self.muted, serializer);
+    sse_encode_bool(self.shuffle, serializer);
+    sse_encode_player_repeat(self.repeat, serializer);
+  }
+
+  @protected
+  void sse_encode_computer_song(ComputerSong self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.trackId, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.artist, serializer);
+    sse_encode_opt_String(self.cover, serializer);
+    sse_encode_i_64(self.durationMs, serializer);
+  }
+
+  @protected
+  void sse_encode_computer_state(ComputerState self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_computer_link(self.link, serializer);
+    sse_encode_bool(self.picked, serializer);
+    sse_encode_bool(self.active, serializer);
+    sse_encode_opt_box_autoadd_computer_player(self.player, serializer);
+    sse_encode_opt_String(self.notice, serializer);
+    sse_encode_i_64(self.noticeNumber, serializer);
   }
 
   @protected
@@ -5200,6 +5936,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_computer_player(ComputerPlayer? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_computer_player(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_computer_song(ComputerSong? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_computer_song(self, serializer);
     }
   }
 
@@ -5394,6 +6150,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_i_64(self.queueItem, serializer);
     sse_encode_bool(self.queueChanged, serializer);
     sse_encode_bool(self.tracksChanged, serializer);
+    sse_encode_list_String(self.phones, serializer);
     sse_encode_opt_String(self.error, serializer);
   }
 
@@ -5665,11 +6422,11 @@ class DesktopPlayerImpl extends RustOpaque implements DesktopPlayer {
   /// Ids of the queue's items in the order they play. The same track can be in it twice.
   Int64List queue() => RustLib.instance.api.crateApiPlayerDesktopPlayerQueue(that: this);
 
-  /// The track of a queue item, if both still exist.
+  /// The track of a queue item, if both still exist. Its id is 0 if it is only on a phone.
   TrackRow? queueRow({required PlatformInt64 item}) =>
       RustLib.instance.api.crateApiPlayerDesktopPlayerQueueRow(that: this, item: item);
 
-  /// The tracks in the queue, in the order they play.
+  /// The tracks in the queue, in the order they play. Without those that are only on a phone.
   Future<Int64List> queueTracks() =>
       RustLib.instance.api.crateApiPlayerDesktopPlayerQueueTracks(that: this);
 
@@ -5901,6 +6658,29 @@ class PhoneSyncImpl extends RustOpaque implements PhoneSync {
   Future<void> cancelDownloads() =>
       RustLib.instance.api.crateApiSyncPhoneSyncCancelDownloads(that: this);
 
+  void computerNext() => RustLib.instance.api.crateApiSyncPhoneSyncComputerNext(that: this);
+
+  void computerPrevious() => RustLib.instance.api.crateApiSyncPhoneSyncComputerPrevious(that: this);
+
+  void computerRepeat({required PlayerRepeat repeat}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncComputerRepeat(that: this, repeat: repeat);
+
+  void computerSeek({required PlatformInt64 positionMs}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncComputerSeek(that: this, positionMs: positionMs);
+
+  void computerShuffle({required bool shuffle}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncComputerShuffle(that: this, shuffle: shuffle);
+
+  void computerToggle() => RustLib.instance.api.crateApiSyncPhoneSyncComputerToggle(that: this);
+
+  /// The computer's player. Sends the state now and after every change.
+  Stream<ComputerState> computerUpdates() =>
+      RustLib.instance.api.crateApiSyncPhoneSyncComputerUpdates(that: this);
+
+  /// 0 to 100.
+  void computerVolume({required double volume}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncComputerVolume(that: this, volume: volume);
+
   Future<void> copyAllToComputer() =>
       RustLib.instance.api.crateApiSyncPhoneSyncCopyAllToComputer(that: this);
 
@@ -5918,15 +6698,47 @@ class PhoneSyncImpl extends RustOpaque implements PhoneSync {
 
   Future<void> downloadAll() => RustLib.instance.api.crateApiSyncPhoneSyncDownloadAll(that: this);
 
+  Future<void> enqueueOnComputer({required Int64List ids}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncEnqueueOnComputer(that: this, ids: ids);
+
   /// Pairs with the computer that shows the QR code with this text. Returns why it did not work.
   Future<SyncProblem?> pair({required String code, required String phoneName}) =>
       RustLib.instance.api.crateApiSyncPhoneSyncPair(that: this, code: code, phoneName: phoneName);
+
+  /// Chooses whether taps on songs play on the computer or here.
+  void pickComputer({required bool computer}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncPickComputer(that: this, computer: computer);
+
+  Future<void> playNextOnComputer({required Int64List ids}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncPlayNextOnComputer(that: this, ids: ids);
 
   Future<void> removeAllDownloads() =>
       RustLib.instance.api.crateApiSyncPhoneSyncRemoveAllDownloads(that: this);
 
   Future<void> removeDownloads({required Int64List ids}) =>
       RustLib.instance.api.crateApiSyncPhoneSyncRemoveDownloads(that: this, ids: ids);
+
+  /// Whether this phone itself makes sound.
+  void setPlayingHere({required bool playing}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncSetPlayingHere(that: this, playing: playing);
+
+  /// Whether the app is on screen. The phone looks for the computer only then, or while it
+  /// controls music.
+  void setVisible({required bool visible}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncSetVisible(that: this, visible: visible);
+
+  /// Plays songs of this phone's list on the computer, wherever they are, and picks it.
+  /// `moved_at_ms` is the position if this phone was already playing them.
+  Future<void> startOnComputer({
+    required Int64List ids,
+    required int index,
+    PlatformInt64? movedAtMs,
+  }) => RustLib.instance.api.crateApiSyncPhoneSyncStartOnComputer(
+    that: this,
+    ids: ids,
+    index: index,
+    movedAtMs: movedAtMs,
+  );
 
   /// Syncs in the background, then continues with downloads.
   void sync_() => RustLib.instance.api.crateApiSyncPhoneSyncSync(that: this);
@@ -5975,6 +6787,10 @@ class SyncServerImpl extends RustOpaque implements SyncServer {
   /// Picks the folder for songs from phones, and adds it to the library if it is not part of it.
   Future<void> setPhoneFolder({required String path}) =>
       RustLib.instance.api.crateApiSyncSyncServerSetPhoneFolder(that: this, path: path);
+
+  /// Lets paired phones control `player`.
+  Future<void> sharePlayer({required DesktopPlayer player}) =>
+      RustLib.instance.api.crateApiSyncSyncServerSharePlayer(that: this, player: player);
 
   /// Closes the port and ends all transfers.
   Future<void> stop() => RustLib.instance.api.crateApiSyncSyncServerStop(that: this);

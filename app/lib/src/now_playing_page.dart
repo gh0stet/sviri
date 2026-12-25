@@ -1,10 +1,12 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:material_ui/material_ui.dart';
 
+import 'computer_controls.dart';
 import 'cover.dart';
 import 'feedback.dart';
 import 'library_model.dart';
 import 'lyrics_view.dart';
+import 'phone_player.dart';
 import 'player.dart';
 import 'player_bar.dart';
 import 'seek_bar.dart';
@@ -15,7 +17,7 @@ class NowPlayingPage extends StatelessWidget {
   const NowPlayingPage({super.key, required this.model, required this.player});
 
   final LibraryModel model;
-  final Player player;
+  final PhonePlayer player;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -33,10 +35,12 @@ class NowPlayingPage extends StatelessWidget {
           ),
           const Divider(height: 1),
           SeekBar(player: player),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+          ComputerModes(
+            player: player,
             child: PlayerButtons(player: player),
           ),
+          ComputerVolume(player: player),
+          OutputButton(player: player),
         ],
       ),
     ),

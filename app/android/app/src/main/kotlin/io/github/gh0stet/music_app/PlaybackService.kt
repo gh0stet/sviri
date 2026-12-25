@@ -1,7 +1,12 @@
 package io.github.gh0stet.music_app
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -14,10 +19,12 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import org.json.JSONObject
 
 /**
  * Owns the player and the queue, so music keeps going when the app is swiped away or the screen is
- * off. Media3 adds the notification, the lock-screen controls and the headset buttons.
+ * off. Media3 adds the notification, the lock-screen controls and the headset buttons. While the
+ * phone is the remote control of the computer, those are for the computer's player.
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -29,6 +36,9 @@ class PlaybackService : MediaSessionService() {
         private set
     private lateinit var session: MediaSession
     private lateinit var lockTest: LockTest
+    private lateinit var remote: RemotePlayer
+    private lateinit var stayAwake: StayAwake
+    private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
@@ -64,16 +74,46 @@ class PlaybackService : MediaSessionService() {
         plays = Plays(this, player, ::publish)
         lockTest = LockTest(this, player, ::publish)
         instance = this
+        remote = RemotePlayer(Looper.getMainLooper())
+        stayAwake = StayAwake(this)
+        registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
+        Remote.listen { json ->
+            val state = RemoteState(JSONObject(json))
+            main.post { if (instance === this) onRemote(state) }
+        }
+    }
+
+    /** Gives the lock screen, the notification and the keys to the player that the app shows. */
+    private fun onRemote(state: RemoteState) {
+        stayAwake.set(state.awake)
+        if (state.active) {
+            remote.show(state)
+            if (session.player !== remote) {
+                player.pause()
+                session.player = remote
+            }
+        } else if (session.player === remote) {
+            session.player = player
+        }
+    }
+
+    /** The connection may have died while the phone slept, and somebody looks at the controls now. */
+    private val screenOn = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = Remote.command("wake", 0)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
         instance = null
+        Remote.listen(null)
+        unregisterReceiver(screenOn)
+        stayAwake.set(false)
         plays.release()
         lockTest.release()
         session.release()
         player.release()
+        remote.release()
         super.onDestroy()
     }
 

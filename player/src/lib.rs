@@ -14,6 +14,7 @@ mod mpv;
 #[cfg(windows)]
 mod overlay;
 mod queue;
+mod stream;
 
 pub use engine::{Config, Device, Event, Output, Player, State, Status};
 pub use error::{Error, Result};
@@ -21,3 +22,4 @@ pub use gain::{GainMode, ReplayGain};
 #[cfg(windows)]
 pub use overlay::{Button, MediaOverlay, NowPlaying};
 pub use queue::{Item, ItemId, Repeat, Snapshot};
+pub use stream::{OpenStream, STREAM_PREFIX, SongStream};

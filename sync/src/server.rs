@@ -2,7 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use axum::body::Body;
@@ -23,6 +23,7 @@ use tokio::sync::Semaphore;
 use tokio_io_timeout::TimeoutStream;
 use tokio_util::io::ReaderStream;
 
+use crate::control::{PART_BODY, PROTOCOL, Stage, serve_link};
 use crate::discovery::Announcement;
 use crate::pairing::Invitation;
 use crate::range::{self, Part};
@@ -88,6 +89,8 @@ pub struct Shared {
     saved: Mutex<Saved>,
     invitation: Mutex<Option<(String, Instant)>>,
     on_event: Box<dyn Fn(ServerEvent) + Send + Sync>,
+    /// The player that phones can control.
+    stage: OnceLock<Arc<Stage>>,
 }
 
 /// Runs until dropped.
@@ -145,10 +148,16 @@ impl Server {
             saved: Mutex::new(saved),
             invitation: Mutex::new(None),
             on_event: Box::new(on_event),
+            stage: OnceLock::new(),
         });
         runtime.spawn(accept(listener, acceptor, router(shared.clone())));
         let announcement = Announcement::start(&fingerprint, port);
         Ok(Self { shared, fingerprint, port, announcement, runtime: Some(runtime) })
+    }
+
+    /// Lets phones control a player. Until then they only sync.
+    pub fn share_player(&self, stage: Arc<Stage>) {
+        let _ = self.shared.stage.set(stage);
     }
 
     pub fn port(&self) -> u16 {
@@ -190,7 +199,11 @@ impl Server {
 
     /// The phone is refused from its next request on.
     pub fn remove_device(&self, id: &str) -> Result<()> {
-        self.shared.change_devices(|devices| devices.retain(|d| d.id != id))
+        self.shared.change_devices(|devices| devices.retain(|d| d.id != id))?;
+        if let Some(stage) = self.shared.stage.get() {
+            stage.disconnect(id);
+        }
+        Ok(())
     }
 }
 
@@ -281,6 +294,7 @@ async fn serve(tcp: TcpStream, acceptor: tokio_rustls::TlsAcceptor, router: Rout
         .timer(TokioTimer::new())
         .header_read_timeout(IDLE_TIMEOUT)
         .serve_connection(TokioIo::new(tls), TowerToHyperService::new(router))
+        .with_upgrades()
         .await;
 }
 
@@ -294,6 +308,8 @@ fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/tracks/{id}/sound", get(track_sound))
         .route("/v1/tracks/{id}/lyrics", get(track_lyrics))
         .route("/v1/covers/{key}", get(cover))
+        .route("/v1/control", get(control))
+        .route("/v1/parts/{request}", post(song_part).layer(DefaultBodyLimit::max(PART_BODY)))
         .route("/v1/uploads", post(receive::offer))
         .route("/v1/uploads/{id}", put(receive::piece))
         .route("/v1/uploads/{id}/finish", post(receive::finish))
@@ -540,6 +556,55 @@ async fn about_file<T: Send + 'static>(
         Ok(known.then(|| ask(&shared.library, id)))
     });
     answer.await?.ok_or(StatusCode::NOT_FOUND)?.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+}
+
+/// Turns the connection into the one for playback control.
+async fn control(
+    State(shared): State<Arc<Shared>>,
+    Extension(device): Extension<DeviceId>,
+    mut request: Request,
+) -> Answer<Response> {
+    let stage = shared.stage.get().ok_or(StatusCode::SERVICE_UNAVAILABLE)?.clone();
+    if request.headers().get(header::UPGRADE).is_none_or(|protocol| protocol != PROTOCOL) {
+        return Err(StatusCode::UPGRADE_REQUIRED);
+    }
+    let upgrade = hyper::upgrade::on(&mut request);
+    tokio::spawn(async move {
+        if let Ok(stream) = upgrade.await {
+            serve_link(stage, device.0, TokioIo::new(stream)).await;
+        }
+    });
+    Response::builder()
+        .status(StatusCode::SWITCHING_PROTOCOLS)
+        .header(header::CONNECTION, "upgrade")
+        .header(header::UPGRADE, PROTOCOL)
+        .body(Body::empty())
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+#[derive(Deserialize)]
+struct PartQuery {
+    offset: u64,
+    size: u64,
+}
+
+#[derive(Serialize)]
+struct PartAnswer {
+    /// Where the phone should go on. `None` ends it.
+    next: Option<u64>,
+}
+
+/// A piece of a song that only the phone has.
+async fn song_part(
+    State(shared): State<Arc<Shared>>,
+    UrlPath(request): UrlPath<u64>,
+    Query(part): Query<PartQuery>,
+    bytes: bytes::Bytes,
+) -> Answer<Json<PartAnswer>> {
+    let stage = shared.stage.get().ok_or(StatusCode::NOT_FOUND)?.clone();
+    blocking(move || Ok(stage.part(request, part.offset, part.size, &bytes)?))
+        .await
+        .map(|next| Json(PartAnswer { next }))
 }
 
 async fn cover(State(shared): State<Arc<Shared>>, UrlPath(key): UrlPath<String>) -> Answer<Response> {

@@ -6,6 +6,7 @@ use std::ptr;
 
 use crate::error::{Error, Result};
 use crate::ffi::{self, Api};
+use crate::stream::{self, OpenStream};
 
 /// libmpv's id for one entry of its playlist. Unique for the life of the instance.
 pub type EntryId = i64;
@@ -17,6 +18,7 @@ pub struct Mpv {
     handle: *mut ffi::Handle,
     /// Boxed twice so that libmpv can hold a thin pointer to it.
     wakeup: Option<Box<Wakeup>>,
+    streams: Option<Box<OpenStream>>,
 }
 
 // SAFETY: libmpv's client API may be called from any thread. `Mpv` is not `Sync`, so events are
@@ -32,6 +34,8 @@ pub enum MpvEvent {
     /// The new value, or `None` while the property has none.
     Position(Option<f64>),
     Duration(Option<f64>),
+    /// Plays again after a jump.
+    Restarted,
     /// Something the player does not use.
     Other,
 }
@@ -56,7 +60,7 @@ impl Mpv {
         if handle.is_null() {
             return Err(Error::Create);
         }
-        let mpv = Self { api, handle, wakeup: None };
+        let mpv = Self { api, handle, wakeup: None, streams: None };
         for (name, value) in options {
             let (c_name, c_value) = (c_string(name)?, c_string(value)?);
             // SAFETY: the handle is live and both strings outlive the call.
@@ -90,6 +94,19 @@ impl Mpv {
         // before it is freed.
         unsafe { (self.api.set_wakeup_callback)(self.handle, Some(call), data) };
         self.wakeup = Some(wakeup);
+    }
+
+    /// Lets `open` answer for everything that starts with [`crate::STREAM_PREFIX`].
+    pub fn serve_streams(&mut self, open: OpenStream) -> Result<()> {
+        let mut open = Box::new(open);
+        let data = ptr::from_mut(&mut *open).cast();
+        // SAFETY: `self.streams` keeps the closure alive until libmpv has ended, and this is only
+        // called once. `stream::open` expects exactly this pointer.
+        let code = unsafe {
+            (self.api.stream_cb_add_ro)(self.handle, stream::PROTOCOL.as_ptr(), data, stream::open)
+        };
+        self.streams = Some(open);
+        self.check(code, || "add streams".into())
     }
 
     pub fn command(&self, args: &[&CStr]) -> Result<()> {
@@ -161,6 +178,7 @@ impl Mpv {
                     };
                     MpvEvent::Ended(end.entry, reason)
                 }
+                ffi::EVENT_PLAYBACK_RESTART => MpvEvent::Restarted,
                 ffi::EVENT_HOOK => MpvEvent::Hook((*event.data.cast::<ffi::Hook>()).id),
                 ffi::EVENT_PROPERTY_CHANGE => {
                     let property = &*event.data.cast::<ffi::Property>();

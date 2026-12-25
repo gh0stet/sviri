@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use music_core::{Library, Lyrics, OfflineSummary};
 
+use crate::control::Remote;
 use crate::{Client, DownloadProgress, Error, Result};
 
 /// How often a running download is reported.
@@ -130,6 +131,7 @@ struct Shared {
     cancel_download: AtomicBool,
     cancel_upload: AtomicBool,
     cancel_compare: AtomicBool,
+    remote: Arc<Remote>,
 }
 
 /// Keeps this phone in step with its desktop. Works until dropped.
@@ -149,6 +151,7 @@ impl Phone {
             synced_at: std::fs::read_to_string(dir.join(SYNCED_AT)).ok().and_then(|t| t.parse().ok()),
             ..PhoneStatus::default()
         };
+        let remote = Arc::new(Remote::new(library.clone(), dir));
         let shared = Arc::new(Shared {
             library,
             dir: dir.to_owned(),
@@ -161,6 +164,7 @@ impl Phone {
             cancel_download: AtomicBool::new(false),
             cancel_upload: AtomicBool::new(false),
             cancel_compare: AtomicBool::new(false),
+            remote,
         });
         let start = |name: &str, run: fn(&Shared)| {
             let shared = shared.clone();
@@ -168,6 +172,7 @@ impl Phone {
         };
         let threads = vec![
             start("sync", Shared::sync_loop)?,
+            start("remote", Shared::remote_loop)?,
             start("download", |shared| shared.transfer_loop(Direction::Download))?,
             start("upload", |shared| shared.transfer_loop(Direction::Upload))?,
         ];
@@ -195,6 +200,7 @@ impl Phone {
         if let Some(old) = lock(&shared.client).replace(Arc::new(client)) {
             old.close();
         }
+        shared.remote.reset();
         shared.change(|status| {
             status.desktop = Some(name);
             status.sync_problem = None;
@@ -211,6 +217,7 @@ impl Phone {
         let shared = &self.shared;
         let Some(client) = lock(&shared.client).take() else { return Ok(()) };
         let result = client.unpair();
+        shared.remote.reset();
         let _ = std::fs::remove_file(shared.dir.join(SYNCED_AT));
         shared.change(|status| {
             *status = PhoneStatus {
@@ -348,6 +355,11 @@ impl Phone {
         client.playback_source(track)
     }
 
+    /// The remote control for the desktop's player.
+    pub fn remote(&self) -> &Arc<Remote> {
+        &self.shared.remote
+    }
+
     /// Lyrics of `track`. See [`Client::lyrics`].
     pub fn lyrics(&self, track: i64) -> Result<Option<Lyrics>> {
         match self.shared.client() {
@@ -360,6 +372,7 @@ impl Phone {
 impl Drop for Phone {
     fn drop(&mut self) {
         lock(&self.shared.work).stop = true;
+        self.shared.remote.stop();
         self.shared.cancel_download.store(true, Ordering::Relaxed);
         self.shared.cancel_upload.store(true, Ordering::Relaxed);
         self.shared.cancel_compare.store(true, Ordering::Relaxed);
@@ -491,6 +504,15 @@ impl Shared {
             // Some can have been merged before it.
             status.list_version += u64::from(!matches!(merged, Ok(0)));
         });
+    }
+
+    fn remote_loop(&self) {
+        while self.remote.wait_until_needed(|| self.client().is_some()) {
+            if let Some(client) = self.client() {
+                let result = client.control(&self.remote);
+                self.remote.wait_for_retry(&result);
+            }
+        }
     }
 
     fn transfer_loop(&self, direction: Direction) {

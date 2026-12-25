@@ -11,7 +11,7 @@ import java.io.File
 /** A list of tracks, one list per field. */
 class Tracks(
     /** Ids in the library. Empty for test tracks. */
-    private val ids: LongArray,
+    val ids: LongArray,
     private val paths: List<String>,
     private val titles: List<String>,
     private val artists: List<String>,
@@ -67,6 +67,16 @@ class Queue(private val player: Player) : Player.Listener {
         } else {
             load(index)
         }
+    }
+
+    /** What plays and what else is in the list, for another device to go on with. */
+    fun current(): Map<String, Any>? {
+        if (tracks.ids.isEmpty() || player.mediaItemCount == 0) return null
+        return mapOf(
+            "ids" to tracks.ids,
+            "index" to start + player.currentMediaItemIndex,
+            "positionMs" to player.currentPosition,
+        )
     }
 
     private fun load(index: Int) {

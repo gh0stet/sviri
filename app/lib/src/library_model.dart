@@ -137,7 +137,7 @@ class LibraryModel extends ChangeNotifier {
     return rows.elementAtOrNull(index % _pageSize);
   }
 
-  Future<QueueItems> queueItems() => _library.queueItems(ids: _ids);
+  Future<QueueItems> queueItems(Int64List ids) => _library.queueItems(ids: ids);
 
   void setPhoneOnly(bool value) {
     phoneOnly = value;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' as io;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +12,7 @@ import 'src/desktop/updater.dart';
 import 'src/home_page.dart';
 import 'src/library_model.dart';
 import 'src/phone_link.dart';
+import 'src/phone_player.dart';
 import 'src/platform.dart';
 import 'src/rust/api/library.dart';
 import 'src/rust/api/player.dart' as rust;
@@ -34,11 +36,19 @@ Future<Widget> openHome(String dataDir, {String? libmpv, bool silent = false}) a
   if (!Platform.isDesktop) {
     final model = LibraryModel(library, dataDir: dataDir);
     final sync = await PhoneSync.open(library_: library, dataDir: dataDir);
-    return HomePage(model: model, player: AndroidPlayer(library), link: PhoneLink(sync, model));
+    final link = PhoneLink(sync, model);
+    final player = PhonePlayer(AndroidPlayer(library), sync, link);
+    return HomePage(model: model, player: player, link: link);
   }
   final settings = Settings.load(dataDir);
   final player = DesktopPlayer(
-    await rust.DesktopPlayer.open(library_: library, libmpv: libmpv, silent: silent),
+    await rust.DesktopPlayer.open(
+      library_: library,
+      dataDir: dataDir,
+      name: io.Platform.localHostname,
+      libmpv: libmpv,
+      silent: silent,
+    ),
     settings,
   );
   final model = LibraryModel(library, dataDir: dataDir);
@@ -56,6 +66,7 @@ Future<Widget> openHome(String dataDir, {String? libmpv, bool silent = false}) a
       library,
       settings,
       dataDir: dataDir,
+      player: player,
       onLibraryChanged: () => unawaited(showChanges()),
     ),
     updater: Updater.supported ? Updater(settings, dataDir: dataDir) : null,

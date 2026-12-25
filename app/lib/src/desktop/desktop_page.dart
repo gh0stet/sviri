@@ -236,7 +236,7 @@ class _DesktopPageState extends State<DesktopPage> {
   }
 
   void _showCurrentTrack() {
-    final id = player.track?.id;
+    final id = player.trackId;
     if (id == null) return;
     final index = _showsSongs ? model.ids.inner.indexOf(id) : -1;
     if (index >= 0) {
@@ -492,7 +492,7 @@ class _DesktopPageState extends State<DesktopPage> {
         panel: _panel,
         onTogglePanel: (panel) => setState(() => _panel = _panel == panel ? null : panel),
         onRate: (stars) {
-          if (player.track?.id case final id?) _rate(Int64List.fromList([id]), stars);
+          if (player.trackId case final id?) _rate(Int64List.fromList([id]), stars);
         },
       ),
     ),

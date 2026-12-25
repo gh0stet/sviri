@@ -21,13 +21,15 @@ Keys in the list of songs: Ctrl and Shift select several, Ctrl+A all. 1 to 5 rat
 
 On Windows, `libmpv-2.dll` must be next to `music_app.exe`. The "App" workflow on GitHub puts everything together and offers it as the artifacts `music-windows` and `music-windows-installer`. `updater.dart` installs new versions, see [releasing](../docs/releasing.md). Linux is only for development: it uses the system's `libmpv.so.2`.
 
-`desktop_sync.dart` runs the server for phones and `phones_dialog.dart` is its screen. The server is off until the user turns it on, and then starts with the app.
+`desktop_sync.dart` runs the server for phones and `phones_dialog.dart` is its screen. Phones also control the player through it, see [playback control](../docs/playback-control.md). The server is off until the user turns it on, and then starts with the app.
 
 Windows asks only once whether a program may be reached from the network, and after a "no" it keeps a rule that blocks it. `firewall/` finds that out for the Phones screen. "Fix firewall" starts `music_app.exe --allow-phones` as an administrator, which replaces our own block rules with one that lets in devices on the same private network. `--forget-phones` removes all our rules and also needs an administrator. Both return 0 or the error.
 
 ## Android
 
 `PlaybackService.kt` owns the player, `Queue.kt` keeps ExoPlayer's playlist small, `Plays.kt` counts plays until the library can record them, and `LockTest.kt` measures playback while the screen is off.
+
+`phone_player.dart` is what the screens control: the computer's player while the phone is its remote, and `android_player.dart` otherwise. In the same way, `PlaybackService.kt` hands the lock screen and the notification to `RemotePlayer.kt`, which gets the computer's state from Rust through `Remote.kt`, also when the UI is closed.
 
 `sync_page.dart` connects the phone to a computer. The work happens in Rust, which keeps running when Android closes the UI. `DownloadService.kt` keeps the phone awake for it, and asks Rust for the progress directly through `rust/src/android.rs`. `ScanActivity.kt` reads the pairing code with CameraX and ZXing, without Google's services.
 

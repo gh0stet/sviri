@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:material_ui/material_ui.dart';
 
-import 'android_player.dart';
+import 'android_player.dart' show LockReport;
 import 'feedback.dart';
 import 'format.dart';
 import 'library_model.dart';
 import 'now_playing_page.dart';
 import 'phone_link.dart';
+import 'phone_player.dart';
 import 'platform.dart';
 import 'player_bar.dart';
 import 'playlist_actions.dart';
@@ -27,7 +28,7 @@ class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.model, required this.player, required this.link});
 
   final LibraryModel model;
-  final AndroidPlayer player;
+  final PhonePlayer player;
   final PhoneLink link;
 
   @override
@@ -44,6 +45,7 @@ class _HomePageState extends State<HomePage> {
   final _search = TextEditingController();
   final _selection = SongSelection();
   _Tab _tab = _Tab.songs;
+  late final StreamSubscription<String> _notices;
 
   LibraryModel get model => widget.model;
 
@@ -53,6 +55,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _notices = widget.player.notices.listen(_showNotice);
     unawaited(model.loadPlaylists());
     unawaited(_finishScan());
     model.addListener(_onModel);
@@ -60,6 +63,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    unawaited(_notices.cancel());
     model.removeListener(_onModel);
     _scroll.dispose();
     _arrangeScroll.dispose();
@@ -68,10 +72,14 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
+  void _showNotice(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
   void _openSync({String? code}) => Navigator.push(
     context,
     MaterialPageRoute<void>(
-      builder: (_) => SyncPage(link: widget.link, code: code),
+      builder: (_) => SyncPage(link: widget.link, player: widget.player, code: code),
     ),
   );
 
@@ -153,6 +161,18 @@ class _HomePageState extends State<HomePage> {
       track: track,
       onRate: (stars) => _rate(id, stars),
       actions: [
+        if (widget.player.playsOnComputer) ...[
+          (
+            icon: Icons.playlist_play,
+            title: 'Play next on my computer',
+            run: () => widget.player.playNextOnComputer(id),
+          ),
+          (
+            icon: Icons.queue_music,
+            title: 'Add to the queue on my computer',
+            run: () => widget.player.enqueueOnComputer(id),
+          ),
+        ],
         (
           icon: Icons.playlist_add,
           title: 'Add to playlist',
@@ -256,7 +276,7 @@ class _HomePageState extends State<HomePage> {
             else if (_inPlaylist)
               PlaylistHeader(
                 model: model,
-                onPlay: () => widget.player.playFrom(model, 0),
+                onPlay: () => widget.player.playAll(model),
                 onAdd: () => _pickSongsFor(model.playlist!),
               ),
             Expanded(child: _content()),
@@ -337,8 +357,8 @@ class _HomePageState extends State<HomePage> {
       ListenableBuilder(
         listenable: widget.link,
         builder: (_, _) => IconButton(
-          tooltip: 'Music from my computer',
-          icon: Icon(widget.link.state?.download == null ? Icons.sync : Icons.downloading),
+          tooltip: 'My computer',
+          icon: Icon(widget.link.state?.download == null ? Icons.computer : Icons.downloading),
           onPressed: _openSync,
         ),
       ),
@@ -455,7 +475,7 @@ class _Empty extends StatelessWidget {
         children: [
           const Text('No music yet'),
           FilledButton(onPressed: model.scanPhone, child: const Text('Find music on this phone')),
-          FilledButton.tonal(onPressed: onConnect, child: const Text('Get music from my computer')),
+          FilledButton.tonal(onPressed: onConnect, child: const Text('Connect my computer')),
           TextButton(onPressed: model.showTestLibrary, child: const Text('Use 10,000 test tracks')),
         ],
       ),
@@ -467,7 +487,7 @@ class _TestSheet extends StatelessWidget {
   const _TestSheet({required this.model, required this.player, required this.onScrollTest});
 
   final LibraryModel model;
-  final AndroidPlayer player;
+  final PhonePlayer player;
   final Future<void> Function() onScrollTest;
 
   @override
@@ -493,7 +513,7 @@ class _TestSheet extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.lock_clock),
               title: const Text('Locked screen test'),
-              subtitle: Text(_lockText(player.lockReport)),
+              subtitle: Text(_lockText(player.here.lockReport)),
             ),
             const Divider(),
             ListTile(

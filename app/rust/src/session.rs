@@ -7,6 +7,9 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use anyhow::Result;
 use music_core::{Library, PlayCounter, Queue};
 use music_player::{Event, Item, ItemId, Player, Repeat, State, Status};
+use music_sync::control::Stage;
+
+use crate::stage::{guest, guest_key};
 
 /// How often the position is saved while music plays. A crash costs no more than this.
 const POSITION_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
@@ -24,6 +27,8 @@ pub fn restore(library: &Library, player: &Player) -> Result<()> {
 #[derive(Default)]
 pub struct Session {
     plays: PlayCounter,
+    /// Set instead of a track while the song is only on a phone.
+    guest: Option<String>,
     /// The queue has changed since it was saved.
     unsaved: bool,
     /// Where each item is in the saved queue.
@@ -34,12 +39,16 @@ pub struct Session {
 
 impl Session {
     /// Returns whether a play was counted.
-    pub fn on_event(&mut self, library: &Library, status: &Status, event: &Event) -> bool {
-        let counted = self.count(library, status);
+    pub fn on_event(&mut self, library: &Library, stage: &Stage, status: &Status, event: &Event) -> bool {
+        let counted = self.count(library, stage, status);
         match event {
             Event::QueueChanged => self.unsaved = true,
             Event::TrackStarted(item) => {
-                if let Some(track) = item.path.to_str().and_then(|path| library.track_at(path).ok()?) {
+                self.guest = None;
+                if let Some(song) = guest(Some(stage), &item.path) {
+                    self.guest = guest_key(&item.path).map(str::to_owned);
+                    self.plays.start(0, song.duration_ms);
+                } else if let Some(track) = item.path.to_str().and_then(|path| library.track_at(path).ok()?) {
                     self.plays.start(track.id, track.duration_ms);
                 }
             }
@@ -49,8 +58,8 @@ impl Session {
     }
 
     /// Call this when there has been no event for a moment. Returns whether a play was counted.
-    pub fn on_quiet(&mut self, library: &Library, player: &Player, status: &Status) -> bool {
-        let counted = self.count(library, status);
+    pub fn on_quiet(&mut self, library: &Library, stage: &Stage, player: &Player, status: &Status) -> bool {
+        let counted = self.count(library, stage, status);
         // Not after every event: dragging an item around or adding an album causes many at once.
         // A failure costs the saved queue and not the music, and the next change tries again.
         if std::mem::take(&mut self.unsaved) {
@@ -69,11 +78,16 @@ impl Session {
         counted
     }
 
-    fn count(&mut self, library: &Library, status: &Status) -> bool {
+    fn count(&mut self, library: &Library, stage: &Stage, status: &Status) -> bool {
         let Some(track) = self.plays.tick(status.state == State::Playing, Instant::now()) else {
             return false;
         };
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+        if let Some(song) = &self.guest {
+            // The phone keeps count of its own songs.
+            stage.played(song, now);
+            return false;
+        }
         library.record_play(track, now).is_ok()
     }
 }

@@ -115,6 +115,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<ComputerState> dco_decode_StreamSink_computer_state_Sse(dynamic raw);
+
+  @protected
   RustStreamSink<PhoneState> dco_decode_StreamSink_phone_state_Sse(dynamic raw);
 
   @protected
@@ -137,6 +140,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  ComputerPlayer dco_decode_box_autoadd_computer_player(dynamic raw);
+
+  @protected
+  ComputerSong dco_decode_box_autoadd_computer_song(dynamic raw);
 
   @protected
   DownloadState dco_decode_box_autoadd_download_state(dynamic raw);
@@ -173,6 +182,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  ComputerLink dco_decode_computer_link(dynamic raw);
+
+  @protected
+  ComputerPlayer dco_decode_computer_player(dynamic raw);
+
+  @protected
+  ComputerSong dco_decode_computer_song(dynamic raw);
+
+  @protected
+  ComputerState dco_decode_computer_state(dynamic raw);
 
   @protected
   DownloadState dco_decode_download_state(dynamic raw);
@@ -227,6 +248,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  ComputerPlayer? dco_decode_opt_box_autoadd_computer_player(dynamic raw);
+
+  @protected
+  ComputerSong? dco_decode_opt_box_autoadd_computer_song(dynamic raw);
 
   @protected
   DownloadState? dco_decode_opt_box_autoadd_download_state(dynamic raw);
@@ -437,6 +464,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<ComputerState> sse_decode_StreamSink_computer_state_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<PhoneState> sse_decode_StreamSink_phone_state_Sse(SseDeserializer deserializer);
 
   @protected
@@ -463,6 +495,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  ComputerPlayer sse_decode_box_autoadd_computer_player(SseDeserializer deserializer);
+
+  @protected
+  ComputerSong sse_decode_box_autoadd_computer_song(SseDeserializer deserializer);
 
   @protected
   DownloadState sse_decode_box_autoadd_download_state(SseDeserializer deserializer);
@@ -499,6 +537,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  ComputerLink sse_decode_computer_link(SseDeserializer deserializer);
+
+  @protected
+  ComputerPlayer sse_decode_computer_player(SseDeserializer deserializer);
+
+  @protected
+  ComputerSong sse_decode_computer_song(SseDeserializer deserializer);
+
+  @protected
+  ComputerState sse_decode_computer_state(SseDeserializer deserializer);
 
   @protected
   DownloadState sse_decode_download_state(SseDeserializer deserializer);
@@ -553,6 +603,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  ComputerPlayer? sse_decode_opt_box_autoadd_computer_player(SseDeserializer deserializer);
+
+  @protected
+  ComputerSong? sse_decode_opt_box_autoadd_computer_song(SseDeserializer deserializer);
 
   @protected
   DownloadState? sse_decode_opt_box_autoadd_download_state(SseDeserializer deserializer);
@@ -771,6 +827,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_computer_state_Sse(
+    RustStreamSink<ComputerState> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_phone_state_Sse(
     RustStreamSink<PhoneState> self,
     SseSerializer serializer,
@@ -807,6 +869,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_computer_player(ComputerPlayer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_computer_song(ComputerSong self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_download_state(DownloadState self, SseSerializer serializer);
 
   @protected
@@ -841,6 +909,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_computer_link(ComputerLink self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_computer_player(ComputerPlayer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_computer_song(ComputerSong self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_computer_state(ComputerState self, SseSerializer serializer);
 
   @protected
   void sse_encode_download_state(DownloadState self, SseSerializer serializer);
@@ -895,6 +975,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_computer_player(ComputerPlayer? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_computer_song(ComputerSong? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_download_state(DownloadState? self, SseSerializer serializer);

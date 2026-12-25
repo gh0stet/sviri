@@ -8,3 +8,4 @@ mod firewall_command;
 mod frb_generated;
 mod media_keys;
 mod session;
+mod stage;

@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 654708616;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -799333548;
 
 // Section: executor
 
@@ -361,6 +361,8 @@ fn wire__crate__api__player__DesktopPlayer_open_impl(
             let api_library = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MusicLibrary>,
             >>::sse_decode(&mut deserializer);
+            let api_data_dir = <String>::sse_decode(&mut deserializer);
+            let api_name = <String>::sse_decode(&mut deserializer);
             let api_libmpv = <Option<String>>::sse_decode(&mut deserializer);
             let api_silent = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -382,8 +384,13 @@ fn wire__crate__api__player__DesktopPlayer_open_impl(
                         }
                     }
                     let api_library_guard = api_library_guard.unwrap();
-                    let output_ok =
-                        crate::api::player::DesktopPlayer::open(&*api_library_guard, api_libmpv, api_silent)?;
+                    let output_ok = crate::api::player::DesktopPlayer::open(
+                        &*api_library_guard,
+                        api_data_dir,
+                        api_name,
+                        api_libmpv,
+                        api_silent,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })(
                 ))
@@ -2973,6 +2980,189 @@ let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decod
                     })())
                 } })
 }
+fn wire__crate__api__sync__PhoneSync_computer_next_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_computer_next", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::computer_next(&*api_that_guard)?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__sync__PhoneSync_computer_previous_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_computer_previous", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::computer_previous(&*api_that_guard)?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__sync__PhoneSync_computer_repeat_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_computer_repeat", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_repeat = <crate::api::player::PlayerRepeat>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::computer_repeat(&*api_that_guard, api_repeat)?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__sync__PhoneSync_computer_seek_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_computer_seek", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_position_ms = <i64>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::computer_seek(&*api_that_guard, api_position_ms)?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__sync__PhoneSync_computer_shuffle_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_computer_shuffle", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_shuffle = <bool>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::computer_shuffle(&*api_that_guard, api_shuffle)?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__sync__PhoneSync_computer_toggle_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_computer_toggle", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::computer_toggle(&*api_that_guard)?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__sync__PhoneSync_computer_updates_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_computer_updates", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_updates = <StreamSink<crate::api::sync::ComputerState,flutter_rust_bridge::for_generated::SseCodec>>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, ()>((move ||  {
+                        let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = Ok::<_, ()>({ crate::api::sync::PhoneSync::computer_updates(&*api_that_guard, api_updates); })?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+}
+fn wire__crate__api__sync__PhoneSync_computer_volume_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_computer_volume", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_volume = <f64>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::computer_volume(&*api_that_guard, api_volume)?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
 fn wire__crate__api__sync__PhoneSync_copy_all_to_computer_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3096,6 +3286,31 @@ let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decod
                     })())
                 } })
 }
+fn wire__crate__api__sync__PhoneSync_enqueue_on_computer_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_enqueue_on_computer", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_ids = <Vec<i64>>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move ||  {
+                        let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::enqueue_on_computer(&*api_that_guard, api_ids)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+}
 fn wire__crate__api__sync__PhoneSync_open_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3174,6 +3389,54 @@ let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decod
                     })())
                 } })
 }
+fn wire__crate__api__sync__PhoneSync_pick_computer_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_pick_computer", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_computer = <bool>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = Ok::<_, ()>({ crate::api::sync::PhoneSync::pick_computer(&*api_that_guard, api_computer); })?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__sync__PhoneSync_play_next_on_computer_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_play_next_on_computer", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_ids = <Vec<i64>>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move ||  {
+                        let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::play_next_on_computer(&*api_that_guard, api_ids)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+}
 fn wire__crate__api__sync__PhoneSync_remove_all_downloads_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3220,6 +3483,79 @@ let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decod
         }
         let api_that_guard = api_that_guard.unwrap();
  let output_ok = crate::api::sync::PhoneSync::remove_downloads(&*api_that_guard, api_ids)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+}
+fn wire__crate__api__sync__PhoneSync_set_playing_here_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_set_playing_here", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_playing = <bool>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = Ok::<_, ()>({ crate::api::sync::PhoneSync::set_playing_here(&*api_that_guard, api_playing); })?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__sync__PhoneSync_set_visible_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_set_visible", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_visible = <bool>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = Ok::<_, ()>({ crate::api::sync::PhoneSync::set_visible(&*api_that_guard, api_visible); })?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__sync__PhoneSync_start_on_computer_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "PhoneSync_start_on_computer", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>>::sse_decode(&mut deserializer);
+let api_ids = <Vec<i64>>::sse_decode(&mut deserializer);
+let api_index = <u32>::sse_decode(&mut deserializer);
+let api_moved_at_ms = <Option<i64>>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move ||  {
+                        let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::sync::PhoneSync::start_on_computer(&*api_that_guard, api_ids, api_index, api_moved_at_ms)?;   std::result::Result::Ok(output_ok)
                     })())
                 } })
 }
@@ -3458,6 +3794,34 @@ let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decod
         }
         let api_that_guard = api_that_guard.unwrap();
  let output_ok = crate::api::sync::SyncServer::set_phone_folder(&*api_that_guard, api_path)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+}
+fn wire__crate__api__sync__SyncServer_share_player_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "SyncServer_share_player", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SyncServer>>>::sse_decode(&mut deserializer);
+let api_player = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopPlayer>>>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move ||  {
+                        let mut api_that_guard = None;
+let mut api_player_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false), flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_player, 1, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+1 => api_player_guard = Some(api_player.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+let api_player_guard = api_player_guard.unwrap();
+ let output_ok = crate::api::sync::SyncServer::share_player(&*api_that_guard, &*api_player_guard)?;   std::result::Result::Ok(output_ok)
                     })())
                 } })
 }
@@ -3806,6 +4170,14 @@ impl SseDecode for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpa
     }
 }
 
+impl SseDecode for StreamSink<crate::api::sync::ComputerState, flutter_rust_bridge::for_generated::SseCodec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
+    }
+}
+
 impl SseDecode for StreamSink<crate::api::sync::PhoneState, flutter_rust_bridge::for_generated::SseCodec> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3888,6 +4260,82 @@ impl SseDecode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_u8().unwrap() != 0
+    }
+}
+
+impl SseDecode for crate::api::sync::ComputerLink {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::sync::ComputerLink::Off,
+            1 => crate::api::sync::ComputerLink::Searching,
+            2 => crate::api::sync::ComputerLink::Connected,
+            3 => crate::api::sync::ComputerLink::TooOld,
+            _ => unreachable!("Invalid variant for ComputerLink: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::sync::ComputerPlayer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_playing = <bool>::sse_decode(deserializer);
+        let mut var_moving = <bool>::sse_decode(deserializer);
+        let mut var_positionMs = <i64>::sse_decode(deserializer);
+        let mut var_song = <Option<crate::api::sync::ComputerSong>>::sse_decode(deserializer);
+        let mut var_volume = <f64>::sse_decode(deserializer);
+        let mut var_muted = <bool>::sse_decode(deserializer);
+        let mut var_shuffle = <bool>::sse_decode(deserializer);
+        let mut var_repeat = <crate::api::player::PlayerRepeat>::sse_decode(deserializer);
+        return crate::api::sync::ComputerPlayer {
+            playing: var_playing,
+            moving: var_moving,
+            position_ms: var_positionMs,
+            song: var_song,
+            volume: var_volume,
+            muted: var_muted,
+            shuffle: var_shuffle,
+            repeat: var_repeat,
+        };
+    }
+}
+
+impl SseDecode for crate::api::sync::ComputerSong {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_trackId = <Option<i64>>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_artist = <String>::sse_decode(deserializer);
+        let mut var_cover = <Option<String>>::sse_decode(deserializer);
+        let mut var_durationMs = <i64>::sse_decode(deserializer);
+        return crate::api::sync::ComputerSong {
+            track_id: var_trackId,
+            title: var_title,
+            artist: var_artist,
+            cover: var_cover,
+            duration_ms: var_durationMs,
+        };
+    }
+}
+
+impl SseDecode for crate::api::sync::ComputerState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_link = <crate::api::sync::ComputerLink>::sse_decode(deserializer);
+        let mut var_picked = <bool>::sse_decode(deserializer);
+        let mut var_active = <bool>::sse_decode(deserializer);
+        let mut var_player = <Option<crate::api::sync::ComputerPlayer>>::sse_decode(deserializer);
+        let mut var_notice = <Option<String>>::sse_decode(deserializer);
+        let mut var_noticeNumber = <i64>::sse_decode(deserializer);
+        return crate::api::sync::ComputerState {
+            link: var_link,
+            picked: var_picked,
+            active: var_active,
+            player: var_player,
+            notice: var_notice,
+            notice_number: var_noticeNumber,
+        };
     }
 }
 
@@ -4079,6 +4527,28 @@ impl SseDecode for Option<String> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::sync::ComputerPlayer> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::sync::ComputerPlayer>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::sync::ComputerSong> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::sync::ComputerSong>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -4337,6 +4807,7 @@ impl SseDecode for crate::api::player::PlayerUpdate {
         let mut var_queueItem = <Option<i64>>::sse_decode(deserializer);
         let mut var_queueChanged = <bool>::sse_decode(deserializer);
         let mut var_tracksChanged = <bool>::sse_decode(deserializer);
+        let mut var_phones = <Vec<String>>::sse_decode(deserializer);
         let mut var_error = <Option<String>>::sse_decode(deserializer);
         return crate::api::player::PlayerUpdate {
             state: var_state,
@@ -4348,6 +4819,7 @@ impl SseDecode for crate::api::player::PlayerUpdate {
             queue_item: var_queueItem,
             queue_changed: var_queueChanged,
             tracks_changed: var_tracksChanged,
+            phones: var_phones,
             error: var_error,
         };
     }
@@ -4823,29 +5295,34 @@ fn pde_ffi_dispatcher_primary_impl(
         59 => wire__crate__api__library__MusicLibrary_watch_impl(port, ptr, rust_vec_len, data_len),
         60 => wire__crate__api__sync__PhoneSync_cancel_copying_impl(port, ptr, rust_vec_len, data_len),
         61 => wire__crate__api__sync__PhoneSync_cancel_downloads_impl(port, ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__sync__PhoneSync_copy_all_to_computer_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__sync__PhoneSync_copy_to_computer_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__sync__PhoneSync_do_not_copy_impl(port, ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__sync__PhoneSync_download_impl(port, ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__sync__PhoneSync_download_all_impl(port, ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__sync__PhoneSync_open_impl(port, ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__sync__PhoneSync_pair_impl(port, ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__sync__PhoneSync_remove_all_downloads_impl(port, ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__sync__PhoneSync_remove_downloads_impl(port, ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__sync__PhoneSync_unpair_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__sync__PhoneSync_updates_impl(port, ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__sync__SyncServer_events_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__sync__SyncServer_new_pairing_code_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__sync__SyncServer_phone_folder_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__sync__SyncServer_remove_phone_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__sync__SyncServer_set_phone_folder_impl(port, ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__sync__SyncServer_start_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__sync__SyncServer_stop_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__firewall__allow_phones_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__update__check_installer_impl(port, ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__firewall__firewall_access_impl(port, ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__library__init_app_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__update__newer_release_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__sync__PhoneSync_computer_updates_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__sync__PhoneSync_copy_all_to_computer_impl(port, ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__sync__PhoneSync_copy_to_computer_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__sync__PhoneSync_do_not_copy_impl(port, ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__sync__PhoneSync_download_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__sync__PhoneSync_download_all_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__sync__PhoneSync_enqueue_on_computer_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__sync__PhoneSync_open_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__sync__PhoneSync_pair_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__sync__PhoneSync_play_next_on_computer_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__sync__PhoneSync_remove_all_downloads_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__sync__PhoneSync_remove_downloads_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__sync__PhoneSync_start_on_computer_impl(port, ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__sync__PhoneSync_unpair_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__sync__PhoneSync_updates_impl(port, ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__sync__SyncServer_events_impl(port, ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__sync__SyncServer_new_pairing_code_impl(port, ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__sync__SyncServer_phone_folder_impl(port, ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__sync__SyncServer_remove_phone_impl(port, ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__sync__SyncServer_set_phone_folder_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__sync__SyncServer_share_player_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__sync__SyncServer_start_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__sync__SyncServer_stop_impl(port, ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__firewall__allow_phones_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__update__check_installer_impl(port, ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__firewall__firewall_access_impl(port, ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__library__init_app_impl(port, ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__update__newer_release_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4874,9 +5351,19 @@ fn pde_ffi_dispatcher_sync_impl(
         21 => wire__crate__api__player__DesktopPlayer_toggle_impl(ptr, rust_vec_len, data_len),
         27 => wire__crate__api__library__MusicLibrary_cancel_scan_impl(ptr, rust_vec_len, data_len),
         51 => wire__crate__api__library__MusicLibrary_rows_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__sync__PhoneSync_sync_impl(ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__sync__SyncServer_cancel_pairing_impl(ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__sync__SyncServer_phones_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__sync__PhoneSync_computer_next_impl(ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__sync__PhoneSync_computer_previous_impl(ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__sync__PhoneSync_computer_repeat_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__sync__PhoneSync_computer_seek_impl(ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__sync__PhoneSync_computer_shuffle_impl(ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__sync__PhoneSync_computer_toggle_impl(ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__sync__PhoneSync_computer_volume_impl(ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__sync__PhoneSync_pick_computer_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__sync__PhoneSync_set_playing_here_impl(ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__sync__PhoneSync_set_visible_impl(ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__sync__PhoneSync_sync_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__sync__SyncServer_cancel_pairing_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__sync__SyncServer_phones_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4973,6 +5460,87 @@ impl flutter_rust_bridge::IntoDart for crate::api::library::Artist {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::library::Artist {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::library::Artist> for crate::api::library::Artist {
     fn into_into_dart(self) -> crate::api::library::Artist {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sync::ComputerLink {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Off => 0.into_dart(),
+            Self::Searching => 1.into_dart(),
+            Self::Connected => 2.into_dart(),
+            Self::TooOld => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::sync::ComputerLink {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sync::ComputerLink> for crate::api::sync::ComputerLink {
+    fn into_into_dart(self) -> crate::api::sync::ComputerLink {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sync::ComputerPlayer {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.playing.into_into_dart().into_dart(),
+            self.moving.into_into_dart().into_dart(),
+            self.position_ms.into_into_dart().into_dart(),
+            self.song.into_into_dart().into_dart(),
+            self.volume.into_into_dart().into_dart(),
+            self.muted.into_into_dart().into_dart(),
+            self.shuffle.into_into_dart().into_dart(),
+            self.repeat.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::sync::ComputerPlayer {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sync::ComputerPlayer>
+    for crate::api::sync::ComputerPlayer
+{
+    fn into_into_dart(self) -> crate::api::sync::ComputerPlayer {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sync::ComputerSong {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.track_id.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.artist.into_into_dart().into_dart(),
+            self.cover.into_into_dart().into_dart(),
+            self.duration_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::sync::ComputerSong {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sync::ComputerSong> for crate::api::sync::ComputerSong {
+    fn into_into_dart(self) -> crate::api::sync::ComputerSong {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sync::ComputerState {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.link.into_into_dart().into_dart(),
+            self.picked.into_into_dart().into_dart(),
+            self.active.into_into_dart().into_dart(),
+            self.player.into_into_dart().into_dart(),
+            self.notice.into_into_dart().into_dart(),
+            self.notice_number.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::sync::ComputerState {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sync::ComputerState> for crate::api::sync::ComputerState {
+    fn into_into_dart(self) -> crate::api::sync::ComputerState {
         self
     }
 }
@@ -5145,6 +5713,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::player::PlayerUpdate {
             self.queue_item.into_into_dart().into_dart(),
             self.queue_changed.into_into_dart().into_dart(),
             self.tracks_changed.into_into_dart().into_dart(),
+            self.phones.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -5680,6 +6249,13 @@ impl SseEncode for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpa
     }
 }
 
+impl SseEncode for StreamSink<crate::api::sync::ComputerState, flutter_rust_bridge::for_generated::SseCodec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
+    }
+}
+
 impl SseEncode for StreamSink<crate::api::sync::PhoneState, flutter_rust_bridge::for_generated::SseCodec> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -5744,6 +6320,61 @@ impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_u8(self as _).unwrap();
+    }
+}
+
+impl SseEncode for crate::api::sync::ComputerLink {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::sync::ComputerLink::Off => 0,
+                crate::api::sync::ComputerLink::Searching => 1,
+                crate::api::sync::ComputerLink::Connected => 2,
+                crate::api::sync::ComputerLink::TooOld => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::sync::ComputerPlayer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.playing, serializer);
+        <bool>::sse_encode(self.moving, serializer);
+        <i64>::sse_encode(self.position_ms, serializer);
+        <Option<crate::api::sync::ComputerSong>>::sse_encode(self.song, serializer);
+        <f64>::sse_encode(self.volume, serializer);
+        <bool>::sse_encode(self.muted, serializer);
+        <bool>::sse_encode(self.shuffle, serializer);
+        <crate::api::player::PlayerRepeat>::sse_encode(self.repeat, serializer);
+    }
+}
+
+impl SseEncode for crate::api::sync::ComputerSong {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<i64>>::sse_encode(self.track_id, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.artist, serializer);
+        <Option<String>>::sse_encode(self.cover, serializer);
+        <i64>::sse_encode(self.duration_ms, serializer);
+    }
+}
+
+impl SseEncode for crate::api::sync::ComputerState {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::sync::ComputerLink>::sse_encode(self.link, serializer);
+        <bool>::sse_encode(self.picked, serializer);
+        <bool>::sse_encode(self.active, serializer);
+        <Option<crate::api::sync::ComputerPlayer>>::sse_encode(self.player, serializer);
+        <Option<String>>::sse_encode(self.notice, serializer);
+        <i64>::sse_encode(self.notice_number, serializer);
     }
 }
 
@@ -5912,6 +6543,26 @@ impl SseEncode for Option<String> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::sync::ComputerPlayer> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::sync::ComputerPlayer>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::sync::ComputerSong> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::sync::ComputerSong>::sse_encode(value, serializer);
         }
     }
 }
@@ -6133,6 +6784,7 @@ impl SseEncode for crate::api::player::PlayerUpdate {
         <Option<i64>>::sse_encode(self.queue_item, serializer);
         <bool>::sse_encode(self.queue_changed, serializer);
         <bool>::sse_encode(self.tracks_changed, serializer);
+        <Vec<String>>::sse_encode(self.phones, serializer);
         <Option<String>>::sse_encode(self.error, serializer);
     }
 }
