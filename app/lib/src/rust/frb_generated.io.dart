@@ -147,6 +147,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ComputerPlayer dco_decode_box_autoadd_computer_player(dynamic raw);
 
   @protected
+  ComputerQueue dco_decode_box_autoadd_computer_queue(dynamic raw);
+
+  @protected
   ComputerSong dco_decode_box_autoadd_computer_song(dynamic raw);
 
   @protected
@@ -198,6 +201,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ComputerPlayer dco_decode_computer_player(dynamic raw);
 
   @protected
+  ComputerQueue dco_decode_computer_queue(dynamic raw);
+
+  @protected
+  ComputerQueueItem dco_decode_computer_queue_item(dynamic raw);
+
+  @protected
   ComputerSong dco_decode_computer_song(dynamic raw);
 
   @protected
@@ -235,6 +244,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<bool> dco_decode_list_bool(dynamic raw);
+
+  @protected
+  List<ComputerQueueItem> dco_decode_list_computer_queue_item(dynamic raw);
 
   @protected
   List<PairedPhone> dco_decode_list_paired_phone(dynamic raw);
@@ -280,6 +292,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ComputerPlayer? dco_decode_opt_box_autoadd_computer_player(dynamic raw);
+
+  @protected
+  ComputerQueue? dco_decode_opt_box_autoadd_computer_queue(dynamic raw);
 
   @protected
   ComputerSong? dco_decode_opt_box_autoadd_computer_song(dynamic raw);
@@ -553,6 +568,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ComputerPlayer sse_decode_box_autoadd_computer_player(SseDeserializer deserializer);
 
   @protected
+  ComputerQueue sse_decode_box_autoadd_computer_queue(SseDeserializer deserializer);
+
+  @protected
   ComputerSong sse_decode_box_autoadd_computer_song(SseDeserializer deserializer);
 
   @protected
@@ -604,6 +622,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ComputerPlayer sse_decode_computer_player(SseDeserializer deserializer);
 
   @protected
+  ComputerQueue sse_decode_computer_queue(SseDeserializer deserializer);
+
+  @protected
+  ComputerQueueItem sse_decode_computer_queue_item(SseDeserializer deserializer);
+
+  @protected
   ComputerSong sse_decode_computer_song(SseDeserializer deserializer);
 
   @protected
@@ -641,6 +665,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<bool> sse_decode_list_bool(SseDeserializer deserializer);
+
+  @protected
+  List<ComputerQueueItem> sse_decode_list_computer_queue_item(SseDeserializer deserializer);
 
   @protected
   List<PairedPhone> sse_decode_list_paired_phone(SseDeserializer deserializer);
@@ -686,6 +713,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ComputerPlayer? sse_decode_opt_box_autoadd_computer_player(SseDeserializer deserializer);
+
+  @protected
+  ComputerQueue? sse_decode_opt_box_autoadd_computer_queue(SseDeserializer deserializer);
 
   @protected
   ComputerSong? sse_decode_opt_box_autoadd_computer_song(SseDeserializer deserializer);
@@ -976,6 +1006,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_computer_player(ComputerPlayer self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_computer_queue(ComputerQueue self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_computer_song(ComputerSong self, SseSerializer serializer);
 
   @protected
@@ -1027,6 +1060,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_computer_player(ComputerPlayer self, SseSerializer serializer);
 
   @protected
+  void sse_encode_computer_queue(ComputerQueue self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_computer_queue_item(ComputerQueueItem self, SseSerializer serializer);
+
+  @protected
   void sse_encode_computer_song(ComputerSong self, SseSerializer serializer);
 
   @protected
@@ -1064,6 +1103,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_bool(List<bool> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_computer_queue_item(List<ComputerQueueItem> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_paired_phone(List<PairedPhone> self, SseSerializer serializer);
@@ -1109,6 +1151,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_computer_player(ComputerPlayer? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_computer_queue(ComputerQueue? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_computer_song(ComputerSong? self, SseSerializer serializer);

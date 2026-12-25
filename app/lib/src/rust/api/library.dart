@@ -80,6 +80,10 @@ abstract class MusicLibrary implements RustOpaqueInterface {
   /// Asks the paired computer if the song is only there, which can take seconds.
   Future<SongLyrics?> lyrics({required PlatformInt64 track});
 
+  /// The song and up to `count` that go well with it, all of them on this device. Empty if the song is
+  /// not.
+  Future<Int64List> mix({required PlatformInt64 track, required int count});
+
   /// Moves items in front of the item `before`, or to the end.
   Future<void> movePlaylistItems({
     required PlatformInt64 playlist,

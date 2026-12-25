@@ -273,6 +273,38 @@ void main() {
     expect(find.byType(LyricsView), findsOneWidget);
     await tester.tap(find.text('Lyrics'));
     await tester.pumpAndSettle();
+
+    // What comes next on the computer, and changing it from here.
+    List<String> upNext() => [for (final item in player.computerQueue!.items) item.title];
+    await tester.tap(find.text('Up next'));
+    await waitFor(tester, 'the queue', () => upNext().length == 1);
+    expect(upNext(), ['Charlie']);
+    expect(player.source, 'Library');
+    expect(desktop.queueInfo.source, 'Library');
+    await tester.runAsync(() => player.addToQueue(model.ids, next: true));
+    await waitFor(tester, 'more songs', () => upNext().length == 4);
+    expect(upNext(), ['Alpha', 'Bravo', 'Charlie', 'Charlie']);
+    final [alpha, bravo, _, last] = player.computerQueue!.items;
+    await tester.runAsync(() => player.moveOnComputer(alpha.item, after: bravo.item));
+    expect(upNext(), ['Bravo', 'Alpha', 'Charlie', 'Charlie']);
+    await waitFor(tester, 'the move', () => desktop.queue[2] == bravo.item);
+    await tester.tap(find.byTooltip('Options for Alpha').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove from the queue'));
+    await waitFor(tester, 'the removal', () => !desktop.queue.contains(alpha.item));
+    await waitFor(tester, 'the removal here', () => upNext().length == 3);
+    await tester.runAsync(() => player.jumpOnComputer(last.item));
+    await waitFor(tester, 'the jump to the last', () => player.title == 'Charlie');
+    await waitFor(tester, 'nothing more', () => upNext().isEmpty);
+
+    // A mix goes on with songs like the first one.
+    await tester.runAsync(() => player.startMix(model.row(1)!));
+    await waitFor(tester, 'the mix', () => player.title == 'Bravo' && upNext().length == 2);
+    expect(player.computerQueue!.own, 0);
+    expect(player.source, 'Mix from Bravo');
+    expect(shows('Autoplay'), isTrue);
+    await tester.tap(find.text('Up next'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Shuffle is off'));
     await waitFor(tester, 'shuffle', () => desktop.shuffle);
     await tester.tap(find.byTooltip('Shuffle is on'));
@@ -363,8 +395,9 @@ void main() {
     expect(desktop.playing, isFalse);
     playerCalls.clear();
     await tester.runAsync(() => player.playFrom(model, 1));
-    // The list is there already.
-    expect(playerCalls.single.arguments, 0);
+    final queue = playerCalls.single.arguments as Map;
+    expect(queue['titles'], ['Bravo', 'Delta']);
+    expect(queue['index'], 0);
 
     // Picking the computer moves the music over, at the same position.
     androidEvents!.success({

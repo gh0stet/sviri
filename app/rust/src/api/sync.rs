@@ -10,7 +10,7 @@ use music_sync::{Activity, DownloadProgress, Error, Phone, PhoneStatus, Problem,
 use qrcodegen::{QrCode, QrCodeEcc};
 
 use super::library::MusicLibrary;
-use super::player::{DesktopPlayer, PlayerRepeat};
+use super::player::{DesktopPlayer, MixFilter, PlayerRepeat};
 use crate::frb_generated::StreamSink;
 
 /// A paired phone.
@@ -239,6 +239,31 @@ pub struct ComputerSong {
     pub duration_ms: i64,
 }
 
+/// What comes after the current song of the computer.
+pub struct ComputerQueue {
+    /// The next ones. There can be more behind them.
+    pub items: Vec<ComputerQueueItem>,
+    pub more: u32,
+    /// How many of `items` are the user's own. The ones behind them are from autoplay.
+    pub own: u32,
+    /// What the queue was started from. Can be empty.
+    pub source: String,
+    /// It was started from the single song that `source` names.
+    pub mix: bool,
+    pub filter: MixFilter,
+    /// The genre or folder that [`MixFilter::Similar`] stands for. Empty if not known.
+    pub topic: String,
+}
+
+pub struct ComputerQueueItem {
+    pub item: i64,
+    /// Id in the library of this phone, if it is in there.
+    pub track_id: Option<i64>,
+    pub title: String,
+    pub artist: String,
+    pub duration_ms: i64,
+}
+
 /// The phone as the remote control of the computer.
 pub struct ComputerState {
     pub link: ComputerLink,
@@ -248,6 +273,8 @@ pub struct ComputerState {
     /// moment ago.
     pub active: bool,
     pub player: Option<ComputerPlayer>,
+    /// Changes with [`PhoneSync::computer_queue`]. 0 if there is none.
+    pub queue_version: i64,
     /// Something for the user to read. The number is another one each time.
     pub notice: Option<String>,
     pub notice_number: i64,
@@ -299,9 +326,18 @@ impl PhoneSync {
 
     /// Plays songs of this phone's list on the computer, wherever they are, and picks it.
     /// `moved_at_ms` is the position if this phone was already playing them.
-    pub fn start_on_computer(&self, ids: Vec<i64>, index: u32, moved_at_ms: Option<i64>) -> Result<()> {
+    /// `source` is what they are from, such as the name of an album. With `mix` it is a single song,
+    /// and the computer goes on with songs like it.
+    pub fn start_on_computer(
+        &self,
+        ids: Vec<i64>,
+        index: u32,
+        moved_at_ms: Option<i64>,
+        source: String,
+        mix: bool,
+    ) -> Result<()> {
         let moved_at = moved_at_ms.map(|ms| Duration::from_millis(ms.max(0) as u64));
-        self.remote(|remote| remote.start(&ids, index as usize, moved_at))
+        self.remote(|remote| remote.start(&ids, index as usize, moved_at, source, mix))
     }
 
     pub fn play_next_on_computer(&self, ids: Vec<i64>) -> Result<()> {
@@ -370,6 +406,68 @@ impl PhoneSync {
             PlayerRepeat::One => control::Repeat::One,
         };
         self.remote(|remote| remote.send(Command::SetRepeat { repeat }))
+    }
+
+    /// Null if the app on the computer is too old to say.
+    #[frb(sync)]
+    pub fn computer_queue(&self) -> Option<ComputerQueue> {
+        let queue = self.phone.remote().state().queue?;
+        let view = &queue.view;
+        let items = view.items.iter().zip(&queue.tracks).map(|(item, track)| ComputerQueueItem {
+            item: item.item,
+            track_id: *track,
+            title: item.song.title.clone(),
+            artist: item.song.artist.clone(),
+            duration_ms: item.song.duration_ms,
+        });
+        Some(ComputerQueue {
+            items: items.collect(),
+            more: view.more as u32,
+            own: view.own as u32,
+            source: view.source.clone(),
+            mix: view.mix,
+            filter: match view.filter {
+                control::MixFilter::All => MixFilter::All,
+                control::MixFilter::Favourites => MixFilter::Favourites,
+                control::MixFilter::RarelyPlayed => MixFilter::RarelyPlayed,
+                control::MixFilter::Similar => MixFilter::Similar,
+            },
+            topic: view.topic.clone(),
+        })
+    }
+
+    #[frb(sync)]
+    pub fn computer_jump_to(&self, item: i64) -> Result<()> {
+        self.remote(|remote| remote.send(Command::JumpTo { item }))
+    }
+
+    #[frb(sync)]
+    pub fn computer_remove(&self, item: i64) -> Result<()> {
+        self.remote(|remote| remote.send(Command::Remove { item }))
+    }
+
+    /// Puts an item behind another one, or right behind the current song if there is none.
+    #[frb(sync)]
+    pub fn computer_move(&self, item: i64, after: Option<i64>) -> Result<()> {
+        self.remote(|remote| {
+            let current = remote.state().status.and_then(|status| status.item);
+            match after.or(current) {
+                Some(after) => remote.send(Command::Move { item, after }),
+                None => Ok(()),
+            }
+        })
+    }
+
+    /// Lets autoplay on the computer pick again.
+    #[frb(sync)]
+    pub fn computer_mix_filter(&self, filter: MixFilter) -> Result<()> {
+        let filter = match filter {
+            MixFilter::All => control::MixFilter::All,
+            MixFilter::Favourites => control::MixFilter::Favourites,
+            MixFilter::RarelyPlayed => control::MixFilter::RarelyPlayed,
+            MixFilter::Similar => control::MixFilter::Similar,
+        };
+        self.remote(|remote| remote.send(Command::SetMixFilter { filter }))
     }
 
     fn remote(&self, action: impl FnOnce(&control::Remote) -> music_sync::Result<()>) -> Result<()> {
@@ -497,6 +595,7 @@ fn computer_state(library: &Library, state: RemoteState) -> ComputerState {
         },
         picked: state.output == Output::Computer,
         active: state.active,
+        queue_version: state.queue.map_or(0, |queue| queue.version),
         player: state.status.map(|status| ComputerPlayer {
             playing: status.playing,
             moving: status.moving,

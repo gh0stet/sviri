@@ -8,7 +8,8 @@ import 'android_player.dart';
 import 'library_model.dart';
 import 'phone_link.dart';
 import 'player.dart';
-import 'rust/api/player.dart' show Levelling, PlayerRepeat;
+import 'rust/api/player.dart' show Levelling, MixFilter, PlayerRepeat;
+import 'rust/api/library.dart' show TrackPlace, TrackRow;
 import 'rust/api/sync.dart';
 import 'rust/api/tags.dart';
 
@@ -61,9 +62,6 @@ class PhonePlayer extends Player {
   /// Asks the user what to do about a song that was tapped but cannot play on this phone.
   Stream<OnlyThere> get questions => _questions.stream;
 
-  /// What this phone last started on the computer.
-  Int64List _sent = Int64List(0);
-
   /// The song that moves here from the computer as soon as it is downloaded.
   int? _awaited;
 
@@ -82,6 +80,44 @@ class PhonePlayer extends Player {
     ComputerState(active: true, :final player?) when player.song != null => player,
     _ => null,
   };
+
+  /// What comes next on the computer. Null if this does not control it, or if Sviri there is too old to
+  /// say.
+  ComputerQueue? get computerQueue {
+    final version = _state?.queueVersion ?? 0;
+    if (computer == null || version == 0) return null;
+    if (version != _queueVersion) {
+      _queueVersion = version;
+      _queue = _sync.computerQueue();
+    }
+    return _queue;
+  }
+
+  ComputerQueue? _queue;
+  int _queueVersion = 0;
+
+  /// What the computer plays and what comes after it, as far as this phone knows the songs.
+  Int64List get _computerSongs => Int64List.fromList([
+    ?computer?.song?.trackId,
+    for (final item in computerQueue?.items ?? const <ComputerQueueItem>[]) ?item.trackId,
+  ]);
+
+  Future<void> jumpOnComputer(int item) => _changeQueue(() => _sync.computerJumpTo(item: item));
+  Future<void> removeOnComputer(int item) => _changeQueue(() => _sync.computerRemove(item: item));
+
+  /// Puts an item behind the one that is [after], or first if that is null.
+  Future<void> moveOnComputer(int item, {int? after}) =>
+      _changeQueue(() => _sync.computerMove(item: item, after: after));
+
+  /// Shows the effect right away. The next update comes a moment later, and a song that was just dropped
+  /// would jump back until then.
+  Future<void> _changeQueue(void Function() change) => _attempt(() {
+    change();
+    _queue = _sync.computerQueue();
+    notifyListeners();
+  });
+  Future<void> setComputerMix(MixFilter filter) =>
+      _attempt(() => _sync.computerMixFilter(filter: filter));
 
   @override
   bool get playing => computer?.playing ?? here.playing;
@@ -159,7 +195,7 @@ class PhonePlayer extends Player {
   Future<void> _play(Int64List ids, int index, String source) async {
     final onlyThere = _link.isElsewhere(ids.inner[index]);
     final connected = computerLink == ComputerLink.connected;
-    if (connected && computerPicked) return _startOnComputer(ids, index);
+    if (connected && computerPicked) return _startOnComputer(ids, index, source: source);
     if (connected && onlyThere) {
       final song = ids.inner[index];
       return _questions.add(
@@ -168,7 +204,7 @@ class PhonePlayer extends Player {
               here.library.rows(ids: Int64List.fromList([song])).firstOrNull?.title ?? 'This song',
           track: song,
           rest: await _behind(ids, index),
-          start: () => _attempt(() => _startOnComputer(ids, index)),
+          start: () => _attempt(() => _startOnComputer(ids, index, source: source)),
         ),
       );
     }
@@ -198,13 +234,44 @@ class PhonePlayer extends Player {
     await _play(Int64List.fromList([...ids.inner]..shuffle()), 0, source);
   });
 
+  /// Plays a song, and then others like it.
+  Future<void> startMix(TrackRow song) => _attempt(() async {
+    if (playsOnComputer) {
+      final ids = Int64List.fromList([song.id]);
+      return _startOnComputer(ids, 0, source: song.title, mix: true);
+    }
+    final mix = await here.library.mix(track: song.id, count: _mixLength);
+    if (mix.isEmpty) {
+      return _tell(
+        song.place == TrackPlace.computer || song.place == TrackPlace.waiting
+            ? 'This song is only on $computerName, which cannot be reached now.'
+            : 'There are no other songs on this phone to mix it with.',
+      );
+    }
+    await here.playSongs(mix, 0, source: 'Mix from ${song.title}');
+  });
+
+  /// About three hours.
+  static const _mixLength = 50;
+
   Future<bool> _someHere(Int64List ids) async =>
       (await here.library.playableOffline(ids: ids)).isNotEmpty;
 
-  Future<void> _startOnComputer(Int64List ids, int index, {int? movedAtMs}) async {
+  Future<void> _startOnComputer(
+    Int64List ids,
+    int index, {
+    required String source,
+    bool mix = false,
+    int? movedAtMs,
+  }) async {
     _awaited = null;
-    _sent = ids;
-    await _sync.startOnComputer(ids: ids, index: index, movedAtMs: movedAtMs);
+    await _sync.startOnComputer(
+      ids: ids,
+      index: index,
+      movedAtMs: movedAtMs,
+      source: source,
+      mix: mix,
+    );
     if (here.playing) await here.pause();
   }
 
@@ -213,7 +280,12 @@ class PhonePlayer extends Player {
     if (here.playing && computerLink == ComputerLink.connected) {
       final queue = await here.queue();
       if (queue != null) {
-        return _startOnComputer(queue.ids, queue.index, movedAtMs: queue.positionMs);
+        return _startOnComputer(
+          queue.ids,
+          queue.index,
+          movedAtMs: queue.positionMs,
+          source: here.source,
+        );
       }
     }
     _awaited = null;
@@ -229,26 +301,24 @@ class PhonePlayer extends Player {
       return null;
     }
     final track = playing.song!.trackId;
-    final list = track != null && _sent.inner.contains(track)
-        ? _sent
-        : Int64List.fromList([?track]);
-    final index = track == null ? 0 : list.inner.indexOf(track);
     if (track != null && await _isHere(track)) {
-      await _attempt(() => _moveHere(list, index));
+      await _attempt(_moveHere);
       return null;
     }
-    return OnlyThere(title: playing.song!.title, track: track, rest: await _behind(list, index));
+    final rest = await _behind(_computerSongs, track == null ? -1 : 0);
+    return OnlyThere(title: playing.song!.title, track: track, rest: rest);
   }
 
   Future<bool> _isHere(int track) async =>
       (await here.library.playableOffline(ids: Int64List.fromList([track]))).isNotEmpty;
 
-  Future<void> _moveHere(Int64List list, int index) async {
+  Future<void> _moveHere() async {
     final playing = computer;
     if (playing == null) return;
     await here.playSongs(
-      list,
-      index,
+      _computerSongs,
+      0,
+      source: source,
       movedAt: (positionMs: position.inMilliseconds, playing: playing.playing),
     );
     if (playing.playing) _sync.computerToggle();
@@ -287,12 +357,8 @@ class PhonePlayer extends Player {
     final track = _awaited;
     if (track == null || !await _isHere(track) || _awaited != track) return;
     _awaited = null;
-    final song = Int64List.fromList([track]);
-    if (_fromTap) return _attempt(() => here.playSongs(song, 0));
-    if (computer?.song!.trackId == track) {
-      final list = _sent.inner.contains(track) ? _sent : song;
-      return _attempt(() => _moveHere(list, list.inner.indexOf(track)));
-    }
+    if (_fromTap) return _attempt(() => here.playSongs(Int64List.fromList([track]), 0));
+    if (computer?.song!.trackId == track) return _attempt(_moveHere);
     // It took longer than the song.
     _tell('The song is on this phone now. $computerName already plays the next one.');
   }
@@ -349,7 +415,12 @@ class PhonePlayer extends Player {
   Future<void> finishEdits(Int64List tracks) => here.finishEdits(tracks);
 
   /// What the queue was started from. Empty if that is not known.
-  String get source => computer == null ? here.source : '';
+  String get source => computer == null
+      ? here.source
+      : switch (computerQueue) {
+          ComputerQueue(mix: true, :final source) => 'Mix from $source',
+          final queue => queue?.source ?? '',
+        };
 
   /// Of the device that plays, 0 to 100.
   double get volume => switch (computer) {
