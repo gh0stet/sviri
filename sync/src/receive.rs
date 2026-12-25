@@ -173,7 +173,9 @@ pub async fn finish(
             return Ok(Json(Finished { track }));
         }
         let mut hasher = blake3::Hasher::new();
-        let file = std::fs::File::open(&partial).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+        // Windows only flushes a file that is open for writing.
+        let file = std::fs::OpenOptions::new().read(true).write(true).open(&partial);
+        let file = file.map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
         file.sync_all().map_err(disk)?;
         hasher.update_reader(&file).map_err(disk)?;
         drop(file);

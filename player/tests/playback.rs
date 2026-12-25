@@ -597,13 +597,18 @@ fn songs_can_come_from_the_app_instead_of_a_file() {
             _ => return Err(std::io::ErrorKind::NotFound.into()),
         };
         let data = std::fs::read(folder.join(name))?;
-        let arrived = if all { data.len() } else { data.len() / 20 };
+        // 10 seconds. FFmpeg 8 looks at the first 5 of a WAV file before it plays.
+        let arrived = if all { data.len() } else { data.len() / 6 };
         Ok(Box::new(Arriving { data: std::io::Cursor::new(data), arrived, cancelled: Default::default() }))
     });
     let library = std::env::var_os("MUSIC_PLAYER_LIBMPV").map(PathBuf::from);
     let mpv_options = vec![("ao".into(), "null".into())];
     let config = Config { library, mpv_options, streams: Some(open), ..Default::default() };
-    let Ok((player, events)) = Player::new(config) else { return };
+    let required = config.library.is_some();
+    let (player, events) = match Player::new(config) {
+        Err(Error::Library { .. }) if !required => return,
+        started => started.unwrap(),
+    };
     let rig = Rig { player, events };
     let stream = |name: &str| PathBuf::from(format!("{STREAM_PREFIX}{name}"));
 
