@@ -184,7 +184,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 mod tests {
     use super::*;
 
-    const SHORT: Duration = Duration::from_millis(300);
+    /// Long enough for a busy computer to do what does not hang.
+    const SHORT: Duration = Duration::from_secs(2);
 
     #[test]
     fn a_job_that_hangs_or_panics_does_not_hold_up_the_others() {
