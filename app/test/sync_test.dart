@@ -266,15 +266,26 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
+    // The song cannot go on here, because this phone does not have it. It plays on, and the app says
+    // why.
+    Future<void> pickThisPhone() async {
+      await tester.tap(find.byTooltip('Choose where to play'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('This phone'));
+    }
+
+    await pickThisPhone();
+    await waitFor(tester, 'the reason', () => shows('Bravo is not on this phone'));
+    expect(desktop.playing && player.playsOnComputer, isTrue);
+    await tester.tap(find.textContaining('Keep playing on'));
+    await tester.pumpAndSettle();
+    expect(desktop.playing && player.playsOnComputer, isTrue);
+
     // Download one song and see only what is on the phone.
     await tester.tap(find.byTooltip('Options for Bravo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download to this phone'));
-    await waitFor(
-      tester,
-      'the download',
-      () => model.row(1)?.place == TrackPlace.downloaded,
-    );
+    await waitFor(tester, 'the download', () => model.row(1)?.place == TrackPlace.downloaded);
     expect(platformCalls, contains('keepDownloading'));
     await tester.tap(find.text('On this phone'));
     await waitFor(tester, 'the shorter list', () => model.length == 1);
@@ -312,17 +323,31 @@ void main() {
     expect(desktop.trackId, isNull);
     expect(player.trackId, model.ids.inner[3]);
 
-    // With this phone picked, songs that are here play here. The computer goes on.
-    await tester.tap(find.byTooltip('Choose where to play'));
+    // What it plays goes on here at the same position, if the song is here. The computer goes quiet.
+    await tester.runAsync(() => player.playFrom(model, 1));
+    await waitFor(tester, 'the downloaded song', () => player.title == 'Bravo' && desktop.playing);
+    await tester.runAsync(() => player.seek(const Duration(seconds: 30)));
+    await waitFor(tester, 'the jump here', () => player.position.inSeconds >= 30);
+    playerCalls.clear();
+    await pickThisPhone();
+    await waitFor(tester, 'the choice', () => player.computer == null && !desktop.playing);
+    final moved = playerCalls.firstWhere((call) => call.method == 'setQueue').arguments as Map;
+    expect(moved['titles'], ['Bravo', 'Delta']);
+    expect(moved['positionMs'], greaterThanOrEqualTo(30000));
+    expect(moved['playing'], isTrue);
+
+    // A song that is not here does not start anywhere without asking.
+    await tester.tap(find.text('Alpha'));
+    await waitFor(tester, 'the question', () => shows('Alpha is not on this phone'));
+    expect(shows('you chose to play on this phone'), isTrue);
+    expect(shows('Download and play here'), isTrue);
+    await tester.tapAt(const Offset(200, 10));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('This phone'));
-    await tester.pumpAndSettle();
-    await waitFor(tester, 'the choice', () => player.computer == null);
+    expect(desktop.playing, isFalse);
     playerCalls.clear();
     await tester.runAsync(() => player.playFrom(model, 1));
-    final queue = playerCalls.single.arguments as Map;
-    expect(queue['titles'], ['Bravo', 'Delta']);
-    expect(queue['index'], 0);
+    // The list is there already.
+    expect(playerCalls.single.arguments, 0);
 
     // Picking the computer moves the music over, at the same position.
     androidEvents!.success({
@@ -348,7 +373,7 @@ void main() {
     await waitFor(
       tester,
       'the music there',
-      () => desktop.title == 'Bravo' && desktop.position.inSeconds >= 20,
+      () => desktop.playing && desktop.title == 'Bravo' && desktop.position.inSeconds ~/ 10 == 2,
     );
     expect(desktop.queueInfo.own, 2);
     expect(playerCalls.last.method, 'pause');

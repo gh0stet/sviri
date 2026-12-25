@@ -39,6 +39,7 @@ void main() {
   late Directory dir;
   late HttpServer server;
   var installer = '';
+  var status = HttpStatus.ok;
   final requests = <HttpRequest>[];
   var quits = 0;
 
@@ -64,6 +65,7 @@ void main() {
       requests.add(request);
       final body = request.uri.path == '/notice.json' ? _notice : installer;
       request.response
+        ..statusCode = status
         ..add(utf8.encode(body))
         ..close();
     });
@@ -72,6 +74,7 @@ void main() {
   setUp(() {
     HttpOverrides.global = _LocalServer(server.port);
     requests.clear();
+    status = HttpStatus.ok;
   });
 
   tearDownAll(() async {
@@ -115,6 +118,14 @@ void main() {
       expect(it.release, isNull);
       it.dispose();
     }
+  });
+
+  test('says in plain words that there is no version yet', () async {
+    status = HttpStatus.notFound;
+    final it = updater();
+    await it.check();
+    expect(it.error, 'Could not check for updates: nothing is published there yet');
+    it.dispose();
   });
 
   test('refuses a notice that others have signed', () async {

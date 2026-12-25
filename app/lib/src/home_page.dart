@@ -11,6 +11,7 @@ import 'phone/first_start.dart';
 import 'phone/folders_tab.dart';
 import 'phone/home_tab.dart';
 import 'phone/library_tab.dart';
+import 'phone/only_there.dart';
 import 'phone/phone_app.dart';
 import 'phone/phone_theme.dart';
 import 'phone/playlists_tab.dart';
@@ -52,6 +53,7 @@ class _HomePageState extends State<HomePage> {
     onScrollTest: _scrollTest,
   )..context = context;
   late final StreamSubscription<String> _notices;
+  late final StreamSubscription<OnlyThere> _questions;
 
   /// A tab is built when it is first shown.
   final _seen = {PhoneTab.home};
@@ -65,6 +67,9 @@ class _HomePageState extends State<HomePage> {
     _notices = widget.player.notices.listen((text) {
       if (mounted) notify(context, text);
     });
+    _questions = widget.player.questions.listen((song) {
+      if (mounted) unawaited(showOnlyThere(context, widget.player, song));
+    });
     _app.tab.addListener(_onTab);
     model.addListener(_onModel);
     unawaited(model.loadPlaylists());
@@ -75,6 +80,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     unawaited(_notices.cancel());
+    unawaited(_questions.cancel());
     model.removeListener(_onModel);
     _app.dispose();
     _scroll.dispose();

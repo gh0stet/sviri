@@ -27,7 +27,7 @@ class FirstStart extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset('assets/logo.png', height: 72, semanticLabel: 'Sviri'),
+                    Image.asset('assets/logo_large.png', height: 68, semanticLabel: 'Sviri'),
                     const SizedBox(height: 44),
                     const Text(
                       'Your music,\non both devices.',

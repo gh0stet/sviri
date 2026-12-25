@@ -52,6 +52,7 @@ ThemeData phoneTheme(Brightness brightness) {
       dragHandleColor: colors.outline,
       dragHandleSize: const Size(40, 4),
     ),
+    popupMenuTheme: base.popupMenuTheme.copyWith(iconColor: colors.primary),
     dialogTheme: DialogThemeData(
       backgroundColor: colors.surfaceContainerHigh,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),

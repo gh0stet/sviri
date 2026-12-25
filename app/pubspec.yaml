@@ -35,6 +35,8 @@ flutter:
     - licenses/onest.txt
   assets:
     - assets/logo.png
+    # For the first screen of the phone app.
+    - assets/logo_large.png
   fonts:
     # Variable, so this one file has every weight.
     - family: Onest

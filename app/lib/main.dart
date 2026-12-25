@@ -119,7 +119,7 @@ class MusicApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: settings ?? const AlwaysStoppedAnimation(null),
       builder: (context, _) => MaterialApp(
-        title: 'Music',
+        title: 'Sviri',
         theme: _light,
         darkTheme: _dark,
         themeMode: settings?.get(themeSetting) ?? themeSetting.standard,
@@ -140,7 +140,6 @@ class _SystemBars extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final icons = theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark;
-    final bottom = MediaQuery.viewPaddingOf(context).bottom;
     return AnnotatedRegion(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -149,22 +148,7 @@ class _SystemBars extends StatelessWidget {
         systemNavigationBarIconBrightness: icons,
         systemNavigationBarContrastEnforced: false,
       ),
-      child: Stack(
-        children: [
-          child,
-          // Behind the three buttons. The line for gestures is lower and needs nothing.
-          if (bottom >= 40)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: bottom,
-              child: IgnorePointer(
-                child: ColoredBox(color: theme.colorScheme.surface.withValues(alpha: 0.8)),
-              ),
-            ),
-        ],
-      ),
+      child: child,
     );
   }
 }
@@ -179,7 +163,7 @@ class StartupError extends StatelessWidget {
     body: Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: SelectableText('Music could not start.\n\n$error', textAlign: TextAlign.center),
+        child: SelectableText('Sviri could not start.\n\n$error', textAlign: TextAlign.center),
       ),
     ),
   );

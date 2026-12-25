@@ -111,6 +111,8 @@ class MainActivity : FlutterActivity() {
                     index = call.argument("index")!!,
                     source = call.argument<String>("source").orEmpty(),
                     unshuffled = call.argument("unshuffled"),
+                    positionMs = call.argument<Number>("positionMs")?.toLong() ?: 0,
+                    playing = call.argument("playing") ?: true,
                 )
             }
             "changeQueue" ->
