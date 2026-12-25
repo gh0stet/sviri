@@ -24,8 +24,8 @@ import androidx.media3.session.MediaSessionService
 import org.json.JSONObject
 
 /**
- * Owns the player and the queue, so music keeps going when the app is swiped away or the screen is
- * off. Media3 adds the notification, the lock-screen controls and the headset buttons. While the
+ * Owns the player and the queue, so music keeps going in the background and when the screen is off.
+ * It stops when the app is swiped away. Media3 adds the notification, the lock-screen controls and the headset buttons. While the
  * phone is the remote control of the computer, those are for the computer's player.
  */
 @OptIn(UnstableApi::class)
@@ -43,6 +43,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var remote: RemotePlayer
     private lateinit var stayAwake: StayAwake
     private val main = Handler(Looper.getMainLooper())
+    val lastQueue by lazy { LastQueue(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -94,10 +95,10 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    /** Gives the lock screen, the notification and the keys to the player that the app shows. */
     /** Whether the controls on this phone are for the computer now. */
     val controlsComputer get() = session.player === remote
 
+    /** Gives the lock screen, the notification and the keys to the player that the app shows. */
     private fun onRemote(state: RemoteState) {
         stayAwake.set(state.awake)
         if (state.active) {
@@ -117,6 +118,16 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+
+    /**
+     * The user swiped the app away. What the computer plays goes on there, but the controls for it go
+     * away as well.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        player.pause()
+        lastQueue.save(queue)
+        stopSelf()
+    }
 
     override fun onDestroy() {
         instance = null

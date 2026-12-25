@@ -25,6 +25,9 @@ abstract final class Platform {
   static Future<bool> requestAudioPermission() async =>
       (await channel.invokeMethod<bool>('requestAudioPermission'))!;
 
+  /// Opens what the user has allowed this app, in the settings of the system. Android only.
+  static Future<void> openAppSettings() => channel.invokeMethod('openAppSettings');
+
   /// Every song in the system media index. Android only.
   static Future<List<String>> audioFiles() async =>
       (await channel.invokeListMethod<String>('audioFiles'))!;

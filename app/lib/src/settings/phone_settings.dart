@@ -19,9 +19,10 @@ List<Widget> phoneSettings({
   required PhonePlayer player,
   required PhoneLink link,
   required VoidCallback onSync,
+  required VoidCallback onFindMusic,
   required Future<void> Function() onScrollTest,
 }) => [
-  _MusicGroup(model: model, link: link, onSync: onSync),
+  _MusicGroup(model: model, link: link, onSync: onSync, onFindMusic: onFindMusic),
   PlaybackGroup(player: player.here),
   AppearanceGroup(settings: settings),
   StorageGroup(
@@ -38,11 +39,17 @@ List<Widget> phoneSettings({
 
 /// Where the songs come from.
 class _MusicGroup extends StatelessWidget {
-  const _MusicGroup({required this.model, required this.link, required this.onSync});
+  const _MusicGroup({
+    required this.model,
+    required this.link,
+    required this.onSync,
+    required this.onFindMusic,
+  });
 
   final LibraryModel model;
   final PhoneLink link;
   final VoidCallback onSync;
+  final VoidCallback onFindMusic;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -60,10 +67,16 @@ class _MusicGroup extends StatelessWidget {
         ListTile(
           leading: const Icon(Icons.music_note_outlined),
           title: const Text('Look for new songs on this phone'),
+          trailing: model.busy
+              ? const SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                )
+              : null,
           subtitle: Text(
             model.status ?? model.message ?? 'Also notices songs that were changed or deleted',
           ),
-          onTap: model.busy ? null : model.scanPhone,
+          onTap: model.busy ? null : onFindMusic,
         ),
       ],
     ),

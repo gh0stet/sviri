@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -134,6 +135,7 @@ class MainActivity : FlutterActivity() {
                     unshuffled = call.argument("unshuffled"),
                     positionMs = call.argument<Number>("positionMs")?.toLong() ?: 0,
                     playing = call.argument("playing") ?: true,
+                    ready = call.argument("ready") ?: true,
                 )
             }
             "changeQueue" ->
@@ -151,6 +153,7 @@ class MainActivity : FlutterActivity() {
             "setLevelling" -> service.levelling.mode = call.arguments as String
             "jumpTo" -> service.queue.jumpTo(call.arguments as Int)
             "queue" -> return@withService result.success(service.queue.current())
+            "lastQueue" -> return@withService result.success(service.lastQueue.read())
             "toggle" -> service.toggle()
             "pause" -> service.player.pause()
             "next" -> service.queue.next()
@@ -175,6 +178,12 @@ class MainActivity : FlutterActivity() {
 
     private fun onPlatformCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "openAppSettings" -> {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+                )
+                result.success(null)
+            }
             "dataDir" -> result.success(filesDir.path)
             "requestAudioPermission" -> requestAudioPermission(result)
             "audioFiles" -> inBackground(result) { songs.paths() }

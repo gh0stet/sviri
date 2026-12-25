@@ -143,11 +143,19 @@ class PhoneApp {
           player: player,
           link: link,
           onSync: openSync,
+          onFindMusic: findMusic,
           onScrollTest: onScrollTest,
         ),
       ),
     ),
   );
+
+  /// Looks for songs on this phone. If there are none, the library says so.
+  Future<void> findMusic() async {
+    final found = await model.scanPhone();
+    if (found == null || found == 0 || !context.mounted) return;
+    notify(context, 'Found ${countSongs(found)} on this phone');
+  }
 
   void openSync({String? code}) => unawaited(_openOver(SyncPage(link: link, code: code)));
 

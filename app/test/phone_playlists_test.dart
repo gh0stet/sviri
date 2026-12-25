@@ -55,6 +55,8 @@ void main() {
 
   /// What the user answers when Android asks whether songs may be changed.
   late bool mayWrite;
+  bool mayRead = true;
+  List<String> audioFiles = [];
   late MockStreamHandlerEventSink events;
 
   setUpAll(() async {
@@ -79,6 +81,7 @@ void main() {
     WidgetTester tester, {
     Future<void> Function()? prepare,
     bool library_ = true,
+    bool songs = true,
   }) async {
     tester.view
       ..physicalSize = const Size(1080, 2400)
@@ -94,7 +97,7 @@ void main() {
       File('${dir.path}/Alpha.lrc')
           .writeAsStringSync('[00:01.00]First line\n[00:05.00]Second line');
       library = await MusicLibrary.open(dir: '${dir.path}/library');
-      await library.scanFiles(paths: paths).drain<void>();
+      if (songs) await library.scanFiles(paths: paths).drain<void>();
       await prepare?.call();
     });
     calls = [];
@@ -109,6 +112,8 @@ void main() {
       platformCalls.add(call);
       return switch (call.method) {
         'requestWriteAccess' => mayWrite,
+        'requestAudioPermission' => mayRead,
+        'audioFiles' => audioFiles,
         'openSong' => openFile(call.arguments as String),
         _ => null,
       };
@@ -205,6 +210,28 @@ void main() {
     expect(find.text('3 for Road trip'), findsOneWidget);
     await tap(tester, find.text('Add 3 songs to Road trip'));
   }
+
+  testWidgets('looking for songs says what comes of it', (tester) async {
+    mayRead = false;
+    audioFiles = [];
+    await start(tester, library_: false, songs: false);
+    final button = find.text('Find music on this phone');
+    await tap(tester, button);
+    expect(find.text('Sviri may not see your songs'), findsOneWidget);
+    await tap(tester, find.text('Open the Android settings'));
+    expect(platformCalls.last.method, 'openAppSettings');
+    mayRead = true;
+    await tester.tap(find.text('Look again on this phone'));
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await settle(tester);
+    expect(find.text('No songs on this phone'), findsOneWidget);
+    audioFiles = ['${dir.path}/Alpha.wav'];
+    await tester.tap(find.text('Look again on this phone'));
+    await settle(tester, until: () => model.length == 1 && !model.busy);
+    expect(find.text('Found 1 song on this phone'), findsOneWidget);
+    expect(find.text('Home'), findsWidgets);
+  });
 
   testWidgets('a playlist is made, filled, rearranged and emptied by touch', (tester) async {
     await start(tester);

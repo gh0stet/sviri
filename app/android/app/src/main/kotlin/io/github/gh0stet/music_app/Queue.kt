@@ -95,7 +95,10 @@ class Queue(private val player: Player) : Player.Listener {
         player.addListener(this)
     }
 
-    /** From [positionMs] in the song at [index]. Only gets ready if [playing] is false. */
+    /**
+     * From [positionMs] in the song at [index]. Only gets ready if [playing] is false, and not even
+     * that if [ready] is: then there is no notification before the user wants to hear something.
+     */
     fun play(
         tracks: Tracks,
         index: Int,
@@ -103,12 +106,13 @@ class Queue(private val player: Player) : Player.Listener {
         unshuffled: LongArray?,
         positionMs: Long = 0,
         playing: Boolean = true,
+        ready: Boolean = true,
     ) {
         this.tracks = tracks
         this.source = source
         this.unshuffled = unshuffled
         version++
-        load(index, positionMs, playing)
+        load(index, positionMs, playing, ready)
     }
 
     /**
@@ -185,13 +189,13 @@ class Queue(private val player: Player) : Player.Listener {
         )
     }
 
-    private fun load(index: Int, positionMs: Long = 0, playing: Boolean = true) {
+    private fun load(index: Int, positionMs: Long = 0, playing: Boolean = true, ready: Boolean = true) {
         if (index !in 0 until tracks.size) return
         start = (index - AHEAD).coerceAtLeast(0)
         val end = (index + AHEAD).coerceAtMost(tracks.size - 1)
         player.setMediaItems(tracks.items(start..end), index - start, positionMs)
         applyRepeat()
-        player.prepare()
+        if (ready) player.prepare() else player.stop()
         player.playWhenReady = playing
     }
 
