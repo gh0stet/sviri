@@ -1,5 +1,6 @@
 pub mod discover;
 pub mod firewall;
+pub mod info;
 pub mod library;
 pub mod player;
 pub mod playlists;

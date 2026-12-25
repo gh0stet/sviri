@@ -1,0 +1,23 @@
+[package]
+name = "music_lookup"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+fastrand = "2"
+music_core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+unicode-normalization = "0.1"
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls"] }
+
+# Virus scanners that look into encrypted connections put their own certificate into the store of the
+# system, and nowhere else. On Android this would need code on the Java side.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["platform-verifier"] }
+
+[dev-dependencies]
+tempfile = "3"

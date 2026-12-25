@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "app/rust", "sync", "player", "update", "firewall"]
+members = ["core", "app/rust", "sync", "player", "update", "firewall", "lookup"]
 
 [profile.release]
 lto = "thin"

@@ -16,6 +16,7 @@ mod folder;
 mod folders;
 mod in_place;
 mod index;
+mod info;
 mod lyrics;
 mod m3u;
 mod merge;
@@ -56,6 +57,7 @@ pub use edit::{CommonTags, SongTags, TagEdit};
 pub use error::{Error, Result};
 pub use folder::songs_in_folder_of;
 pub use index::{ScanProgress, ScanReport};
+pub use info::{FoundInfo, InfoFill, Lookup, MissingInfo, Wanted};
 pub use lyrics::{LyricLine, Lyrics, LyricsSource};
 pub use m3u::PlaylistImport;
 pub use merge::{ItemState, PlayState, PlaylistState, RatingState, SyncSide, UserChanges};
@@ -93,6 +95,8 @@ pub struct Library {
     art: Arc<art::ArtStore>,
     /// Backups of songs that are being edited in place.
     edits: PathBuf,
+    /// Covers that were found online and wait for the user.
+    found_covers: PathBuf,
 }
 
 impl Library {
@@ -119,6 +123,7 @@ impl Library {
             log: scan_log::ScanLog::new(dir.join("scan.log")),
             art: Arc::new(art::ArtStore::new(dir.join("covers"))),
             edits: dir.join("edits"),
+            found_covers: dir.join("found"),
         };
         // The first scan does this too, but the queue of the last session is loaded before it.
         let folders = library.find_folders(Duration::from_secs(2))?;

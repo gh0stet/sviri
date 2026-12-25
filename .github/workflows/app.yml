@@ -5,6 +5,7 @@ on:
     paths: &paths
       - app/**
       - core/**
+      - lookup/**
       - player/**
       - sync/**
       - update/**
@@ -122,7 +123,7 @@ jobs:
           cygpath -w "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter test
       # Files work differently here than on Linux.
-      - run: cargo test --no-fail-fast -p music_core -p music_sync --all-features
+      - run: cargo test --no-fail-fast -p music_core -p music_sync -p music_lookup --all-features
       - run: cargo test -p music_firewall -- --include-ignored --nocapture
       - run: flutter test integration_test -d windows
       - run: flutter build windows --release
@@ -297,10 +298,10 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy clang ninja-build libgtk-3-dev libmpv2 xvfb
       # The generated bridge code has its own formatting.
-      - run: cargo fmt --check -p music_core -p music_player -p music_sync -p music_update -p music_firewall && rustfmt --check --edition 2024 rust/src/api/*.rs rust/src/media_keys.rs rust/src/open_file.rs rust/src/session.rs rust/src/stay_awake.rs rust/src/android.rs rust/src/firewall_command.rs rust/src/autoplay.rs
+      - run: cargo fmt --check -p music_core -p music_lookup -p music_player -p music_sync -p music_update -p music_firewall && rustfmt --check --edition 2024 rust/src/api/*.rs rust/src/media_keys.rs rust/src/open_file.rs rust/src/session.rs rust/src/stay_awake.rs rust/src/android.rs rust/src/firewall_command.rs rust/src/autoplay.rs
       - run: flutter analyze
       - run: flutter test
-      - run: cargo test -p music_core -p music_sync -p music_update -p music_firewall --all-features
+      - run: cargo test -p music_core -p music_sync -p music_update -p music_firewall -p music_lookup --all-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: xvfb-run flutter test integration_test -d linux
 

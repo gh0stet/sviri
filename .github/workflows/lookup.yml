@@ -1,0 +1,33 @@
+name: Song info services
+
+# Asks MusicBrainz, the Cover Art Archive and LRCLIB for a few songs, to notice when their answers
+# change. Not part of the other tests, which must not fail because somebody else's server is down.
+on:
+  push:
+    paths:
+      - lookup/**
+      - .github/workflows/lookup.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lookup
+  cancel-in-progress: true
+
+jobs:
+  live:
+    # Windows checks certificates in its own way, and that is where the app runs.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: lookup-windows-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: lookup-windows-
+      - run: cargo test -p music_lookup --test live services -- --ignored --nocapture

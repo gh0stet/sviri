@@ -8,6 +8,7 @@ import 'src/android_player.dart';
 import 'src/desktop/desktop_page.dart';
 import 'src/desktop/desktop_player.dart';
 import 'src/desktop/desktop_sync.dart';
+import 'src/desktop/song_info.dart';
 import 'src/desktop/tray.dart';
 import 'src/desktop/updater.dart';
 import 'src/home_page.dart';
@@ -51,6 +52,7 @@ Future<Widget> openHome(
   String? file,
   String? libmpv,
   bool silent = false,
+  String? infoServer,
 }) async {
   settings ??= Settings.load(dataDir);
   final library = await MusicLibrary.open(dir: '$dataDir/library');
@@ -96,6 +98,7 @@ Future<Widget> openHome(
       onLibraryChanged: () => unawaited(showChanges()),
     ),
     settings: settings,
+    info: SongInfoFinder(settings, model: model, player: player, server: infoServer),
     tray: Tray.supported ? Tray(player, settings) : null,
     updater: Updater.supported ? Updater(settings, dataDir: dataDir) : null,
   );

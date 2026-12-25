@@ -13,6 +13,7 @@ anyhow = "1"
 flutter_rust_bridge = "=2.13.0"
 music_core = { path = "../../core", features = ["stress", "watch"] }
 music_firewall = { path = "../../firewall" }
+music_lookup = { path = "../../lookup" }
 music_player = { path = "../../player" }
 music_sync = { path = "../../sync" }
 music_update = { path = "../../update" }
