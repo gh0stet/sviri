@@ -250,10 +250,15 @@ void main() {
     desktop.setVolume(70);
     await waitFor(tester, 'the volume here', () => player.computer!.volume == 70);
 
+    Future<void> pressVolumeUp() => messenger.handlePlatformMessage(
+      'music_app/platform',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('volumeKey', 1)),
+      (_) {},
+    );
+
     // The volume keys are for the computer, and a bar says so.
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.audioVolumeUp);
-    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.audioVolumeUp);
-    expect(await tester.sendKeyUpEvent(LogicalKeyboardKey.audioVolumeUp), isTrue);
+    await pressVolumeUp();
+    await pressVolumeUp();
     await waitFor(tester, 'the louder volume', () => desktop.volume == 80);
     expect(shows('Volume of '), isTrue);
     await tester.pump(const Duration(seconds: 3));
@@ -344,8 +349,8 @@ void main() {
     expect(moved['titles'], ['Bravo', 'Delta']);
     expect(moved['positionMs'], greaterThanOrEqualTo(30000));
     expect(moved['playing'], isTrue);
-    // Now Android has the volume keys.
-    expect(await tester.sendKeyEvent(LogicalKeyboardKey.audioVolumeUp), isFalse);
+    await pressVolumeUp();
+    await tester.pump();
     expect(shows('Volume of '), isFalse);
 
     // A song that is not here does not start anywhere without asking.

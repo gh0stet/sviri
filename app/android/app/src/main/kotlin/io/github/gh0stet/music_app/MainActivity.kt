@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.KeyEvent
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -35,13 +36,16 @@ class MainActivity : FlutterActivity() {
     /** Keeps the service alive while the app is open. Commands go to the service directly. */
     private var connection: ListenableFuture<MediaController>? = null
 
+    private var platform: MethodChannel? = null
+
     /** What this activity gave to the service. */
     private var onState: ((Map<String, Any?>) -> Unit)? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        MethodChannel(messenger, "music_app/platform").setMethodCallHandler(::onPlatformCall)
+        platform = MethodChannel(messenger, "music_app/platform")
+        platform?.setMethodCallHandler(::onPlatformCall)
         // A queue can hold thousands of tracks. Unpack it in the background, act on the main thread.
         MethodChannel(
             messenger,
@@ -76,6 +80,23 @@ class MainActivity : FlutterActivity() {
     private fun stopListening() {
         if (PlaybackService.onState === onState) PlaybackService.onState = null
         onState = null
+    }
+
+    /**
+     * While this activity is on screen, the volume keys are for the computer if the app controls that.
+     * Everywhere else Android gives them to the phone.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val steps = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> 1
+            KeyEvent.KEYCODE_VOLUME_DOWN -> -1
+            else -> 0
+        }
+        if (steps == 0 || PlaybackService.instance?.controlsComputer != true) {
+            return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) platform?.invokeMethod("volumeKey", steps)
+        return true
     }
 
     override fun onStart() {

@@ -5,11 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../computer_controls.dart';
 import '../phone_player.dart';
+import '../platform.dart';
 import '../theme.dart';
 import 'phone_theme.dart';
 
-/// While the computer plays, the volume keys change its volume, and a bar shows that. Android only
-/// sends the keys here while the app is on screen. Anywhere else they are for this phone.
+/// While the computer plays, the volume keys change its volume, and a bar shows that. The Android
+/// activity only sends them while it is on screen. Anywhere else they are for this phone.
 class VolumeKeys extends StatefulWidget {
   const VolumeKeys({super.key, required this.player, required this.child});
 
@@ -30,36 +31,26 @@ class _VolumeKeysState extends State<VolumeKeys> {
   /// What the last press asked for. The player says so only a moment later, and a held key is faster.
   double? _wanted;
 
-  /// The release of a key belongs to where its press went.
-  final _held = <PhysicalKeyboardKey>{};
-
   @override
   void initState() {
     super.initState();
-    HardwareKeyboard.instance.addHandler(_onKey);
+    Platform.channel.setMethodCallHandler(_onCall);
   }
 
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKey);
+    Platform.channel.setMethodCallHandler(null);
     _hide();
     super.dispose();
   }
 
-  bool _onKey(KeyEvent event) {
-    if (event is KeyUpEvent) return _held.remove(event.physicalKey);
-    final by = switch (event.logicalKey) {
-      LogicalKeyboardKey.audioVolumeUp => _step,
-      LogicalKeyboardKey.audioVolumeDown => -_step,
-      _ => null,
-    };
-    if (by == null || widget.player.computer == null) return false;
-    _held.add(event.physicalKey);
+  Future<void> _onCall(MethodCall call) async {
+    if (call.method != 'volumeKey' || widget.player.computer == null) return;
+    final by = (call.arguments as int) * _step;
     final volume = ((_wanted ?? widget.player.volume) + by).clamp(0, 100).toDouble();
     _wanted = volume;
     unawaited(widget.player.setVolume(volume));
     _show();
-    return true;
   }
 
   void _show() {
