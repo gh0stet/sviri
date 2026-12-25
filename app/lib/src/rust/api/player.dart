@@ -104,6 +104,7 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   /// The user's own tracks in the queue, in the order they play. Without those that are only on a phone.
   Future<Int64List> queueTracks();
 
+  /// Autoplay does not bring the song back.
   void removeFromQueue({required PlatformInt64 item});
 
   void seek({required PlatformInt64 positionMs});

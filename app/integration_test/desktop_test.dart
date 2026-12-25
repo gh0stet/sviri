@@ -9,8 +9,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:music_app/main.dart';
 import 'package:music_app/src/desktop/desktop_page.dart';
 import 'package:music_app/src/desktop/desktop_player.dart';
+import 'package:music_app/src/desktop/full_screen.dart';
 import 'package:music_app/src/desktop/group_grid.dart';
+import 'package:music_app/src/desktop/now_playing_view.dart';
 import 'package:music_app/src/desktop/queue_panel.dart';
+import 'package:music_app/src/desktop/track_table.dart';
 import 'package:music_app/src/rust/api/firewall.dart';
 import 'package:music_app/src/rust/frb_generated.dart';
 
@@ -47,6 +50,9 @@ void main() {
     await tester.tap(find.text('Choose a folder'));
     await waitFor(tester, 'the songs', () => shows('3 songs'));
 
+    // The whole list, as it was before there were mixes. Those come further down.
+    player.setAfterSong(AfterSong.list);
+
     // Search, and play the first match with the keyboard.
     await tester.enterText(find.byType(TextField), 'emig');
     await waitFor(tester, 'the match', () => shows('1 song') && shows('Émigré'));
@@ -78,14 +84,37 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await waitFor(tester, 'the next song', () => player.title == 'Émigré');
 
-    // An album page, and the queue.
+    // The queue, with the current song next to it in place of the list.
     await tester.tap(find.byTooltip('Show the queue'));
     await tester.pump();
     final queue = find.byType(QueuePanel);
+    expect(find.descendant(of: queue, matching: find.text('Bravo')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(NowPlayingView), matching: find.text('Émigré')),
+      findsOneWidget,
+    );
+    expect(find.byType(TrackTable), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(queue, findsNothing);
+    expect(find.byType(TrackTable), findsOneWidget);
+
+    // Over the whole window, and back.
+    await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+    await tester.pumpAndSettle();
+    expect(find.byType(FullScreen), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(FullScreen), findsNothing);
+
+    // An album page. It takes the place of the queue.
+    await tester.tap(find.byTooltip('Show the queue'));
+    await tester.pump();
     List<String?> queued() => [for (final item in player.queue) player.queueRow(item)?.title];
     expect(queued(), ['Alpha', 'Bravo', 'Émigré']);
     await tester.tap(find.text('Albums'));
     await waitFor(tester, 'the albums', () => inGrid('One') && inGrid('Two'));
+    expect(queue, findsNothing);
     await tester.tap(find.text('One'));
     await waitFor(tester, 'the album', () => shows('Add to queue') && shows('1 song'));
     await tester.tap(find.text('Add to queue'));
@@ -93,9 +122,14 @@ void main() {
     expect(queued(), ['Alpha', 'Bravo', 'Émigré', 'Alpha']);
     player.moveInQueue(player.queue.first, 2);
     await waitFor(tester, 'the move', () => queued().join(' ') == 'Bravo Émigré Alpha Alpha');
-    await tester.pump();
-    final remove = find.descendant(of: queue, matching: find.byTooltip('Remove from the queue'));
-    await tester.tap(remove.first);
+    await tester.tap(find.byTooltip('Show the queue'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: queue, matching: find.text('Bravo')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove from the queue'));
     await waitFor(tester, 'the removal', () => queued().join(' ') == 'Émigré Alpha Alpha');
     expect(player.title, 'Émigré');
 
@@ -112,6 +146,26 @@ void main() {
     await waitFor(tester, 'the albums', () => inGrid('One') && inGrid('Two'));
     await tester.tap(find.byTooltip('Show in the list'));
     await waitFor(tester, 'all songs', () => shows('Alpha') && shows('3 songs'));
+
+    // A single song starts a mix of the others. The queue from before was worked on, so it can come
+    // back. Undoing starts it where it was.
+    player.setAfterSong(AfterSong.mix);
+    await tester.tap(find.text('Alpha').first);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await waitFor(tester, 'the mix', () => player.queueInfo.mix && player.queue.length == 3);
+    expect((player.queueInfo.own, player.queueInfo.source, player.title), (1, 'Alpha', 'Alpha'));
+    await waitFor(tester, 'the way back', () => shows('Undo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo'));
+    await waitFor(tester, 'the old queue', () => player.queueInfo.own == 4);
+    expect(queued(), ['Émigré', 'Bravo', 'Alpha', 'Alpha']);
+
+    // Without autoplay, the music ends with the queue.
+    player.setAutoplay(false);
+    await player.playFrom(page.model, 0);
+    await waitFor(tester, 'the whole list', () => player.queue.length == 3);
+    expect(player.queueInfo.own, 3);
 
     // Sharing with phones is off until the user turns it on. `test/sync_test.dart` does the rest.
     await tester.tap(find.text('Phones'));

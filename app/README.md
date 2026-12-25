@@ -25,7 +25,13 @@ A scan never waits for a disk for longer than 30 seconds: it skips the file or f
 
 `rust/src/session.rs` runs next to the player. It saves the queue, and every five seconds the position in it, and it counts plays. Tags are written through `DesktopPlayer.editTags`, not through the library: Windows may refuse to replace a song while it plays, and then the player lets go of the file for a moment.
 
-Keys in the list of songs: Ctrl and Shift select several, Ctrl+A all. 1 to 5 rate, 0 removes the rating. Delete takes songs out of a playlist, Alt with an arrow key moves them in it.
+`rust/src/autoplay.rs` keeps the queue going once the user's own songs are through. It asks `Library::mix` (`core/src/mix.rs`) for songs with the same artist, genre, years, folder or playlists, and prefers what is rated well or played often. Songs with one or two stars never come. The user's own songs are always in front of these. A single song that is played from the list of all songs or from a search starts such a mix. "After a single song" in the settings changes that back to the rest of the list. A click in an album or playlist always plays the whole of it.
+
+`side_panel.dart` shows the queue or the lyrics on the right, and `now_playing_view.dart` the current song to the left of it. `full_screen.dart` covers the whole screen, for which `windows/runner/flutter_window.cpp` takes the frame off the window. Its background is the main colour of the cover. The library only keeps small covers, so the large ones are read from the song.
+
+`lib/src/theme.dart` has the colours of both apps, dark and light.
+
+F11 opens and closes the full screen. Esc closes it, and the queue too. Keys in the list of songs: Ctrl and Shift select several, Ctrl+A all. 1 to 5 rate, 0 removes the rating. Delete takes songs out of a playlist, Alt with an arrow key moves them in it.
 
 On Windows, `libmpv-2.dll` must be next to `music_app.exe`. The "App" workflow on GitHub puts everything together and offers it as the artifacts `music-windows` and `music-windows-installer`. `updater.dart` installs new versions, see [releasing](../docs/releasing.md). Linux is only for development: it uses the system's `libmpv.so.2`.
 

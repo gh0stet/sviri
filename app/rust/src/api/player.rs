@@ -264,8 +264,10 @@ impl DesktopPlayer {
             position: status.position,
             playing: status.state == State::Playing,
         };
-        let items = self.player.play_all(tracks.into_iter().map(|t| t.path.into()).collect(), start)?;
-        self.autoplay.started(Source { name: source, mix }, &items);
+        let paths = tracks.into_iter().map(|t| t.path.into()).collect();
+        self.autoplay.start(&self.player, Source { name: source, mix }, || {
+            Ok(self.player.play_all(paths, start)?)
+        })?;
         *self.replaced() = edited.then_some(replaced);
         Ok(edited)
     }
@@ -277,9 +279,11 @@ impl DesktopPlayer {
         };
         let paths = |items: Vec<Item>| items.into_iter().map(|item| item.path.to_path_buf()).collect();
         let current = queue.current.unwrap_or(0);
-        let items = self.player.restore(paths(queue.items), queue.shuffle, current, position)?;
-        self.player.add_autoplay(paths(queue.autoplay))?;
-        self.autoplay.started(source, &items);
+        self.autoplay.start(&self.player, source, || {
+            let items = self.player.restore(paths(queue.items), queue.shuffle, current, position)?;
+            self.player.add_autoplay(paths(queue.autoplay))?;
+            Ok(items)
+        })?;
         self.autoplay.edited();
         if playing {
             self.player.play();
@@ -428,13 +432,18 @@ impl DesktopPlayer {
         self.player.jump_to(item_id(item));
     }
 
+    /// Autoplay does not bring the song back.
     #[frb(sync)]
     pub fn remove_from_queue(&self, item: i64) {
         let (queue, own) = self.player.queue_and_own();
-        let picked = queue[own..].iter().find(|other| other.id == item_id(item));
-        match picked.and_then(|item| self.library.track_at(item.path.to_str()?).ok()?) {
-            Some(track) => self.autoplay.reject(track.id),
-            None => self.autoplay.edited(),
+        if let Some(index) = queue.iter().position(|other| other.id == item_id(item)) {
+            let path = queue[index].path.to_str();
+            if let Ok(Some(track)) = path.map_or(Ok(None), |path| self.library.track_at(path)) {
+                self.autoplay.reject(track.id);
+            }
+            if index < own {
+                self.autoplay.edited();
+            }
         }
         self.player.remove(item_id(item));
     }

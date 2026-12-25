@@ -90,7 +90,7 @@ void main() {
       'the refusal',
       () => shows('Could not save the queue: None of its songs are in the library'),
     );
-    expect(shows('2 songs'), isTrue);
+    expect(page.model.length, 2);
 
     // Long enough for the queue to be saved, if it were.
     await tester.pump(const Duration(seconds: 2));

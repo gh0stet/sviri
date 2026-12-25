@@ -62,6 +62,21 @@ bool FlutterWindow::OnCreate() {
         OnCall(call, std::move(result));
       });
 
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "music_app/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const Call& call, std::unique_ptr<Result> result) {
+        const bool* on = std::get_if<bool>(call.arguments());
+        if (call.method_name() == "setFullScreen" && on) {
+          SetFullScreen(*on);
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     if (!start_in_tray_) {
       this->Show();
@@ -79,6 +94,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   tray_ = nullptr;
   channel_ = nullptr;
+  window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -143,6 +159,39 @@ void FlutterWindow::Open() {
   HWND window = GetHandle();
   ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
   ::SetForegroundWindow(window);
+}
+
+void FlutterWindow::SetFullScreen(bool on) {
+  HWND window = GetHandle();
+  if (on == full_screen_ || !window) {
+    return;
+  }
+  if (on) {
+    MONITORINFO monitor = {sizeof(MONITORINFO)};
+    if (!::GetWindowPlacement(window, &placement_) ||
+        !::GetMonitorInfo(::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                          &monitor)) {
+      return;
+    }
+    style_ = ::GetWindowLongPtr(window, GWL_STYLE);
+    ::SetWindowLongPtr(window, GWL_STYLE, style_ & ~WS_OVERLAPPEDWINDOW);
+    const RECT& area = monitor.rcMonitor;
+    ::SetWindowPos(window, HWND_TOP, area.left, area.top,
+                   area.right - area.left, area.bottom - area.top,
+                   SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+  } else {
+    // The window may have been hidden or minimized since, which the old style
+    // does not know.
+    const LONG_PTR now = ::GetWindowLongPtr(window, GWL_STYLE);
+    ::SetWindowLongPtr(window, GWL_STYLE, now | (style_ & WS_OVERLAPPEDWINDOW));
+    if (now & WS_VISIBLE) {
+      ::SetWindowPlacement(window, &placement_);
+    }
+    ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                       SWP_FRAMECHANGED);
+  }
+  full_screen_ = on;
 }
 
 void FlutterWindow::SetIdle(bool idle) {

@@ -7761,6 +7761,7 @@ class DesktopPlayerImpl extends RustOpaque implements DesktopPlayer {
   Future<Int64List> queueTracks() =>
       RustLib.instance.api.crateApiPlayerDesktopPlayerQueueTracks(that: this);
 
+  /// Autoplay does not bring the song back.
   void removeFromQueue({required PlatformInt64 item}) =>
       RustLib.instance.api.crateApiPlayerDesktopPlayerRemoveFromQueue(that: this, item: item);
 

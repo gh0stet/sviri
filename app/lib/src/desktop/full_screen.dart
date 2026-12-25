@@ -189,7 +189,10 @@ class _FullScreenState extends State<FullScreen> {
         children: [
           Expanded(
             child: Text(
-              info.source.isEmpty ? '' : '${info.mix ? 'Mix from' : 'Playing from'} ${info.source}',
+              // The queue says so itself.
+              info.source.isEmpty || _tab == SidePanelTab.queue
+                  ? ''
+                  : '${info.mix ? 'Mix from' : 'Playing from'} ${info.source}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodyMedium!.copyWith(color: colors.onSurfaceVariant),

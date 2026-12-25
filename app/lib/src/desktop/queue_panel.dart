@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../cover.dart';
@@ -23,8 +25,7 @@ class QueuePanel extends StatefulWidget {
 }
 
 class _QueuePanelState extends State<QueuePanel> {
-  /// Starts at the current song. What came before it is above.
-  late final _scroll = ScrollController(initialScrollOffset: _offsetOfCurrent);
+  ScrollController? _controller;
   late int? _current = player.queueItem;
 
   DesktopPlayer get player => widget.player;
@@ -33,6 +34,18 @@ class _QueuePanelState extends State<QueuePanel> {
     final index = player.queue.indexOf(player.queueItem ?? -1);
     return index < 0 ? 0 : index * _rowHeight;
   }
+
+  /// Starts at the current song, or as close to it as a list of this length can be scrolled in
+  /// [height]. What came before it is above.
+  ScrollController _scrollIn(double height) => _controller ??= ScrollController(
+    initialScrollOffset: min(
+      _offsetOfCurrent,
+      max(0, player.queue.length * _rowHeight + _leastHeader - height),
+    ),
+  );
+
+  /// The header of autoplay is at least this high.
+  static const _leastHeader = 64.0;
 
   @override
   void initState() {
@@ -43,7 +56,7 @@ class _QueuePanelState extends State<QueuePanel> {
   @override
   void dispose() {
     player.removeListener(_followCurrent);
-    _scroll.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -52,13 +65,14 @@ class _QueuePanelState extends State<QueuePanel> {
     if (player.queueItem == _current) return;
     final before = player.queue.indexOf(_current ?? -1) * _rowHeight;
     _current = player.queueItem;
-    if (!_scroll.hasClients) return;
+    final scroll = _controller;
+    if (scroll == null || !scroll.hasClients) return;
     final gone = before < 0;
-    if (!gone && (_scroll.offset - before).abs() > _rowHeight * 1.5) return;
+    if (!gone && (scroll.offset - before).abs() > _rowHeight * 1.5) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      _scroll.animateTo(
-        _offsetOfCurrent.clamp(0, _scroll.position.maxScrollExtent),
+      if (!mounted || !scroll.hasClients) return;
+      scroll.animateTo(
+        _offsetOfCurrent.clamp(0, scroll.position.maxScrollExtent),
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOut,
       );
@@ -84,43 +98,48 @@ class _QueuePanelState extends State<QueuePanel> {
         children: [
           _header(context),
           Expanded(
-            child: Scrollbar(
-              controller: _scroll,
-              child: ScrollConfiguration(
-                behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-                child: CustomScrollView(
-                  controller: _scroll,
-                  slivers: [
-                    SliverReorderableList(
-                      itemExtent: _rowHeight,
-                      itemCount: own,
-                      onReorderItem: (from, to) => player.moveInQueue(player.queue[from], to),
-                      proxyDecorator: (child, _, _) => Material(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                        child: child,
-                      ),
-                      itemBuilder: (context, index) => _QueueRow(
-                        key: ValueKey(player.queue[index]),
-                        player: player,
-                        item: player.queue[index],
-                        dragIndex: index,
-                      ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final scroll = _scrollIn(constraints.maxHeight);
+                return Scrollbar(
+                  controller: scroll,
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                    child: CustomScrollView(
+                      controller: scroll,
+                      slivers: [
+                        SliverReorderableList(
+                          itemExtent: _rowHeight,
+                          itemCount: own,
+                          onReorderItem: (from, to) => player.moveInQueue(player.queue[from], to),
+                          proxyDecorator: (child, _, _) => Material(
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(8),
+                            child: child,
+                          ),
+                          itemBuilder: (context, index) => _QueueRow(
+                            key: ValueKey(player.queue[index]),
+                            player: player,
+                            item: player.queue[index],
+                            dragIndex: index,
+                          ),
+                        ),
+                        SliverToBoxAdapter(child: _AutoplayHeader(player: player)),
+                        SliverFixedExtentList.builder(
+                          itemExtent: _rowHeight,
+                          itemCount: player.queue.length - own,
+                          itemBuilder: (context, index) => _QueueRow(
+                            key: ValueKey(player.queue[own + index]),
+                            player: player,
+                            item: player.queue[own + index],
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                      ],
                     ),
-                    SliverToBoxAdapter(child: _AutoplayHeader(player: player)),
-                    SliverFixedExtentList.builder(
-                      itemExtent: _rowHeight,
-                      itemCount: player.queue.length - own,
-                      itemBuilder: (context, index) => _QueueRow(
-                        key: ValueKey(player.queue[own + index]),
-                        player: player,
-                        item: player.queue[own + index],
-                      ),
-                    ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
           ),
         ],

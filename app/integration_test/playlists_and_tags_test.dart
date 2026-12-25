@@ -138,7 +138,7 @@ void main() {
     expect(model.playlists, hasLength(2));
 
     // A rating from the keyboard, and a smart playlist that finds it.
-    await tester.tap(find.text('All songs'));
+    await tester.tap(find.widgetWithText(ListTile, 'Songs'));
     await waitFor(tester, 'all songs', () => shows('4 songs'));
     await tester.tap(inTable('Bravo'));
     await tester.pump();
@@ -161,7 +161,7 @@ void main() {
     expect(titles(), ['Bravo']);
 
     // A short song is played to its end and counted.
-    await tester.tap(find.text('All songs'));
+    await tester.tap(find.widgetWithText(ListTile, 'Songs'));
     await waitFor(tester, 'all songs', () => shows('4 songs'));
     await tester.tap(inTable('Delta'));
     await tester.pump();
@@ -209,6 +209,9 @@ void main() {
         .color;
     expect(color('Second'), isNot(color('First')));
     expect(color('Third'), color('First'));
+
+    await tester.tap(find.byTooltip('Hide the lyrics'));
+    await tester.pumpAndSettle();
 
     // Several songs at once. What is not touched stays.
     await tester.tap(inTable('Alpha'));

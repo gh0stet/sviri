@@ -605,7 +605,9 @@ class _DesktopPageState extends State<DesktopPage> {
                 : Text(
                     _selection.length > 1
                         ? '${_selection.length} of ${countSongs(model.length)} selected'
-                        : countSongs(model.length),
+                        : _showsSongs
+                        ? countSongs(model.length)
+                        : '${model.groups.length}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium!.copyWith(
