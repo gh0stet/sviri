@@ -9,6 +9,9 @@ import '../playlist_actions.dart';
 import '../rust/api/library.dart';
 import '../rust/api/playlists.dart';
 import '../search_field.dart';
+import '../settings.dart';
+import '../settings/desktop_settings.dart';
+import '../settings/settings_page.dart';
 import '../star_rating.dart';
 import 'desktop_player.dart';
 import 'desktop_player_bar.dart';
@@ -22,6 +25,7 @@ import 'sidebar.dart';
 import 'tag_editor.dart';
 import 'track_selection.dart';
 import 'track_table.dart';
+import 'tray.dart';
 import 'update_dialog.dart';
 import 'updater.dart';
 
@@ -31,15 +35,21 @@ class DesktopPage extends StatefulWidget {
     required this.model,
     required this.player,
     required this.sync,
+    required this.settings,
     this.updater,
+    this.tray,
   });
 
   final LibraryModel model;
   final DesktopPlayer player;
   final DesktopSync sync;
+  final Settings settings;
 
   /// Null where there is no installer to update with.
   final Updater? updater;
+
+  /// Windows only.
+  final Tray? tray;
 
   @override
   State<DesktopPage> createState() => _DesktopPageState();
@@ -432,6 +442,17 @@ class _DesktopPageState extends State<DesktopPage> {
               player: player,
               onShow: _show,
               onPhones: () => PhonesDialog.show(context, widget.sync),
+              onSettings: () => SettingsPage.show(
+                context,
+                desktopSettings(
+                  settings: widget.settings,
+                  model: model,
+                  player: player,
+                  sync: widget.sync,
+                  updater: widget.updater,
+                  tray: widget.tray,
+                ),
+              ),
               updater: widget.updater,
               onUpdates: (updater) => UpdateDialog.show(context, updater),
             ),

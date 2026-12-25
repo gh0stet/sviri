@@ -90,6 +90,19 @@ fn reads_tags_and_sorts_like_a_person_would() {
 }
 
 #[test]
+fn knows_how_loud_tagged_songs_are() {
+    let f = Fixture::new();
+    let gains = [(ItemKey::ReplayGainTrackGain, "-7.5 dB"), (ItemKey::ReplayGainAlbumGain, "+2 dB")];
+    song(&f.music("a.wav"), 8000, &gains, None);
+    song(&f.music("b.wav"), 9000, &[], None);
+    f.scan();
+    let mut ids = f.library.track_ids(SortOrder::Title).unwrap();
+    ids.push(-1);
+    let expected = [(Some(-7.5), Some(2.0)), (None, None), (None, None)];
+    assert_eq!(f.library.gains(&ids).unwrap(), expected);
+}
+
+#[test]
 fn rescan_only_touches_what_changed() {
     let f = Fixture::new();
     song(&f.music("a.wav"), 8000, &[(ItemKey::TrackTitle, "One")], None);

@@ -132,3 +132,15 @@ fn decibels(text: &str) -> Option<f64> {
     let number = text.trim().trim_end_matches(|c: char| c.is_alphabetic() || c.is_whitespace());
     number.parse().ok().filter(|v: &f64| v.is_finite())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_installer_registers_the_same_formats() {
+        let script = include_str!("../../installer/music.iss");
+        let list: Vec<String> = AUDIO_EXTENSIONS.iter().map(|e| format!("\"{e}\"")).collect();
+        assert!(script.contains(&format!("Extensions[{}] {{{}}}", list.len(), list.join(", "))));
+    }
+}

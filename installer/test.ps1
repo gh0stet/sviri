@@ -18,6 +18,13 @@ $data = "$env:LOCALAPPDATA\Music App"
 $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Music.lnk"
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{E3B9B3C5-6C0D-4E0E-9B1D-6A7F2C54D8A1}_is1'
 
+$classes = 'HKCU:\Software\Classes'
+$fileType = 'Gh0stet.Music.Audio'
+function OffersToOpen([string] $extension) {
+    $types = Get-Item "$classes\$extension\OpenWithProgids" -ErrorAction SilentlyContinue
+    [bool] ($types -and $types.GetValueNames() -contains $fileType)
+}
+
 function Assert([bool] $ok, [string] $what) {
     if (-not $ok) {
         Get-ChildItem "$env:TEMP\Setup Log*.txt" | ForEach-Object { "== $_"; Get-Content $_ -Tail 60 } | Out-Host
@@ -89,12 +96,21 @@ Assert $newApp.WaitForExit(10000) 'the app closes'
 Assert ((Run $oldSetup '/VERYSILENT', '/SUPPRESSMSGBOXES') -ne 0) 'an old installer does not replace a newer version'
 Assert ((Run $newSetup '/VERYSILENT', '/SUPPRESSMSGBOXES') -eq 0) 'installs over itself'
 
+Assert ((OffersToOpen '.mp3') -and (OffersToOpen '.flac')) 'is offered under "Open with"'
+Assert ((Get-Item "$classes\$fileType\shell\open\command").GetValue('') -eq "`"$program\music_app.exe`" `"%1`"") 'and Windows knows how to start it'
+Assert (-not (Get-Item "$classes\.mp3").GetValue('')) 'but it has not made itself the default player'
+
 # Like the ones that Windows makes when it asks about network access.
 New-NetFirewallRule -DisplayName 'Music test' -Direction Inbound -Program "$program\music_app.exe" | Out-Null
+# As if the user had turned on "Start with Windows".
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+Set-ItemProperty $run Music "`"$program\music_app.exe`" --tray"
 Assert ((Run "$program\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES') -eq 0) 'uninstalls'
+Assert (-not (Get-ItemProperty $run).PSObject.Properties['Music']) 'Windows no longer starts it'
 Assert (-not (Get-NetFirewallRule -DisplayName 'Music test' -ErrorAction SilentlyContinue)) 'the firewall rule is gone'
 # The uninstaller deletes itself a moment after it ends.
 Assert (WaitFor { -not (Test-Path $program) }) 'the program folder is gone'
 Assert (-not (Test-Path $shortcut)) 'the start menu entry is gone'
 Assert (-not (Test-Path $key)) 'Windows does not list it any more'
+Assert (-not (OffersToOpen '.mp3') -and -not (Test-Path "$classes\$fileType")) 'is no longer offered under "Open with"'
 Assert (Test-Path "$data\library") 'the library is kept'

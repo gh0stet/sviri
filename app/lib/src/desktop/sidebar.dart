@@ -24,6 +24,7 @@ class Sidebar extends StatelessWidget {
     required this.player,
     required this.onShow,
     required this.onPhones,
+    required this.onSettings,
     required this.updater,
     required this.onUpdates,
   });
@@ -31,6 +32,7 @@ class Sidebar extends StatelessWidget {
   final LibraryModel model;
   final DesktopPlayer player;
   final VoidCallback onPhones;
+  final VoidCallback onSettings;
   final Updater? updater;
   final ValueChanged<Updater> onUpdates;
   final void Function(LibraryView view, {TrackOrder? order, Playlist? playlist}) onShow;
@@ -136,15 +138,18 @@ class Sidebar extends StatelessWidget {
               ),
               _Status(model: model),
               entry(Icons.smartphone, 'Phones', selected: false, onTap: onPhones),
+              entry(Icons.settings_outlined, 'Settings', selected: false, onTap: onSettings),
               if (updater case final updater?)
                 ListenableBuilder(
                   listenable: updater,
-                  builder: (context, _) => entry(
-                    Icons.system_update_alt,
-                    updater.release == null ? 'Updates' : 'Update available',
-                    selected: updater.release != null,
-                    onTap: () => onUpdates(updater),
-                  ),
+                  builder: (context, _) => updater.release == null
+                      ? const SizedBox.shrink()
+                      : entry(
+                          Icons.system_update_alt,
+                          'Update available',
+                          selected: true,
+                          onTap: () => onUpdates(updater),
+                        ),
                 ),
             ],
           ),

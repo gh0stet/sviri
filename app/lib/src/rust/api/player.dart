@@ -11,6 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'tags.dart';
 
 // These functions are ignored because they are not marked as `pub`: `item_id`, `paths`, `track_at`, `update`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopPlayer>>
 abstract class DesktopPlayer implements RustOpaqueInterface {
@@ -31,7 +32,8 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
 
   void next();
 
-  /// Starts with the queue of the last session, stopped where it was.
+  /// Starts with the queue of the last session, stopped where it was. If the app was started to
+  /// play a file, that already plays and this takes it over.
   ///
   /// `libmpv` is only for tests. Without it, the library that ships with the app is used.
   /// `silent` plays without a sound device, also for tests.
@@ -44,6 +46,13 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
     libmpv: libmpv,
     silent: silent,
   );
+
+  /// Replaces the queue with the songs in the folder of `file` and plays `file`. They do not have
+  /// to be in the library.
+  Future<void> openFile({required String file});
+
+  /// Whether the app was started to play a file.
+  bool get openedWithFile;
 
   /// Replaces the queue with `ids` and plays the one at `start`.
   Future<void> play({required Int64List ids, required int start});
@@ -58,6 +67,9 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   /// Ids of the queue's items in the order they play. The same track can be in it twice.
   Int64List queue();
 
+  /// The name of the file of a queue item, for those that are not in the library.
+  String? queueFileName({required PlatformInt64 item});
+
   /// The track of a queue item, if both still exist.
   TrackRow? queueRow({required PlatformInt64 item});
 
@@ -67,6 +79,8 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   void removeFromQueue({required PlatformInt64 item});
 
   void seek({required PlatformInt64 positionMs});
+
+  void setLevelling({required Levelling levelling});
 
   void setMuted({required bool muted});
 
@@ -81,6 +95,36 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
 
   /// Sends the state now and after every change. Can be called once.
   Stream<PlayerUpdate> updates();
+}
+
+/// What songs with ReplayGain tags are made equally loud by.
+enum Levelling {
+  off,
+  track,
+
+  /// Quiet songs of an album stay quiet.
+  album,
+}
+
+/// A song that was opened from outside the library.
+class OtherSong {
+  final String title;
+  final String artist;
+  final String album;
+
+  const OtherSong({required this.title, required this.artist, required this.album});
+
+  @override
+  int get hashCode => title.hashCode ^ artist.hashCode ^ album.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OtherSong &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          artist == other.artist &&
+          album == other.album;
 }
 
 enum PlayState { stopped, playing, paused }
@@ -110,8 +154,11 @@ enum PlayerRepeat { off, all, one }
 class PlayerUpdate {
   final PlayState state;
 
-  /// The selected track, also while stopped.
+  /// The selected track, also while stopped. Missing if it is not in the library.
   final TrackRow? track;
+
+  /// The selected song if it is not in the library.
+  final OtherSong? otherSong;
   final double volume;
   final bool muted;
   final PlayerRepeat repeat;
@@ -132,6 +179,7 @@ class PlayerUpdate {
   const PlayerUpdate({
     required this.state,
     this.track,
+    this.otherSong,
     required this.volume,
     required this.muted,
     required this.repeat,
@@ -146,6 +194,7 @@ class PlayerUpdate {
   int get hashCode =>
       state.hashCode ^
       track.hashCode ^
+      otherSong.hashCode ^
       volume.hashCode ^
       muted.hashCode ^
       repeat.hashCode ^
@@ -162,6 +211,7 @@ class PlayerUpdate {
           runtimeType == other.runtimeType &&
           state == other.state &&
           track == other.track &&
+          otherSong == other.otherSong &&
           volume == other.volume &&
           muted == other.muted &&
           repeat == other.repeat &&

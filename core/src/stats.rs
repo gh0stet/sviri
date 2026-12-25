@@ -41,6 +41,11 @@ impl PlayCounter {
         self.listened = Duration::ZERO;
     }
 
+    /// Something plays that is not in the library.
+    pub fn stop(&mut self) {
+        self.track = None;
+    }
+
     /// Call this at least every second, and before [`PlayCounter::start`]. `playing` is whether
     /// music plays from now on. Returns a track once, when it has to be recorded with
     /// [`Library::record_play`].

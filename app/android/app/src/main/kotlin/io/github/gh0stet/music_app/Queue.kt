@@ -16,6 +16,8 @@ class Tracks(
     private val titles: List<String>,
     private val artists: List<String>,
     private val covers: List<String>,
+    private val trackGains: DoubleArray,
+    private val albumGains: DoubleArray,
 ) {
     val size get() = paths.size
 
@@ -25,6 +27,7 @@ class Tracks(
         MediaItem.Builder()
             .setMediaId(ids.getOrNull(i)?.toString().orEmpty())
             .setUri(uri(paths[i]))
+            .setTag(Gain(trackGains[i], albumGains[i]))
             .setMediaMetadata(metadata.build())
             .build()
     }
@@ -44,7 +47,7 @@ val MediaItem.isStreamed get() = localConfiguration?.uri?.scheme == "http"
  */
 @OptIn(UnstableApi::class)
 class Queue(private val player: Player) : Player.Listener {
-    private var tracks = Tracks(LongArray(0), emptyList(), emptyList(), emptyList(), emptyList())
+    private var tracks = NO_TRACKS
 
     /** Position in [tracks] of the player's first item. */
     private var start = 0
@@ -101,6 +104,9 @@ class Queue(private val player: Player) : Player.Listener {
     }
 
     private companion object {
+        val NO_TRACKS = Tracks(
+            LongArray(0), emptyList(), emptyList(), emptyList(), emptyList(), DoubleArray(0), DoubleArray(0),
+        )
         const val AHEAD = 50
     }
 }

@@ -7,13 +7,15 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
 use music_core::Library;
-use music_player::{Config, Event, ItemId, Player, Repeat, State, Status};
+use music_player::{Config, Event, GainMode, ItemId, Player, Repeat, ReplayGain, State, Status};
 
 use super::library::{MusicLibrary, TrackRow, row};
 use super::tags::TagChanges;
 use crate::frb_generated::StreamSink;
 use crate::media_keys::MediaKeys;
+use crate::open_file::{self, OtherSongs, file_name};
 use crate::session::{self, Session};
+use crate::stay_awake::StayAwake;
 
 /// How often the player's state is looked at when there are no events.
 const TICK: Duration = Duration::from_millis(500);
@@ -30,10 +32,20 @@ pub enum PlayerRepeat {
     One,
 }
 
+/// What songs with ReplayGain tags are made equally loud by.
+pub enum Levelling {
+    Off,
+    Track,
+    /// Quiet songs of an album stay quiet.
+    Album,
+}
+
 pub struct PlayerUpdate {
     pub state: PlayState,
-    /// The selected track, also while stopped.
+    /// The selected track, also while stopped. Missing if it is not in the library.
     pub track: Option<TrackRow>,
+    /// The selected song if it is not in the library.
+    pub other_song: Option<OtherSong>,
     pub volume: f64,
     pub muted: bool,
     pub repeat: PlayerRepeat,
@@ -46,6 +58,14 @@ pub struct PlayerUpdate {
     pub tracks_changed: bool,
     /// Why a track or the sound device just failed.
     pub error: Option<String>,
+}
+
+/// A song that was opened from outside the library.
+#[derive(Clone)]
+pub struct OtherSong {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
 }
 
 pub struct PlayerPosition {
@@ -61,34 +81,47 @@ pub struct DesktopPlayer {
     library: Arc<Library>,
     events: Mutex<Option<Receiver<Event>>>,
     tags_edited: Arc<AtomicBool>,
+    opened_with_file: bool,
 }
 
 impl DesktopPlayer {
-    /// Starts with the queue of the last session, stopped where it was.
+    /// Starts with the queue of the last session, stopped where it was. If the app was started to
+    /// play a file, that already plays and this takes it over.
     ///
     /// `libmpv` is only for tests. Without it, the library that ships with the app is used.
     /// `silent` plays without a sound device, also for tests.
     pub fn open(library: &MusicLibrary, libmpv: Option<String>, silent: bool) -> Result<DesktopPlayer> {
-        let (player, events) = Player::new(Config {
-            library: libmpv.map(PathBuf::from),
-            app_name: Some("Music".into()),
-            mpv_options: if silent { vec![("ao".into(), "null".into())] } else { vec![] },
+        let (player, events, opened_with_file) = open_file::take_or_start(|| {
+            let (player, events) = Player::new(Config {
+                library: libmpv.map(PathBuf::from),
+                mpv_options: if silent { vec![("ao".into(), "null".into())] } else { vec![] },
+                ..open_file::config()
+            })?;
+            // An unreadable queue must not keep the app from starting.
+            let _ = session::restore(&library.library, &player);
+            Ok((player, events))
         })?;
-        // An unreadable queue must not keep the app from starting.
-        let _ = session::restore(&library.library, &player);
         Ok(Self {
-            player: Arc::new(player),
+            player,
             library: library.library.clone(),
             events: Mutex::new(Some(events)),
             tags_edited: Arc::default(),
+            opened_with_file,
         })
+    }
+
+    /// Whether the app was started to play a file.
+    #[frb(sync, getter)]
+    pub fn opened_with_file(&self) -> bool {
+        self.opened_with_file
     }
 
     /// Sends the state now and after every change. Can be called once.
     pub fn updates(&self, updates: StreamSink<PlayerUpdate>) -> Result<()> {
         let events = self.events.lock().unwrap_or_else(PoisonError::into_inner).take();
         let events = events.context("the player's updates are already being followed")?;
-        let _ = updates.add(update(&self.library, self.player.status(), None));
+        let mut other_songs = OtherSongs::default();
+        let _ = updates.add(update(&self.library, &mut other_songs, self.player.status(), None));
         let library = self.library.clone();
         let tags_edited = self.tags_edited.clone();
         // Weak, because the loop below ends when the player is dropped.
@@ -96,6 +129,7 @@ impl DesktopPlayer {
         // Not on the bridge's own threads: there are only a few, and this one never finishes.
         std::thread::Builder::new().name("player-events".into()).spawn(move || {
             let mut media_keys = MediaKeys::new(player.clone());
+            let mut awake = StayAwake::new();
             let mut session = Session::default();
             loop {
                 let event = match events.recv_timeout(TICK) {
@@ -105,6 +139,7 @@ impl DesktopPlayer {
                 };
                 let Some(player) = player.upgrade() else { return };
                 let status = player.status();
+                awake.set(status.state == State::Playing);
                 let counted = match &event {
                     Some(event) => session.on_event(&library, &status, event),
                     None => session.on_quiet(&library, &player, &status),
@@ -113,7 +148,7 @@ impl DesktopPlayer {
                 if event.is_none() && !counted && !edited {
                     continue;
                 }
-                let mut update = update(&library, status, event);
+                let mut update = update(&library, &mut other_songs, status, event);
                 update.tracks_changed = counted || edited;
                 media_keys.show(&update);
                 let _ = updates.add(update);
@@ -130,6 +165,12 @@ impl DesktopPlayer {
         let start = tracks.iter().position(|t| Some(&t.id) == first).unwrap_or(0);
         self.player.play_all(tracks.into_iter().map(|t| t.path.into()).collect(), start)?;
         Ok(())
+    }
+
+    /// Replaces the queue with the songs in the folder of `file` and plays `file`. They do not have
+    /// to be in the library.
+    pub fn open_file(&self, file: String) -> Result<()> {
+        open_file::play(&self.player, Path::new(&file))
     }
 
     /// Puts tracks right after the current one.
@@ -192,6 +233,14 @@ impl DesktopPlayer {
         let queue = self.player.queue();
         let item = queue.iter().find(|other| other.id == item_id(item))?;
         track_at(&self.library, &item.path)
+    }
+
+    /// The name of the file of a queue item, for those that are not in the library.
+    #[frb(sync)]
+    pub fn queue_file_name(&self, item: i64) -> Option<String> {
+        let queue = self.player.queue();
+        let item = queue.iter().find(|other| other.id == item_id(item))?;
+        Some(file_name(item))
     }
 
     #[frb(sync)]
@@ -260,6 +309,16 @@ impl DesktopPlayer {
     }
 
     #[frb(sync)]
+    pub fn set_levelling(&self, levelling: Levelling) {
+        let mode = match levelling {
+            Levelling::Off => GainMode::Off,
+            Levelling::Track => GainMode::Track,
+            Levelling::Album => GainMode::Album,
+        };
+        self.player.set_replay_gain(ReplayGain { mode, ..Default::default() });
+    }
+
+    #[frb(sync)]
     pub fn set_shuffle(&self, shuffle: bool) {
         self.player.set_shuffle(shuffle);
     }
@@ -275,7 +334,14 @@ fn track_at(library: &Library, path: &Path) -> Option<TrackRow> {
     Some(row(library, track, stats))
 }
 
-fn update(library: &Library, status: Status, event: Option<Event>) -> PlayerUpdate {
+fn update(
+    library: &Library,
+    other_songs: &mut OtherSongs,
+    status: Status,
+    event: Option<Event>,
+) -> PlayerUpdate {
+    let track = status.current.as_ref().and_then(|item| track_at(library, &item.path));
+    let other = status.current.as_ref().filter(|_| track.is_none());
     PlayerUpdate {
         state: match status.state {
             State::Stopped => PlayState::Stopped,
@@ -285,7 +351,8 @@ fn update(library: &Library, status: Status, event: Option<Event>) -> PlayerUpda
         queue_item: status.current.as_ref().map(|item| u64::from(item.id) as i64),
         queue_changed: matches!(event, Some(Event::QueueChanged)),
         tracks_changed: false,
-        track: status.current.and_then(|item| track_at(library, &item.path)),
+        other_song: other.map(|item| other_songs.read(item)),
+        track,
         volume: status.volume,
         muted: status.muted,
         repeat: match status.repeat {

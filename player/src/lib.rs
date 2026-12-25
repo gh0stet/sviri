@@ -6,6 +6,8 @@
 //! for things that move, such as the position.
 
 mod aac;
+#[cfg(windows)]
+mod awake;
 mod engine;
 mod error;
 mod ffi;
@@ -15,6 +17,8 @@ mod mpv;
 mod overlay;
 mod queue;
 
+#[cfg(windows)]
+pub use awake::Awake;
 pub use engine::{Config, Device, Event, Output, Player, State, Status};
 pub use error::{Error, Result};
 pub use gain::{GainMode, ReplayGain};

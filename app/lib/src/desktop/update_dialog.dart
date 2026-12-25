@@ -45,16 +45,6 @@ class UpdateDialog extends StatelessWidget {
                 if (updater.step == UpdateStep.installing) const Text('Starting the installer…'),
                 if (updater.error case final error?)
                   Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Check once a day'),
-                  subtitle: const Text(
-                    'Asks GitHub for the newest version. GitHub sees your IP address, as with any '
-                    'download. Nothing about you or your music is sent.',
-                  ),
-                  value: updater.automatic,
-                  onChanged: updater.setAutomatic,
-                ),
               ],
             ),
           ),

@@ -6,8 +6,10 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/firewall.dart';
 import '../rust/api/library.dart';
 import '../rust/api/sync.dart';
+import '../settings.dart';
 import 'firewall.dart';
-import 'settings.dart';
+
+const _share = Setting('shareWithPhones', false);
 
 /// Shares the library with phones, as long as the user has it turned on.
 class DesktopSync extends ChangeNotifier {
@@ -18,7 +20,7 @@ class DesktopSync extends ChangeNotifier {
     this.onLibraryChanged,
     this.firewall = const Firewall(),
   }) {
-    if (_settings.shareWithPhones) unawaited(_start());
+    if (on) unawaited(_start());
   }
 
   final MusicLibrary _library;
@@ -45,14 +47,12 @@ class DesktopSync extends ChangeNotifier {
   String? error;
 
   /// What the user wants, which is already true while the server still starts.
-  bool get on => _settings.shareWithPhones;
+  bool get on => _settings.get(_share);
   bool get running => _server != null;
 
   Future<void> setOn(bool value) async {
     if (_changing || value == on) return;
-    _settings
-      ..shareWithPhones = value
-      ..save();
+    _settings.set(_share, value);
     await (value ? _start() : _stop());
   }
 
@@ -72,9 +72,7 @@ class DesktopSync extends ChangeNotifier {
       unawaited(checkFirewall());
     } on Object catch (e) {
       error = 'Phones cannot connect: $e';
-      _settings
-        ..shareWithPhones = false
-        ..save();
+      _settings.set(_share, false);
     } finally {
       _changing = false;
       notifyListeners();

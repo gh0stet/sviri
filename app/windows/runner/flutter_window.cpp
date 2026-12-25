@@ -1,11 +1,18 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
+#include "single_copy.h"
+#include "start_entry.h"
+#include "utils.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             bool start_in_tray)
+    : project_(project), start_in_tray_(start_in_tray) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -27,8 +34,25 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  HICON icon = static_cast<HICON>(::LoadImage(
+      ::GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
+      ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON),
+      LR_SHARED));
+  tray_ = std::make_unique<Tray>(
+      GetHandle(), icon, [this](Tray::Command c) { OnTrayCommand(c); });
+  tray_->SetEnabled(start_in_tray_);
+  channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "music_app/tray",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel_->SetMethodCallHandler(
+      [this](const Call& call, std::unique_ptr<Result> result) {
+        OnCall(call, std::move(result));
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    if (!start_in_tray_) {
+      this->Show();
+    }
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -40,6 +64,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  tray_ = nullptr;
+  channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -47,10 +73,87 @@ void FlutterWindow::OnDestroy() {
   Win32Window::OnDestroy();
 }
 
+void FlutterWindow::OnCall(const Call& call, std::unique_ptr<Result> result) {
+  const std::string& method = call.method_name();
+  const bool* on = std::get_if<bool>(call.arguments());
+  if (method == "setTray" && on) {
+    // Keeps the way that Windows starts the app in step.
+    if (StartsWithWindows()) {
+      SetStartWithWindows(true, *on);
+    }
+    tray_->SetEnabled(*on);
+    if (!*on && start_in_tray_) {
+      Open();
+    }
+    result->Success();
+  } else if (method == "setPlaying") {
+    const auto& state = std::get<flutter::EncodableList>(*call.arguments());
+    tray_->SetState(Utf16FromUtf8(std::get<std::string>(state[0])),
+                    std::get<bool>(state[1]));
+    result->Success();
+  } else if (method == "startsWithWindows") {
+    result->Success(flutter::EncodableValue(StartsWithWindows()));
+  } else if (method == "setStartWithWindows" && on) {
+    if (SetStartWithWindows(*on, tray_->enabled())) {
+      result->Success();
+    } else {
+      result->Error("refused", "Windows did not allow the change");
+    }
+  } else {
+    result->NotImplemented();
+  }
+}
+
+void FlutterWindow::OnTrayCommand(Tray::Command command) {
+  switch (command) {
+    case Tray::Command::kOpen:
+      Open();
+      break;
+    case Tray::Command::kToggle:
+      channel_->InvokeMethod("toggle", nullptr);
+      break;
+    case Tray::Command::kNext:
+      channel_->InvokeMethod("next", nullptr);
+      break;
+    case Tray::Command::kPrevious:
+      channel_->InvokeMethod("previous", nullptr);
+      break;
+    case Tray::Command::kQuit:
+      quitting_ = true;
+      ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+      break;
+  }
+}
+
+void FlutterWindow::Open() {
+  start_in_tray_ = false;
+  HWND window = GetHandle();
+  ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
+  ::SetForegroundWindow(window);
+}
+
 LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (tray_ && tray_->HandleMessage(message, wparam, lparam)) {
+    return 0;
+  }
+  if (message == WM_CLOSE && !quitting_ && tray_ && tray_->shown()) {
+    ::ShowWindow(hwnd, SW_HIDE);
+    return 0;
+  }
+  // Windows shuts down, or an installer wants to replace the app.
+  if (message == WM_ENDSESSION && wparam) {
+    quitting_ = true;
+    if (lparam & ENDSESSION_CLOSEAPP) {
+      ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+    }
+  }
+  if (message == WM_COPYDATA && HandleOpenFile(lparam)) {
+    return TRUE;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

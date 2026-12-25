@@ -1,4 +1,4 @@
-//! Called by `windows/runner/main.cpp` before anything else starts.
+//! Called by `windows/runner/bridge.cpp` before anything else starts.
 
 /// Changes the firewall rules if the command line asks for it. Returns whether it did.
 ///

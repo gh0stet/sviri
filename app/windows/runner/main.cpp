@@ -2,28 +2,46 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <shellapi.h>
+
+#include <string>
+
+#include "bridge.h"
 #include "flutter_window.h"
+#include "single_copy.h"
+#include "start_entry.h"
 #include "utils.h"
 
 namespace {
 constexpr const wchar_t kTitle[] = L"Music";
 
-// The app starts itself with administrator rights to change its firewall rules,
-// see the firewall folder. Returns false if the command line is not about that.
-bool RunFirewallCommand(const wchar_t *command_line, int *exit_code) {
-  if (::wcsncmp(command_line, L"--", 2) != 0) {
-    return false;
+// The file that the app was started to play, as Explorer does it, or nothing.
+// Options start with "--", and a full path never does.
+std::wstring FileToOpen() {
+  int count = 0;
+  wchar_t **arguments = ::CommandLineToArgvW(::GetCommandLineW(), &count);
+  std::wstring file;
+  if (arguments && count > 1 && ::wcsncmp(arguments[1], L"--", 2) != 0) {
+    // Relative to the folder that this copy was started in, which the copy that
+    // plays the file does not know.
+    DWORD size = ::GetFullPathName(arguments[1], 0, nullptr, nullptr);
+    file.resize(size);
+    file.resize(::GetFullPathName(arguments[1], size, file.data(), nullptr));
   }
-  HMODULE library = ::LoadLibraryEx(L"music_bridge.dll", nullptr,
-                                    LOAD_LIBRARY_SEARCH_APPLICATION_DIR |
-                                        LOAD_LIBRARY_SEARCH_SYSTEM32);
-  if (!library) {
-    return false;
+  ::LocalFree(arguments);
+  return file;
+}
+
+// Explorer starts the app in the folder of the song. Staying there would keep
+// that folder from being deleted and its USB stick from being ejected.
+void LeaveFolder() {
+  wchar_t path[MAX_PATH];
+  DWORD length = ::GetModuleFileName(nullptr, path, MAX_PATH);
+  if (length == 0 || length == MAX_PATH) {
+    return;
   }
-  using Command = bool (*)(const wchar_t *, int *);
-  auto run = reinterpret_cast<Command>(
-      ::GetProcAddress(library, "music_firewall_command"));
-  return run && run(command_line, exit_code);
+  *::wcsrchr(path, L'\\') = 0;
+  ::SetCurrentDirectory(path);
 }
 }  // namespace
 
@@ -34,18 +52,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return exit_code;
   }
 
-  // Two copies would play over each other and scan the same library twice, so a
-  // second start only brings the first window to the front. The handle stays
-  // open until the program ends.
-  ::CreateMutex(nullptr, FALSE, L"Local\\io.github.gh0stet.music_app");
-  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
-    if (HWND window = ::FindWindow(L"FLUTTER_RUNNER_WIN32_WINDOW", kTitle)) {
-      if (::IsIconic(window)) {
-        ::ShowWindow(window, SW_RESTORE);
-      }
-      ::SetForegroundWindow(window);
-    }
+  const bool start_in_tray = ::wcscmp(command_line, kTrayArgument) == 0;
+  std::wstring file = FileToOpen();
+  LeaveFolder();
+  if (!ClaimSingleCopy(kTitle, file, !start_in_tray)) {
     return EXIT_SUCCESS;
+  }
+  // Before Flutter, which takes longer to start than the music.
+  if (!file.empty()) {
+    OpenFile(file.c_str());
   }
 
   // Attach to console when present (e.g., 'flutter run') or create a
@@ -60,12 +75,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
-
-  project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
-
-  FlutterWindow window(project);
+  FlutterWindow window(project, start_in_tray);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
   if (!window.Create(kTitle, origin, size)) {

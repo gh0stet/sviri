@@ -151,6 +151,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  OtherSong dco_decode_box_autoadd_other_song(dynamic raw);
+
+  @protected
   Release dco_decode_box_autoadd_release(dynamic raw);
 
   @protected
@@ -190,6 +193,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  Levelling dco_decode_levelling(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
@@ -206,6 +212,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Playlist> dco_decode_list_playlist(dynamic raw);
+
+  @protected
+  Float64List dco_decode_list_prim_f_64_strict(dynamic raw);
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
@@ -241,6 +250,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  OtherSong? dco_decode_opt_box_autoadd_other_song(dynamic raw);
+
+  @protected
   Release? dco_decode_opt_box_autoadd_release(dynamic raw);
 
   @protected
@@ -263,6 +275,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  OtherSong dco_decode_other_song(dynamic raw);
 
   @protected
   PairedPhone dco_decode_paired_phone(dynamic raw);
@@ -477,6 +492,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  OtherSong sse_decode_box_autoadd_other_song(SseDeserializer deserializer);
+
+  @protected
   Release sse_decode_box_autoadd_release(SseDeserializer deserializer);
 
   @protected
@@ -516,6 +534,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  Levelling sse_decode_levelling(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
@@ -532,6 +553,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Playlist> sse_decode_list_playlist(SseDeserializer deserializer);
+
+  @protected
+  Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer);
 
   @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
@@ -567,6 +591,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  OtherSong? sse_decode_opt_box_autoadd_other_song(SseDeserializer deserializer);
+
+  @protected
   Release? sse_decode_opt_box_autoadd_release(SseDeserializer deserializer);
 
   @protected
@@ -589,6 +616,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  OtherSong sse_decode_other_song(SseDeserializer deserializer);
 
   @protected
   PairedPhone sse_decode_paired_phone(SseDeserializer deserializer);
@@ -819,6 +849,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_other_song(OtherSong self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_release(Release self, SseSerializer serializer);
 
   @protected
@@ -858,6 +891,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_levelling(Levelling self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
@@ -874,6 +910,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_playlist(List<Playlist> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_f_64_strict(Float64List self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_i_64_strict(Int64List self, SseSerializer serializer);
@@ -909,6 +948,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_i_64(PlatformInt64? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_other_song(OtherSong? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_release(Release? self, SseSerializer serializer);
 
   @protected
@@ -931,6 +973,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(Uint8List? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_other_song(OtherSong self, SseSerializer serializer);
 
   @protected
   void sse_encode_paired_phone(PairedPhone self, SseSerializer serializer);

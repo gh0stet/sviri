@@ -21,6 +21,8 @@ windows = { version = "0.101", features = [
   "Storage",
   "Storage_Streams",
   "Win32_Foundation",
+  "Win32_System_Power",
+  "Win32_System_SystemServices",
   "Win32_System_Threading",
   "Win32_System_WinRT",
   "Win32_UI_WindowsAndMessaging",

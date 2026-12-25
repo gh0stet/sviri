@@ -54,12 +54,23 @@ mod windows {
         }
 
         pub fn show(&mut self, update: &PlayerUpdate) {
-            let (Some(overlay), Some(track)) = (&self.overlay, &update.track) else { return };
-            let track = NowPlaying {
-                title: track.title.clone(),
-                artist: track.artist.clone(),
-                album: track.album.clone(),
-                cover: track.cover.clone(),
+            let Some(overlay) = &self.overlay else { return };
+            let track = if let Some(track) = &update.track {
+                NowPlaying {
+                    title: track.title.clone(),
+                    artist: track.artist.clone(),
+                    album: track.album.clone(),
+                    cover: track.cover.clone(),
+                }
+            } else if let Some(song) = &update.other_song {
+                NowPlaying {
+                    title: song.title.clone(),
+                    artist: song.artist.clone(),
+                    album: song.album.clone(),
+                    cover: None,
+                }
+            } else {
+                return;
             };
             let _ = overlay.set_state(match update.state {
                 PlayState::Stopped => State::Stopped,

@@ -56,6 +56,20 @@ impl Library {
         Ok(tracks)
     }
 
+    /// What the ReplayGain tags of a track and its album say, in dB. One entry for each id, in the
+    /// same order.
+    pub fn gains(&self, tracks: &[i64]) -> Result<Vec<(Option<f64>, Option<f64>)>> {
+        let conn = self.reader();
+        let mut stmt = conn.prepare_cached("SELECT track_gain_db, album_gain_db FROM tracks WHERE id = ?1")?;
+        tracks
+            .iter()
+            .map(|id| {
+                let gains = stmt.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+                Ok(gains.unwrap_or_default())
+            })
+            .collect()
+    }
+
     /// The track stored for a file, if the library knows it.
     pub fn track_at(&self, path: &str) -> Result<Option<Track>> {
         let conn = self.reader();

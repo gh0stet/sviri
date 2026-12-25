@@ -39,8 +39,9 @@ impl Session {
         match event {
             Event::QueueChanged => self.unsaved = true,
             Event::TrackStarted(item) => {
-                if let Some(track) = item.path.to_str().and_then(|path| library.track_at(path).ok()?) {
-                    self.plays.start(track.id, track.duration_ms);
+                match item.path.to_str().and_then(|path| library.track_at(path).ok()?) {
+                    Some(track) => self.plays.start(track.id, track.duration_ms),
+                    None => self.plays.stop(),
                 }
             }
             _ => {}
@@ -78,8 +79,8 @@ impl Session {
     }
 }
 
-/// Saves the queue without the files that are no longer in the library. Returns where each item
-/// is in what was saved.
+/// Saves the queue without the files that are not in the library. Returns where each item is in
+/// what was saved.
 fn save_queue(library: &Library, player: &Player, status: &Status) -> Result<HashMap<ItemId, u32>> {
     let snapshot = player.snapshot();
     let mut tracks = Vec::with_capacity(snapshot.items.len());
@@ -89,6 +90,11 @@ fn save_queue(library: &Library, player: &Player, status: &Status) -> Result<Has
             saved_at.insert(item.id, tracks.len() as u32);
             tracks.push(track);
         }
+    }
+    // Songs opened from a folder that is not in the library. They must not cost the user the queue
+    // that they had before.
+    if tracks.is_empty() && !snapshot.items.is_empty() {
+        return Ok(saved_at);
     }
     let index = |i: usize| snapshot.items.get(i).and_then(|item| saved_at.get(&item.id)).copied();
     let current = snapshot.current.and_then(index);

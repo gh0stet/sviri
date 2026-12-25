@@ -8,8 +8,10 @@ import 'package:flutter/services.dart';
 
 import '../library_model.dart';
 import '../rust/api/update.dart';
+import '../settings.dart';
 import '../version.dart';
-import 'settings.dart';
+
+const _automatic = Setting('checkForUpdates', false);
 
 enum UpdateStep { idle, checking, upToDate, available, downloading, installing }
 
@@ -68,12 +70,10 @@ class Updater extends ChangeNotifier {
       step == UpdateStep.downloading ||
       step == UpdateStep.installing;
 
-  bool get automatic => _settings.checkForUpdates;
+  bool get automatic => _settings.get(_automatic);
 
   void setAutomatic(bool value) {
-    _settings
-      ..checkForUpdates = value
-      ..save();
+    _settings.set(_automatic, value);
     _checkDaily();
     notifyListeners();
   }
@@ -129,6 +129,7 @@ class Updater extends ChangeNotifier {
         '/SILENT',
         '/NORESTART',
       ], mode: ProcessStartMode.detached);
+      _settings.saveNow();
       await quit();
     } on Object catch (e) {
       if (_install != install) return;

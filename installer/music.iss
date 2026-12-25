@@ -11,8 +11,14 @@
 #define Exe "music_app.exe"
 ; Finds the installed copy. Has to stay the same forever.
 #define Id "E3B9B3C5-6C0D-4E0E-9B1D-6A7F2C54D8A1"
-; The app holds this as long as it runs, see app/windows/runner/main.cpp.
+; The app holds this as long as it runs, see app/windows/runner/single_copy.cpp.
 #define AppIsOpen "io.github.gh0stet.music_app"
+; Our name for the file types in the registry. Stays the same, because Windows remembers it for
+; users who have made the app their default player.
+#define FileType "Gh0stet.Music.Audio"
+; The formats of the library, see AUDIO_EXTENSIONS in core/src/tags.rs.
+#dim Extensions[14] {"aac", "aif", "aiff", "ape", "flac", "m4a", "m4b", "mp3", "mpc", "oga", "ogg", "opus", "wav", "wv"}
+#define I
 
 [Setup]
 AppId={{{#Id}}
@@ -32,6 +38,7 @@ MinVersion=10.0
 SetupMutex={#AppIsOpen}.setup
 CloseApplications=yes
 RestartApplications=no
+ChangesAssociations=yes
 SetupIconFile=..\app\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#Exe}
 UninstallDisplayName={#Name}
@@ -58,6 +65,28 @@ Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 [Icons]
 Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Exe}"
 Name: "{autodesktop}\{#Name}"; Filename: "{app}\{#Exe}"; Tasks: desktopicon
+
+; Offers the app under "Open with" and in Settings > Default apps. This does not make it the default
+; player: Windows leaves that to the user.
+[Registry]
+Root: HKA; Subkey: "Software\Classes\{#FileType}"; ValueType: string; ValueData: "Song"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#FileType}\DefaultIcon"; ValueType: string; ValueData: "{app}\{#Exe},0"
+Root: HKA; Subkey: "Software\Classes\{#FileType}\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#Name}"
+Root: HKA; Subkey: "Software\Classes\{#FileType}\shell\open\command"; ValueType: string; ValueData: """{app}\{#Exe}"" ""%1"""
+Root: HKA; Subkey: "Software\gh0stet"; Flags: uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\gh0stet\Music"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\gh0stet\Music\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#Name}"
+Root: HKA; Subkey: "Software\gh0stet\Music\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Plays your own music"
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Gh0stet.Music"; ValueData: "Software\gh0stet\Music\Capabilities"; Flags: uninsdeletevalue
+#sub Extension
+Root: HKA; Subkey: "Software\Classes\.{#Extensions[I]}\OpenWithProgids"; ValueType: string; ValueName: "{#FileType}"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\gh0stet\Music\Capabilities\FileAssociations"; ValueType: string; ValueName: ".{#Extensions[I]}"; ValueData: "{#FileType}"
+#endsub
+#for {I = 0; I < DimOf(Extensions); I++} Extension
+; Nothing at install time. The app makes these when the user turns on "Start with Windows", see
+; app/windows/runner/start_entry.cpp, and they must not outlive it.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Music"; Flags: dontcreatekey uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "Music"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
 Filename: "{app}\{#Exe}"; Description: "Open {#Name}"; Flags: nowait postinstall skipifsilent
@@ -99,7 +128,8 @@ begin
   end;
   Result := True;
   while Result and CheckForMutexes('{#AppIsOpen}') do
-    Result := SuppressibleMsgBox('{#Name} is open. Close it, then choose OK to go on.',
+    Result := SuppressibleMsgBox('{#Name} is open. Close it, then choose OK to go on.'
+      #13#10#13#10 'If you see no window, right-click its icon next to the clock and choose Quit.',
       mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
 end;
 

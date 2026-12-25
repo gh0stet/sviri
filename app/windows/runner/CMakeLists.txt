@@ -7,8 +7,12 @@ project(runner LANGUAGES CXX)
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
+  "bridge.cpp"
   "flutter_window.cpp"
   "main.cpp"
+  "single_copy.cpp"
+  "start_entry.cpp"
+  "tray.cpp"
   "utils.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"

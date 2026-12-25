@@ -7,15 +7,21 @@ import '../player.dart';
 import '../rust/api/library.dart';
 import '../rust/api/player.dart' as rust;
 import '../rust/api/tags.dart';
-import 'settings.dart';
+import '../settings.dart';
+
+/// The runner reads this one from the file too, before Dart has started.
+const _volume = Setting('volume', 100.0);
+const _shuffle = Setting('shuffle', false);
+const _repeat = Setting('repeat', rust.PlayerRepeat.off, rust.PlayerRepeat.values);
 
 /// Plays through the Rust player, which owns the queue.
 class DesktopPlayer extends Player {
   DesktopPlayer(this._player, this._settings) {
     _player
-      ..setVolume(volume: _settings.volume)
-      ..setShuffle(shuffle: _settings.shuffle)
-      ..setRepeat(repeat: _settings.repeat);
+      ..setLevelling(levelling: levelling)
+      ..setVolume(volume: volume)
+      ..setShuffle(shuffle: shuffle)
+      ..setRepeat(repeat: repeat);
     _updates = _player.updates().listen(_onUpdate);
   }
 
@@ -23,8 +29,11 @@ class DesktopPlayer extends Player {
   final Settings _settings;
   late final StreamSubscription<rust.PlayerUpdate> _updates;
 
-  /// The selected track, also while stopped.
+  /// The selected track, also while stopped. Null if it is not in the library.
   TrackRow? track;
+
+  /// The selected song if it was opened from outside the library.
+  rust.OtherSong? _otherSong;
 
   /// Ids of the queue's items in the order they play.
   List<int> queue = const [];
@@ -46,15 +55,15 @@ class DesktopPlayer extends Player {
   @override
   int? get trackId => track?.id;
   @override
-  String? get title => track?.title;
+  String? get title => track?.title ?? _otherSong?.title;
   @override
-  String? get artist => track?.artist;
+  String? get artist => track?.artist ?? _otherSong?.artist;
   @override
   String? get cover => track?.cover;
 
-  double get volume => _settings.volume;
-  bool get shuffle => _settings.shuffle;
-  rust.PlayerRepeat get repeat => _settings.repeat;
+  double get volume => _settings.get(_volume);
+  bool get shuffle => _settings.get(_shuffle);
+  rust.PlayerRepeat get repeat => _settings.get(_repeat);
 
   @override
   Duration get duration =>
@@ -66,10 +75,19 @@ class DesktopPlayer extends Player {
   @override
   Future<void> playFrom(LibraryModel model, int index) => playIds(model.ids, start: index);
 
-  Future<void> playIds(Int64List ids, {int start = 0}) async {
+  Future<void> playIds(Int64List ids, {int start = 0}) =>
+      _start(() => _player.play(ids: ids, start: start));
+
+  /// Plays the songs in the folder of [file], starting with it. They need not be in the library.
+  Future<void> openFile(String file) => _start(() => _player.openFile(file: file));
+
+  /// Whether the app was started to play a file.
+  bool get openedWithFile => _player.openedWithFile;
+
+  Future<void> _start(Future<void> Function() play) async {
     _clearError();
     try {
-      await _player.play(ids: ids, start: start);
+      await play();
     } on Object catch (e) {
       error = 'Could not play this: $e';
       notifyListeners();
@@ -81,6 +99,10 @@ class DesktopPlayer extends Player {
 
   /// The track of a queue item. Fast enough to call while building a row.
   TrackRow? queueRow(int item) => _queueRows.putIfAbsent(item, () => _player.queueRow(item: item));
+
+  /// What to call a queue item, also when it is not in the library.
+  String queueTitle(int item) =>
+      queueRow(item)?.title ?? _player.queueFileName(item: item) ?? 'No longer in the queue';
 
   /// Reads the tracks again after their tags or ratings have changed.
   void refreshTracks() {
@@ -140,10 +162,8 @@ class DesktopPlayer extends Player {
 
   /// 0 to 100. Moving the volume ends muting.
   void setVolume(double value) {
-    _settings
-      ..volume = value.clamp(0, 100)
-      ..save();
-    _player.setVolume(volume: _settings.volume);
+    _settings.set(_volume, value.clamp(0, 100).toDouble());
+    _player.setVolume(volume: volume);
     if (muted) setMuted(false);
     notifyListeners();
   }
@@ -154,19 +174,28 @@ class DesktopPlayer extends Player {
     notifyListeners();
   }
 
+  @override
+  rust.Levelling get levelling => _settings.get(levellingSetting);
+
+  @override
+  void setLevelling(rust.Levelling value) {
+    _settings.set(levellingSetting, value);
+    _player.setLevelling(levelling: value);
+    notifyListeners();
+  }
+
   void toggleShuffle() {
-    _settings
-      ..shuffle = !shuffle
-      ..save();
+    _settings.set(_shuffle, !shuffle);
     _player.setShuffle(shuffle: shuffle);
     notifyListeners();
   }
 
   /// Off, then the whole queue, then one track.
   void cycleRepeat() {
-    _settings
-      ..repeat = rust.PlayerRepeat.values[(repeat.index + 1) % rust.PlayerRepeat.values.length]
-      ..save();
+    _settings.set(
+      _repeat,
+      rust.PlayerRepeat.values[(repeat.index + 1) % rust.PlayerRepeat.values.length],
+    );
     _player.setRepeat(repeat: repeat);
     notifyListeners();
   }
@@ -187,6 +216,7 @@ class DesktopPlayer extends Player {
   void _onUpdate(rust.PlayerUpdate update) {
     playing = update.state == rust.PlayState.playing;
     track = update.track;
+    _otherSong = update.otherSong;
     queueItem = update.queueItem;
     if (update.queueChanged) {
       queue = _player.queue().inner;

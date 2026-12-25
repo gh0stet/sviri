@@ -27,6 +27,8 @@ class PlaybackService : MediaSessionService() {
         private set
     lateinit var plays: Plays
         private set
+    lateinit var levelling: Levelling
+        private set
     private lateinit var session: MediaSession
     private lateinit var lockTest: LockTest
 
@@ -52,6 +54,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.addListener(listener)
         queue = Queue(player)
+        levelling = Levelling(player)
         val openApp = PendingIntent.getActivity(
             this,
             0,

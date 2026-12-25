@@ -10,6 +10,7 @@ mod catalog;
 mod db;
 mod edit;
 mod error;
+mod folder;
 mod index;
 mod lyrics;
 mod m3u;
@@ -41,6 +42,7 @@ pub use browse::{Album, Artist};
 pub use catalog::{CatalogChanges, CatalogTrack, file_version, version_on_disk};
 pub use edit::{CommonTags, SongTags, TagEdit};
 pub use error::{Error, Result};
+pub use folder::songs_in_folder_of;
 pub use index::{ScanProgress, ScanReport};
 pub use lyrics::{LyricLine, Lyrics, LyricsSource};
 pub use m3u::PlaylistImport;
@@ -56,6 +58,7 @@ pub use smart::{
 };
 pub use sound::Sound;
 pub use stats::{PlayCounter, TrackStats, counts_as_play};
+pub use tags::{Tags, read as read_tags};
 #[cfg(feature = "watch")]
 pub use watch::{FolderWatcher, WatchTiming};
 

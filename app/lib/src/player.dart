@@ -1,6 +1,11 @@
 import 'package:flutter/foundation.dart';
 
 import 'library_model.dart';
+import 'rust/api/player.dart' show Levelling;
+import 'settings.dart';
+
+/// The Windows runner reads this one from the file too, before Dart has started.
+const levellingSetting = Setting('levelling', Levelling.track, Levelling.values);
 
 /// What the UI needs from a player. Phones play through the system, desktops through libmpv.
 abstract class Player extends ChangeNotifier {
@@ -18,6 +23,9 @@ abstract class Player extends ChangeNotifier {
 
   /// Goes up when a play was counted or tags were edited, which lists of songs may want to show.
   int get trackChanges;
+
+  Levelling get levelling;
+  void setLevelling(Levelling value);
 
   bool get hasTrack => title != null;
 

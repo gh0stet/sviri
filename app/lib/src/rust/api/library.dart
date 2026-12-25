@@ -182,17 +182,32 @@ class QueueItems {
   /// Empty when the track has no cover.
   final List<String> covers;
 
+  /// How much louder to play each track, in dB, to make tracks equally loud. NaN when its file
+  /// does not say.
+  final Float64List trackGains;
+
+  /// The same for the whole album.
+  final Float64List albumGains;
+
   const QueueItems({
     required this.ids,
     required this.paths,
     required this.titles,
     required this.artists,
     required this.covers,
+    required this.trackGains,
+    required this.albumGains,
   });
 
   @override
   int get hashCode =>
-      ids.hashCode ^ paths.hashCode ^ titles.hashCode ^ artists.hashCode ^ covers.hashCode;
+      ids.hashCode ^
+      paths.hashCode ^
+      titles.hashCode ^
+      artists.hashCode ^
+      covers.hashCode ^
+      trackGains.hashCode ^
+      albumGains.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -203,7 +218,9 @@ class QueueItems {
           paths == other.paths &&
           titles == other.titles &&
           artists == other.artists &&
-          covers == other.covers;
+          covers == other.covers &&
+          trackGains == other.trackGains &&
+          albumGains == other.albumGains;
 }
 
 class ScanSummary {

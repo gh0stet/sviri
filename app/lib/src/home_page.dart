@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'android_player.dart';
 import 'feedback.dart';
-import 'format.dart';
 import 'library_model.dart';
 import 'now_playing_page.dart';
 import 'phone_link.dart';
@@ -18,17 +17,27 @@ import 'rust/api/playlists.dart';
 import 'scroll_test.dart';
 import 'search_field.dart';
 import 'selection_bar.dart';
+import 'settings.dart';
+import 'settings/phone_settings.dart';
+import 'settings/settings_page.dart';
 import 'song_selection.dart';
 import 'sync_page.dart';
 import 'track_list.dart';
 import 'track_sheet.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.model, required this.player, required this.link});
+  const HomePage({
+    super.key,
+    required this.model,
+    required this.player,
+    required this.link,
+    required this.settings,
+  });
 
   final LibraryModel model;
   final AndroidPlayer player;
   final PhoneLink link;
+  final Settings settings;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -354,20 +363,25 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
       IconButton(
-        tooltip: 'Phone tests',
-        icon: const Icon(Icons.speed),
-        onPressed: () => showModalBottomSheet<void>(
-          context: context,
-          showDragHandle: true,
-          isScrollControlled: true,
-          builder: (_) =>
-              _TestSheet(model: model, player: widget.player, onScrollTest: _scrollTest),
+        tooltip: 'Settings',
+        icon: const Icon(Icons.settings_outlined),
+        onPressed: () => SettingsPage.show(
+          context,
+          phoneSettings(
+            settings: widget.settings,
+            model: model,
+            player: widget.player,
+            link: widget.link,
+            onScrollTest: _scrollTest,
+          ),
         ),
       ),
     ],
   );
 
   Future<void> _scrollTest() async {
+    Navigator.popUntil(context, (route) => route.isFirst);
+    _show(_Tab.songs);
     _search.clear();
     model.setQuery('');
     await model.showTestLibrary();
@@ -445,74 +459,5 @@ class _Empty extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-class _TestSheet extends StatelessWidget {
-  const _TestSheet({required this.model, required this.player, required this.onScrollTest});
-
-  final LibraryModel model;
-  final AndroidPlayer player;
-  final Future<void> Function() onScrollTest;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListenableBuilder(
-      listenable: Listenable.merge([model, player]),
-      builder: (context, _) {
-        void Function()? action(Future<void> Function() run) => model.busy
-            ? null
-            : () {
-                Navigator.pop(context);
-                run();
-              };
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.swipe_vertical),
-              title: const Text('Run the scroll test'),
-              subtitle: const Text('Creates 10,000 tracks if needed, then scrolls for 15 seconds'),
-              onTap: action(onScrollTest),
-            ),
-            ListTile(
-              leading: const Icon(Icons.lock_clock),
-              title: const Text('Locked screen test'),
-              subtitle: Text(_lockText(player.lockReport)),
-            ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.library_music),
-              title: const Text('Scan music on this phone'),
-              onTap: action(model.scanPhone),
-            ),
-            if (model.showsTestLibrary) ...[
-              ListTile(
-                leading: const Icon(Icons.arrow_back),
-                title: const Text('Back to my music'),
-                onTap: action(model.showPhoneLibrary),
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('Delete the test tracks'),
-                onTap: action(model.deleteTestLibrary),
-              ),
-            ],
-          ],
-        );
-      },
-    ),
-  );
-
-  static String _lockText(LockReport? report) {
-    if (report == null) {
-      return 'Play something, lock the phone for a while, then come back here';
-    }
-    final locked = formatDuration(report.locked);
-    if (report.killed) return 'Failed: Android closed the app while the screen was off';
-    final silent = report.silent.inSeconds;
-    return 'Screen off for $locked. '
-        '${silent == 0 ? 'Music never stopped' : 'No sound for $silent s'}. '
-        'Glitches: ${report.glitches}';
   }
 }

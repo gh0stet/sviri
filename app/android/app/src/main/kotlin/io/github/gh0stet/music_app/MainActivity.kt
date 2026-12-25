@@ -102,16 +102,22 @@ class MainActivity : FlutterActivity() {
 
     private fun onPlayerCall(call: MethodCall, result: MethodChannel.Result) = withService { service ->
         when (call.method) {
-            "setQueue" -> service.queue.play(
-                Tracks(
-                    ids = call.argument("ids")!!,
-                    paths = call.argument("paths")!!,
-                    titles = call.argument("titles")!!,
-                    artists = call.argument("artists")!!,
-                    covers = call.argument("covers")!!,
-                ),
-                index = call.argument("index")!!,
-            )
+            "setQueue" -> {
+                service.levelling.mode = call.argument("levelling")!!
+                service.queue.play(
+                    Tracks(
+                        ids = call.argument("ids")!!,
+                        paths = call.argument("paths")!!,
+                        titles = call.argument("titles")!!,
+                        artists = call.argument("artists")!!,
+                        covers = call.argument("covers")!!,
+                        trackGains = call.argument("trackGains")!!,
+                        albumGains = call.argument("albumGains")!!,
+                    ),
+                    index = call.argument("index")!!,
+                )
+            }
+            "setLevelling" -> service.levelling.mode = call.arguments as String
             "jumpTo" -> service.queue.jumpTo(call.arguments as Int)
             "toggle" -> service.toggle()
             "next" -> service.player.seekToNext()

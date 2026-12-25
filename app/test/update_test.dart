@@ -4,11 +4,13 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:music_app/src/desktop/settings.dart';
 import 'package:music_app/src/desktop/update_dialog.dart';
 import 'package:music_app/src/desktop/updater.dart';
 import 'package:music_app/src/rust/api/update.dart';
 import 'package:music_app/src/rust/frb_generated.dart';
+import 'package:music_app/src/settings.dart';
+import 'package:music_app/src/settings/settings_page.dart';
+import 'package:music_app/src/settings/updates_group.dart';
 import 'package:music_app/src/version.dart';
 
 /// Version 2.0.0 at http://updates.test/setup.exe, which contains "installer". Made with
@@ -156,6 +158,13 @@ void main() {
       expect(find.text(text), findsOneWidget);
     }
     expect(find.text('Update and restart'), findsOneWidget);
+    // The setting is with the others.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsPage(groups: [UpdatesGroup(updater: it)]),
+      ),
+    );
+    expect(find.text('Version 2.0.0 is available'), findsOneWidget);
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
     it.dispose();
   });

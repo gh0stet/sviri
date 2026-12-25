@@ -7,11 +7,13 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'library_model.dart';
 import 'player.dart';
 import 'rust/api/library.dart';
+import 'rust/api/player.dart' show Levelling;
+import 'settings.dart';
 
 /// Mirror of the native player in `PlaybackService.kt`. The native side owns the queue and keeps
 /// playing when Flutter is gone, so this class only sends commands and shows what it is told.
 class AndroidPlayer extends Player {
-  AndroidPlayer(this._library) {
+  AndroidPlayer(this._library, this._settings) {
     _events.receiveBroadcastStream().listen(
       _onEvent,
       onError: (Object e) {
@@ -22,6 +24,7 @@ class AndroidPlayer extends Player {
   }
 
   final MusicLibrary _library;
+  final Settings _settings;
 
   static const _commands = MethodChannel('music_app/player');
   static const _events = EventChannel('music_app/player_events');
@@ -76,6 +79,9 @@ class AndroidPlayer extends Player {
       'titles': items.titles,
       'artists': items.artists,
       'covers': items.covers,
+      'trackGains': items.trackGains,
+      'albumGains': items.albumGains,
+      'levelling': levelling.name,
       'index': index,
     });
     _queue = ids;
@@ -89,6 +95,16 @@ class AndroidPlayer extends Player {
   Future<void> previous() => _commands.invokeMethod('previous');
   @override
   Future<void> seek(Duration to) => _commands.invokeMethod('seek', to.inMilliseconds);
+
+  @override
+  Levelling get levelling => _settings.get(levellingSetting);
+
+  @override
+  void setLevelling(Levelling value) {
+    _settings.set(levellingSetting, value);
+    unawaited(_commands.invokeMethod<void>('setLevelling', value.name));
+    notifyListeners();
+  }
 
   void _onEvent(dynamic event) {
     final map = event as Map<Object?, Object?>;

@@ -12,9 +12,13 @@ import 'package:music_app/src/library_model.dart';
 import 'package:music_app/src/lyrics_view.dart';
 import 'package:music_app/src/now_playing_page.dart';
 import 'package:music_app/src/phone_link.dart';
+import 'package:music_app/src/player.dart';
 import 'package:music_app/src/rust/api/library.dart';
+import 'package:music_app/src/rust/api/player.dart' show Levelling;
 import 'package:music_app/src/rust/api/sync.dart';
 import 'package:music_app/src/rust/frb_generated.dart';
+import 'package:music_app/src/settings.dart';
+import 'package:music_app/src/settings/appearance_group.dart';
 import 'package:music_app/src/star_rating.dart';
 
 import '../integration_test/support.dart' show tone;
@@ -82,14 +86,16 @@ void main() {
       ),
     );
     model = LibraryModel(library, dataDir: dir.path);
-    player = AndroidPlayer(library);
+    final settings = Settings.load(dir.path);
+    player = AndroidPlayer(library, settings);
     final sync = (await tester.runAsync(
       () => PhoneSync.open(library_: library, dataDir: dir.path),
     ))!;
     final link = PhoneLink(sync, model);
     await tester.pumpWidget(
       MusicApp(
-        home: HomePage(model: model, player: player, link: link),
+        settings: settings,
+        home: HomePage(model: model, player: player, link: link, settings: settings),
       ),
     );
     await settle(tester);
@@ -263,5 +269,33 @@ void main() {
     expect(calls.last.arguments, 4);
     model.refreshRows();
     expect([for (var i = 0; i < 4; i++) model.row(i)!.playCount], [0, 0, 1, 0]);
+  });
+
+  testWidgets('the settings change the app and are kept', (tester) async {
+    await start(tester);
+    ThemeMode? theme() => tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode;
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, find.text('Volume levelling'));
+    await tap(tester, find.text('Off'));
+    expect(calls.last.method, 'setLevelling');
+    expect(calls.last.arguments, 'off');
+    expect(find.text('Off'), findsOneWidget);
+    expect(theme(), ThemeMode.system);
+    await tap(tester, find.text('Theme'));
+    await tap(tester, find.text('Dark'));
+    expect(theme(), ThemeMode.dark);
+    final kept = Settings.load(dir.path);
+    expect((kept.get(levellingSetting), kept.get(themeSetting)), (Levelling.off, ThemeMode.dark));
+
+    await tester.ensureVisible(find.text('Licenses'));
+    await tap(tester, find.text('Licenses'));
+    await tester.pageBack();
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    await tap(tester, find.text('Alpha'));
+    final queue = calls.last.arguments as Map;
+    expect(queue['levelling'], 'off');
+    expect(queue['trackGains'], hasLength(4));
   });
 }

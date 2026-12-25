@@ -146,8 +146,31 @@ jobs:
           $picture.Save("$pwd/screenshot.png")
           $second = Start-Process Music/music_app.exe -PassThru
           if (-not $second.WaitForExit(10000)) { throw 'A second copy started' }
+          # Like a double click on a song while the app is open. There is no sound device to play it on.
+          $third = Start-Process Music/music_app.exe "`"$(Resolve-Path ../core/tests/fixtures/tone.mp3)`"" -PassThru
+          if (-not $third.WaitForExit(10000)) { throw 'The song was not handed over' }
+          Start-Sleep 2
+          if ($app.HasExited) { throw 'The app did not survive a song from outside' }
           $app.CloseMainWindow() | Out-Null
           if (-not $app.WaitForExit(10000)) { throw 'The app did not close' }
+      - name: Close it to the tray
+        shell: pwsh
+        run: |
+          $data = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/Music App"
+          '{"keepInTray":true}' > "$data/settings.json"
+          $app = Start-Process Music/music_app.exe --tray -PassThru
+          function Window { $app.Refresh(); if ($app.HasExited) { throw 'The app has ended' }; $app.MainWindowTitle }
+          Start-Sleep 10
+          if (Window) { throw 'The window opened' }
+          $second = Start-Process Music/music_app.exe -PassThru
+          if (-not $second.WaitForExit(10000)) { throw 'A second copy started' }
+          Start-Sleep 2
+          if ((Window) -ne 'Music') { throw 'A second start did not open the window' }
+          $app.CloseMainWindow() | Out-Null
+          Start-Sleep 5
+          if (Window) { throw 'The window did not close' }
+          "In the tray: $([int]($app.WorkingSet64 / 1MB)) MB, $($app.TotalProcessorTime.TotalSeconds) s of processor time"
+          Stop-Process $app
       - name: Let phones through the firewall, and take that back
         shell: pwsh
         run: |
@@ -265,7 +288,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy clang ninja-build libgtk-3-dev libmpv2 xvfb
       # The generated bridge code has its own formatting.
-      - run: cargo fmt --check -p music_core -p music_player -p music_sync -p music_update -p music_firewall && rustfmt --check --edition 2024 rust/src/api/*.rs rust/src/media_keys.rs rust/src/session.rs rust/src/android.rs rust/src/firewall_command.rs
+      - run: cargo fmt --check -p music_core -p music_player -p music_sync -p music_update -p music_firewall && rustfmt --check --edition 2024 rust/src/api/*.rs rust/src/media_keys.rs rust/src/open_file.rs rust/src/session.rs rust/src/stay_awake.rs rust/src/android.rs rust/src/firewall_command.rs
       - run: flutter analyze
       - run: flutter test
       - run: cargo test -p music_core -p music_sync -p music_update -p music_firewall --all-features

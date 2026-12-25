@@ -12,6 +12,7 @@ import 'package:music_app/src/phone_link.dart';
 import 'package:music_app/src/rust/api/library.dart';
 import 'package:music_app/src/rust/api/sync.dart';
 import 'package:music_app/src/rust/frb_generated.dart';
+import 'package:music_app/src/settings.dart';
 import 'package:music_app/src/track_list.dart';
 
 /// Runs the real UI on the real Rust library. Only the Android player is faked.
@@ -67,9 +68,15 @@ void main() {
     );
     final link = PhoneLink(sync, model);
     addTearDown(link.dispose);
+    final settings = Settings.load(dir.path);
     await tester.pumpWidget(
       MusicApp(
-        home: HomePage(model: model, player: AndroidPlayer(library), link: link),
+        home: HomePage(
+          model: model,
+          player: AndroidPlayer(library, settings),
+          link: link,
+          settings: settings,
+        ),
       ),
     );
     await tester.pump();

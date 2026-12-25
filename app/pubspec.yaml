@@ -28,3 +28,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # On the license page, next to the ones of the Dart packages. See tool/licenses.dart.
+  licenses:
+    - licenses/rust.txt
+    - licenses/android.txt

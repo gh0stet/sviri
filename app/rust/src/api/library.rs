@@ -74,6 +74,11 @@ pub struct QueueItems {
     pub artists: Vec<String>,
     /// Empty when the track has no cover.
     pub covers: Vec<String>,
+    /// How much louder to play each track, in dB, to make tracks equally loud. NaN when its file
+    /// does not say.
+    pub track_gains: Vec<f64>,
+    /// The same for the whole album.
+    pub album_gains: Vec<f64>,
 }
 
 pub struct ScanUpdate {
@@ -163,14 +168,25 @@ impl MusicLibrary {
     }
 
     pub fn queue_items(&self, ids: Vec<i64>) -> Result<QueueItems> {
-        let mut items =
-            QueueItems { ids: vec![], paths: vec![], titles: vec![], artists: vec![], covers: vec![] };
+        let mut items = QueueItems {
+            ids: vec![],
+            paths: vec![],
+            titles: vec![],
+            artists: vec![],
+            covers: vec![],
+            track_gains: vec![],
+            album_gains: vec![],
+        };
         for t in self.library.tracks(&ids)? {
             items.ids.push(t.id);
             items.paths.push(super::sync::playback_source(&self.library, &t).unwrap_or(t.path));
             items.titles.push(t.title);
             items.artists.push(t.artist);
             items.covers.push(cover(&self.library, t.art_key).unwrap_or_default());
+        }
+        for (track, album) in self.library.gains(&items.ids)? {
+            items.track_gains.push(track.unwrap_or(f64::NAN));
+            items.album_gains.push(album.unwrap_or(f64::NAN));
         }
         Ok(items)
     }

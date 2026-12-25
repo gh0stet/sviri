@@ -64,10 +64,10 @@ class DesktopPlayerBar extends StatelessWidget {
             children: [
               if (player.title case final title?)
                 Tooltip(
-                  message: 'Show in the list',
+                  message: player.track == null ? 'Not in the library' : 'Show in the list',
                   child: InkWell(
                     canRequestFocus: false,
-                    onTap: onShowTrack,
+                    onTap: player.track == null ? null : onShowTrack,
                     child: Text(
                       title,
                       maxLines: 1,

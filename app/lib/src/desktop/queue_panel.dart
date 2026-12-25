@@ -43,6 +43,7 @@ class _QueuePanelState extends State<QueuePanel> {
 
   Future<void> _saveAsPlaylist() => attempt(context, 'save the queue', () async {
     final tracks = await player.queueTracks();
+    if (tracks.isEmpty) throw 'None of its songs are in the library';
     if (mounted) await newPlaylist(context, widget.model, tracks: tracks);
   });
 
@@ -133,7 +134,7 @@ class _QueuePanelState extends State<QueuePanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      track?.title ?? 'No longer in the library',
+                      player.queueTitle(item),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: current ? title.copyWith(fontWeight: FontWeight.bold) : title,

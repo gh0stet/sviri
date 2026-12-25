@@ -12,7 +12,6 @@ import 'package:music_app/src/android_player.dart';
 import 'package:music_app/src/desktop/desktop_sync.dart';
 import 'package:music_app/src/desktop/firewall.dart';
 import 'package:music_app/src/desktop/phones_dialog.dart';
-import 'package:music_app/src/desktop/settings.dart';
 import 'package:music_app/src/home_page.dart';
 import 'package:music_app/src/library_model.dart';
 import 'package:music_app/src/lyrics_view.dart';
@@ -21,6 +20,7 @@ import 'package:music_app/src/rust/api/firewall.dart';
 import 'package:music_app/src/rust/api/library.dart';
 import 'package:music_app/src/rust/api/sync.dart';
 import 'package:music_app/src/rust/frb_generated.dart';
+import 'package:music_app/src/settings.dart';
 
 /// The smallest sound file that the library accepts.
 List<int> _wav() {
@@ -143,13 +143,19 @@ void main() {
     );
     final link = PhoneLink(sync!, model);
     addTearDown(link.dispose);
+    final phoneSettings = Settings.load('${dir.path}/phone');
     await tester.pumpWidget(
       Row(
         textDirection: TextDirection.ltr,
         children: [
           Expanded(
             child: MusicApp(
-              home: HomePage(model: model, player: AndroidPlayer(phone), link: link),
+              home: HomePage(
+                model: model,
+                player: AndroidPlayer(phone, phoneSettings),
+                link: link,
+                settings: phoneSettings,
+              ),
             ),
           ),
           Expanded(

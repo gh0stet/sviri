@@ -7,4 +7,6 @@ pub mod api;
 mod firewall_command;
 mod frb_generated;
 mod media_keys;
+mod open_file;
 mod session;
+mod stay_awake;

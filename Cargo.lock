@@ -1161,6 +1161,7 @@ dependencies = [
  "music_sync",
  "music_update",
  "qrcodegen",
+ "serde_json",
 ]
 
 [[package]]

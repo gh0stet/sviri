@@ -2,11 +2,11 @@ import 'dart:io' show File, exit;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:material_ui/material_ui.dart';
-import 'package:music_app/src/desktop/settings.dart';
 import 'package:music_app/src/desktop/updater.dart';
 import 'package:music_app/src/platform.dart';
 import 'package:music_app/src/rust/api/library.dart';
 import 'package:music_app/src/rust/frb_generated.dart';
+import 'package:music_app/src/settings.dart';
 
 /// Stands in for an installed old version in `installer/test.ps1`. It fills the library, and then
 /// does without a click what "Update and restart" does, from a server on the same computer.

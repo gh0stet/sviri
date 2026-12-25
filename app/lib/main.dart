@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -6,7 +7,7 @@ import 'src/android_player.dart';
 import 'src/desktop/desktop_page.dart';
 import 'src/desktop/desktop_player.dart';
 import 'src/desktop/desktop_sync.dart';
-import 'src/desktop/settings.dart';
+import 'src/desktop/tray.dart';
 import 'src/desktop/updater.dart';
 import 'src/home_page.dart';
 import 'src/library_model.dart';
@@ -16,12 +17,23 @@ import 'src/rust/api/library.dart';
 import 'src/rust/api/player.dart' as rust;
 import 'src/rust/api/sync.dart';
 import 'src/rust/frb_generated.dart';
+import 'src/settings.dart';
+import 'src/settings/appearance_group.dart';
 
-Future<void> main() async {
+/// [args] is the file to play, if there is one. Only on Linux: the Windows runner plays it before
+/// Dart starts, see `rust/src/open_file.rs`.
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await RustLib.init();
-    runApp(MusicApp(home: await openHome(await Platform.dataDir())));
+    final dataDir = await Platform.dataDir();
+    final settings = Settings.load(dataDir);
+    runApp(
+      MusicApp(
+        settings: settings,
+        home: await openHome(dataDir, settings: settings, file: args.firstOrNull),
+      ),
+    );
   } on Object catch (e) {
     // A window that says what is wrong beats one that never appears.
     runApp(MusicApp(home: StartupError(error: e)));
@@ -29,20 +41,37 @@ Future<void> main() async {
 }
 
 /// Opens the library in [dataDir] and the player, and returns the page that shows them.
-Future<Widget> openHome(String dataDir, {String? libmpv, bool silent = false}) async {
+Future<Widget> openHome(
+  String dataDir, {
+  Settings? settings,
+  String? file,
+  String? libmpv,
+  bool silent = false,
+}) async {
+  settings ??= Settings.load(dataDir);
   final library = await MusicLibrary.open(dir: '$dataDir/library');
   if (!Platform.isDesktop) {
     final model = LibraryModel(library, dataDir: dataDir);
     final sync = await PhoneSync.open(library_: library, dataDir: dataDir);
-    return HomePage(model: model, player: AndroidPlayer(library), link: PhoneLink(sync, model));
+    return HomePage(
+      model: model,
+      player: AndroidPlayer(library, settings),
+      link: PhoneLink(sync, model),
+      settings: settings,
+    );
   }
-  final settings = Settings.load(dataDir);
   final player = DesktopPlayer(
     await rust.DesktopPlayer.open(library_: library, libmpv: libmpv, silent: silent),
     settings,
   );
+  if (file != null) unawaited(player.openFile(File(file).absolute.path));
   final model = LibraryModel(library, dataDir: dataDir);
-  unawaited(model.followFolders());
+  if (file != null || player.openedWithFile) {
+    // Looking through the folders keeps an old disk busy, and the user is waiting for a song.
+    Timer(const Duration(seconds: 5), model.followFolders);
+  } else {
+    unawaited(model.followFolders());
+  }
   Future<void> showChanges() async {
     await model.loadPlaylists();
     await model.reload();
@@ -58,25 +87,38 @@ Future<Widget> openHome(String dataDir, {String? libmpv, bool silent = false}) a
       dataDir: dataDir,
       onLibraryChanged: () => unawaited(showChanges()),
     ),
+    settings: settings,
+    tray: Tray.supported ? Tray(player, settings) : null,
     updater: Updater.supported ? Updater(settings, dataDir: dataDir) : null,
   );
 }
 
 class MusicApp extends StatelessWidget {
-  const MusicApp({super.key, required this.home});
+  const MusicApp({super.key, required this.home, this.settings});
 
   final Widget home;
 
+  /// For the theme. Without them it is the one of the system.
+  final Settings? settings;
+
+  static ThemeData _theme(Brightness brightness) => ThemeData(
+    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3D6B5C), brightness: brightness),
+  );
+  static final _light = _theme(Brightness.light);
+  static final _dark = _theme(Brightness.dark);
+
   @override
   Widget build(BuildContext context) {
-    ThemeData theme(Brightness brightness) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3D6B5C), brightness: brightness),
-    );
-    return MaterialApp(
-      title: 'Music',
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
-      home: home,
+    final settings = this.settings;
+    return ListenableBuilder(
+      listenable: settings ?? const AlwaysStoppedAnimation(null),
+      builder: (context, _) => MaterialApp(
+        title: 'Music',
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: settings?.get(themeSetting),
+        home: home,
+      ),
     );
   }
 }
