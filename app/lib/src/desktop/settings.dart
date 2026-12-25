@@ -14,6 +14,9 @@ class Settings {
   bool shareWithPhones = false;
   bool checkForUpdates = false;
 
+  /// For songs from phones. Null as long as the user has not picked one.
+  String? phoneFolder;
+
   final File _file;
   Timer? _save;
 
@@ -25,6 +28,7 @@ class Settings {
         if (json['shuffle'] case final bool shuffle) settings.shuffle = shuffle;
         if (json['shareWithPhones'] case final bool share) settings.shareWithPhones = share;
         if (json['checkForUpdates'] case final bool check) settings.checkForUpdates = check;
+        if (json['phoneFolder'] case final String folder) settings.phoneFolder = folder;
         settings.repeat = PlayerRepeat.values.asNameMap()[json['repeat']] ?? settings.repeat;
       }
     } on FileSystemException {
@@ -45,6 +49,7 @@ class Settings {
         'repeat': repeat.name,
         'shareWithPhones': shareWithPhones,
         'checkForUpdates': checkForUpdates,
+        'phoneFolder': phoneFolder,
       };
       try {
         _file.writeAsStringSync(jsonEncode(json));

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use music_core::{Library, SortOrder, TagEdit};
+use music_core::{Availability, Library, SortOrder, TagEdit};
 use music_sync::{
     Activity, Client, DownloadReport, Error, Phone as App, PhoneStatus, Problem, Server, ServerEvent,
 };
@@ -570,6 +570,125 @@ fn lyrics_come_from_the_desktop() {
     assert!(matches!(first_line(d), Err(Error::Unreachable)), "never asked");
 }
 
+fn upload(client: &Client) -> DownloadReport {
+    client.upload_pending(&AtomicBool::new(false), &|_| {}).unwrap()
+}
+
+/// Puts copies of the desktop's songs into the phone's own music, and takes them off the desktop.
+fn own_songs(desktop: &Desktop, phone: &Phone, names: &[&str]) -> PathBuf {
+    let own = phone.dir.path().join("music");
+    fs::create_dir_all(&own).unwrap();
+    for name in names {
+        fs::rename(desktop.music(name), own.join(name)).unwrap();
+    }
+    desktop.scan();
+    phone.library.add_folder(&own).unwrap();
+    phone.library.scan(&AtomicBool::new(false), &|_| {}).unwrap();
+    own
+}
+
+#[test]
+fn own_songs_are_copied_to_the_desktop() {
+    let (desktop, phone) = (Desktop::new(), Phone::new());
+    desktop.song("a.wav", 3000);
+    desktop.song("b.wav", 20);
+    desktop.song("c.wav", 30);
+    desktop.song("here.wav", 40);
+    let here = fs::read(desktop.music("here.wav")).unwrap();
+    let own = own_songs(&desktop, &phone, &["a.wav", "b.wav", "c.wav", "here.wav"]);
+    // The desktop has this one too, under another name.
+    fs::write(desktop.music("same.wav"), here).unwrap();
+    // It also has other files with these names.
+    fs::create_dir(desktop.music("From phone")).unwrap();
+    fs::write(desktop.music("From phone/a.wav"), "x").unwrap();
+    desktop.library.scan(&AtomicBool::new(false), &|_| {}).unwrap();
+
+    let [a, b, c, same] = phone.ids()[..] else { panic!("not four songs") };
+    phone.library.set_rating(&[a], Some(4)).unwrap();
+    phone.library.record_play(a, 1).unwrap();
+    phone.library.create_playlist("Mine", &[b, a]).unwrap();
+    phone.library.queue_uploads(&[a, b, same]).unwrap();
+    assert_eq!(phone.library.availability(a).unwrap(), Availability::Uploading);
+
+    let client = phone.pair(&desktop);
+    client.sync().unwrap();
+    assert_eq!(upload(&client), DownloadReport { done: 3, ..DownloadReport::default() });
+    assert_eq!(fs::read(desktop.music("From phone/a.wav")).unwrap(), b"x");
+    let copy = fs::read(desktop.music("From phone/a (2).wav")).unwrap();
+    assert!(copy == fs::read(own.join("a.wav")).unwrap());
+    assert!(desktop.music("From phone/b.wav").exists() && !desktop.music("From phone/here.wav").exists());
+    assert!(files(&desktop.dir.path().join("sync/uploads")).is_empty());
+
+    // Both devices now know it as one song, with everything that the phone knew about it.
+    client.sync().unwrap();
+    assert_eq!(client.merge_own_files(&AtomicBool::new(false), &|_, _| {}).unwrap(), 3);
+    assert_eq!(phone.ids().len(), 4);
+    let places = [a, b, c, same].map(|id| phone.library.availability(id).unwrap());
+    assert_eq!(places, [Availability::Both, Availability::Both, Availability::Own, Availability::Both]);
+    let there = phone.library.remote_track(a).unwrap().unwrap().remote_id.unwrap();
+    let stats = &desktop.library.track_stats(&[there]).unwrap()[0];
+    assert_eq!((stats.rating, stats.play_count), (Some(4), 1));
+    let playlists = desktop.library.playlists().unwrap();
+    let items = desktop.library.playlist_items(playlists[0].id).unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[1].track, there);
+    // A scan finds nothing new.
+    let report = desktop.library.scan(&AtomicBool::new(false), &|_| {}).unwrap();
+    assert_eq!((report.added, report.moved, report.missing), (0, 0, 0));
+    // Only one song is left to copy.
+    assert_eq!(phone.library.tracks_only_here().unwrap(), [c]);
+}
+
+#[test]
+fn copying_continues_after_a_broken_connection() {
+    let (desktop, phone) = (Desktop::new(), Phone::new());
+    desktop.song("a.wav", 6000);
+    own_songs(&desktop, &phone, &["a.wav"]);
+    let network = BadNetwork::new(desktop.address(), u64::MAX);
+    let client = phone.try_pair(&desktop.code(network.address)).unwrap();
+    phone.library.queue_uploads(&phone.ids()).unwrap();
+    let stop = AtomicBool::new(false);
+    let report = client.upload_pending(&stop, &|p| stop.store(p.bytes_done > 2_000_000, Ordering::Relaxed));
+    assert!(report.unwrap().cancelled);
+    let partial = files(&desktop.dir.path().join("sync/uploads"));
+    assert!(fs::metadata(&partial[0]).unwrap().len() >= 2_000_000);
+
+    let first = Mutex::new(None);
+    let report = client.upload_pending(&AtomicBool::new(false), &|p| {
+        if p.bytes_done > 0 {
+            first.lock().unwrap().get_or_insert(p.bytes_done);
+        }
+    });
+    assert_eq!(report.unwrap().done, 1);
+    assert!(first.lock().unwrap().unwrap() >= 2_000_000, "it did not start over");
+    assert!(desktop.music("From phone/a.wav").exists());
+}
+
+#[test]
+fn desktop_only_takes_songs_and_only_with_a_folder() {
+    let (desktop, phone) = (Desktop::new(), Phone::new());
+    desktop.song("a.wav", 20);
+    desktop.song("b.wav", 30);
+    let own = own_songs(&desktop, &phone, &["a.wav", "b.wav"]);
+    let client = phone.pair(&desktop);
+    phone.library.queue_uploads(&phone.ids()).unwrap();
+    let outside = desktop.dir.path().join("elsewhere");
+    fs::create_dir(&outside).unwrap();
+    desktop.server().set_upload_folder(Some(outside.clone()));
+    assert_eq!(desktop.server().upload_folder().unwrap(), None);
+    let refused = client.upload_pending(&AtomicBool::new(false), &|_| {});
+    assert!(matches!(refused, Err(Error::NoFolder)), "{refused:?}");
+    assert_eq!(phone.library.pending_uploads().unwrap().len(), 2, "they wait");
+
+    // One of them is not a song any more.
+    fs::write(own.join("a.wav"), "not sound").unwrap();
+    desktop.library.add_folder(&outside).unwrap();
+    let report = upload(&client);
+    assert_eq!((report.done, report.failed.len()), (1, 1), "{report:?}");
+    assert_eq!(files(&outside), [outside.join("b.wav")]);
+    assert!(phone.library.pending_uploads().unwrap().is_empty());
+}
+
 #[test]
 fn library_survives_the_database_check() {
     // All the triggers together must not upset SQLite's own consistency check.
@@ -646,6 +765,30 @@ fn app_syncs_downloads_and_removes() {
     phone_app.unpair().unwrap();
     assert_eq!(phone_app.status().desktop, None);
     assert_eq!(phone.ids(), ids[1..]);
+}
+
+#[test]
+fn app_copies_songs_and_ties_them_to_their_copies() {
+    let (mut desktop, phone) = (Desktop::new(), Phone::new());
+    desktop.song("a.wav", 300);
+    desktop.song("b.wav", 200);
+    own_songs(&desktop, &phone, &["a.wav", "b.wav"]);
+    let phone_app = app(&phone);
+    phone_app.pair(&desktop.code(desktop.address()), "Phone").unwrap();
+    let status = wait_for(&phone_app, "the first sync", synced);
+    assert_eq!((status.offline.only_here, status.upload), (2, None));
+
+    desktop.server = None;
+    phone_app.upload_all().unwrap();
+    wait_for(&phone_app, "the wait", |s| {
+        s.upload_problem == Some(Problem::Unreachable) && s.upload.is_some()
+    });
+    assert!(phone_app.is_waiting());
+    desktop.start();
+    let status = wait_for(&phone_app, "the copies", |s| s.offline.only_here == 0 && s.upload.is_none());
+    assert_eq!(status.upload_problem, None);
+    assert_eq!(files(&desktop.music("From phone")).len(), 2);
+    assert_eq!(phone.ids().len(), 2);
 }
 
 #[test]

@@ -311,8 +311,11 @@ class LibraryModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// For changes that can move songs to another place, such as new tags.
-  Future<void> reload() => _reload();
+  /// For changes that can move songs to another place, such as new tags, and for new folders.
+  Future<void> reload() async {
+    folders = await _realLibrary.folders();
+    await _reload();
+  }
 
   Future<void> scanPhone() async {
     if (busy) return;

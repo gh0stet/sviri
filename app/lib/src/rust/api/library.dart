@@ -275,8 +275,14 @@ enum TrackOrder { title, artist, album, recentlyAdded }
 
 /// Where the sound of a track is.
 enum TrackPlace {
-  /// An ordinary file on this device.
+  /// An ordinary file on this device. The paired computer does not have the song.
   here,
+
+  /// The same, waiting to be copied to the paired computer.
+  copying,
+
+  /// An ordinary file on this device, and the paired computer has the song too.
+  both,
 
   /// Only on the paired computer.
   computer,

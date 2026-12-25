@@ -100,6 +100,8 @@ class _TrackTile extends StatelessWidget {
 
   static (IconData, String)? _place(TrackPlace place) => switch (place) {
     TrackPlace.here => null,
+    TrackPlace.copying => (Icons.upload, 'Waiting to be copied to your computer'),
+    TrackPlace.both => (Icons.devices, 'Also on your computer'),
     TrackPlace.computer => (Icons.computer, 'On your computer'),
     TrackPlace.waiting => (Icons.downloading, 'Waiting to be downloaded'),
     TrackPlace.downloaded => (Icons.download_done, 'Downloaded'),

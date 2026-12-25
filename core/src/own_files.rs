@@ -15,7 +15,7 @@ use crate::{Library, Result};
 
 /// Editing the tags of a song must not make it count as another recording, but the length of an AAC
 /// file is estimated from the size of the file. It is off by a few milliseconds then.
-const LENGTH_TOLERANCE_MS: i64 = 10;
+pub(crate) const LENGTH_TOLERANCE_MS: i64 = 10;
 
 /// A file here and a track on the desktop that may be the same. Compare their [`crate::Sound`]s.
 #[derive(Debug, Clone, PartialEq, Eq)]

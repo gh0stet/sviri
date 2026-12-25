@@ -63,7 +63,7 @@ fn save(conn: &Connection, id: i64, sound: &Sound) -> Result<()> {
 }
 
 /// The number changes with the way [`audio::fingerprint`] works.
-fn listen(path: &Path) -> Result<String> {
+pub(crate) fn listen(path: &Path) -> Result<String> {
     let sound = tags::file_type(path)
         .and_then(|kind| audio::fingerprint(BufReader::new(File::open(path)?), kind))
         .map(|hash| format!("sound1-{}", hash.to_hex()));

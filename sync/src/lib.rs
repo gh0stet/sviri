@@ -13,10 +13,12 @@ mod local;
 mod pairing;
 mod phone;
 mod range;
+mod receive;
 mod server;
 mod state;
 mod tls;
 mod transfer;
+mod upload;
 
 pub use client::{Client, DownloadProgress, DownloadReport, SyncReport};
 pub use error::{Error, Result};

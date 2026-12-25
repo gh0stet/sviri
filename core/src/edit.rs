@@ -145,7 +145,7 @@ impl Library {
         Ok(self.tracks(&[id])?.pop().ok_or(Error::NotFound)?.path)
     }
 
-    fn reindex(&self, path: &str) -> Result<()> {
+    pub(crate) fn reindex(&self, path: &str) -> Result<()> {
         // Read the time first. If the file changes again meanwhile, the next scan will notice.
         let meta = fs::metadata(path)?;
         let mut tags = tags::read(Path::new(path))?;

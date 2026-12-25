@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1123807106;
+  int get rustContentHash => 654708616;
 
   static const kDefaultExternalLibraryLoaderConfig = ExternalLibraryLoaderConfig(
     stem: 'music_bridge',
@@ -336,7 +336,18 @@ abstract class RustLibApi extends BaseApi {
 
   Stream<ScanUpdate> crateApiLibraryMusicLibraryWatch({required MusicLibrary that});
 
+  Future<void> crateApiSyncPhoneSyncCancelCopying({required PhoneSync that});
+
   Future<void> crateApiSyncPhoneSyncCancelDownloads({required PhoneSync that});
+
+  Future<void> crateApiSyncPhoneSyncCopyAllToComputer({required PhoneSync that});
+
+  Future<void> crateApiSyncPhoneSyncCopyToComputer({
+    required PhoneSync that,
+    required Int64List ids,
+  });
+
+  Future<void> crateApiSyncPhoneSyncDoNotCopy({required PhoneSync that, required Int64List ids});
 
   Future<void> crateApiSyncPhoneSyncDownload({required PhoneSync that, required Int64List ids});
 
@@ -372,14 +383,22 @@ abstract class RustLibApi extends BaseApi {
 
   Future<PairingQr> crateApiSyncSyncServerNewPairingCode({required SyncServer that});
 
+  Future<String?> crateApiSyncSyncServerPhoneFolder({required SyncServer that});
+
   List<PairedPhone> crateApiSyncSyncServerPhones({required SyncServer that});
 
   Future<void> crateApiSyncSyncServerRemovePhone({required SyncServer that, required String id});
+
+  Future<void> crateApiSyncSyncServerSetPhoneFolder({
+    required SyncServer that,
+    required String path,
+  });
 
   Future<SyncServer> crateApiSyncSyncServerStart({
     required MusicLibrary library_,
     required String dataDir,
     required String name,
+    String? phoneFolder,
   });
 
   Future<void> crateApiSyncSyncServerStop({required SyncServer that});
@@ -2179,7 +2198,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "MusicLibrary_watch", argNames: ["that", "updates"]);
 
   @override
-  Future<void> crateApiSyncPhoneSyncCancelDownloads({required PhoneSync that}) {
+  Future<void> crateApiSyncPhoneSyncCancelCopying({required PhoneSync that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2189,6 +2208,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncCancelCopyingConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncCancelCopyingConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_cancel_copying", argNames: ["that"]);
+
+  @override
+  Future<void> crateApiSyncPhoneSyncCancelDownloads({required PhoneSync that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2205,6 +2250,89 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "PhoneSync_cancel_downloads", argNames: ["that"]);
 
   @override
+  Future<void> crateApiSyncPhoneSyncCopyAllToComputer({required PhoneSync that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncCopyAllToComputerConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncCopyAllToComputerConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_copy_all_to_computer", argNames: ["that"]);
+
+  @override
+  Future<void> crateApiSyncPhoneSyncCopyToComputer({
+    required PhoneSync that,
+    required Int64List ids,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_i_64_strict(ids, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncCopyToComputerConstMeta,
+        argValues: [that, ids],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncCopyToComputerConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_copy_to_computer", argNames: ["that", "ids"]);
+
+  @override
+  Future<void> crateApiSyncPhoneSyncDoNotCopy({required PhoneSync that, required Int64List ids}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhoneSync(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_i_64_strict(ids, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncPhoneSyncDoNotCopyConstMeta,
+        argValues: [that, ids],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncPhoneSyncDoNotCopyConstMeta =>
+      const TaskConstMeta(debugName: "PhoneSync_do_not_copy", argNames: ["that", "ids"]);
+
+  @override
   Future<void> crateApiSyncPhoneSyncDownload({required PhoneSync that, required Int64List ids}) {
     return handler.executeNormal(
       NormalTask(
@@ -2215,7 +2343,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_prim_i_64_strict(ids, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2241,7 +2369,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2271,7 +2399,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(dataDir, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2304,7 +2432,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(code, serializer);
           sse_encode_String(phoneName, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_sync_problem,
@@ -2330,7 +2458,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2360,7 +2488,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_prim_i_64_strict(ids, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2386,7 +2514,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiSyncPhoneSyncSyncConstMeta,
@@ -2409,7 +2537,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2438,7 +2566,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               serializer,
             );
             sse_encode_StreamSink_phone_state_Sse(updates, serializer);
-            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69, port: port_);
+            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73, port: port_);
           },
           codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
           constMeta: kCrateApiSyncPhoneSyncUpdatesConstMeta,
@@ -2463,7 +2591,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiSyncSyncServerCancelPairingConstMeta,
@@ -2489,7 +2617,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               serializer,
             );
             sse_encode_StreamSink_sync_server_event_Sse(events, serializer);
-            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71, port: port_);
+            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75, port: port_);
           },
           codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
           constMeta: kCrateApiSyncSyncServerEventsConstMeta,
@@ -2514,7 +2642,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_pairing_qr,
@@ -2531,6 +2659,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "SyncServer_new_pairing_code", argNames: ["that"]);
 
   @override
+  Future<String?> crateApiSyncSyncServerPhoneFolder({required SyncServer that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSyncServer(
+            that,
+            serializer,
+          );
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncSyncServerPhoneFolderConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncSyncServerPhoneFolderConstMeta =>
+      const TaskConstMeta(debugName: "SyncServer_phone_folder", argNames: ["that"]);
+
+  @override
   List<PairedPhone> crateApiSyncSyncServerPhones({required SyncServer that}) {
     return handler.executeSync(
       SyncTask(
@@ -2540,7 +2694,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_paired_phone, decodeErrorData: null),
         constMeta: kCrateApiSyncSyncServerPhonesConstMeta,
@@ -2564,7 +2718,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(id, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2581,10 +2735,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "SyncServer_remove_phone", argNames: ["that", "id"]);
 
   @override
+  Future<void> crateApiSyncSyncServerSetPhoneFolder({
+    required SyncServer that,
+    required String path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSyncServer(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSyncSyncServerSetPhoneFolderConstMeta,
+        argValues: [that, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncSyncServerSetPhoneFolderConstMeta =>
+      const TaskConstMeta(debugName: "SyncServer_set_phone_folder", argNames: ["that", "path"]);
+
+  @override
   Future<SyncServer> crateApiSyncSyncServerStart({
     required MusicLibrary library_,
     required String dataDir,
     required String name,
+    String? phoneFolder,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2596,7 +2781,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(dataDir, serializer);
           sse_encode_String(name, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75, port: port_);
+          sse_encode_opt_String(phoneFolder, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2604,14 +2790,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiSyncSyncServerStartConstMeta,
-        argValues: [library_, dataDir, name],
+        argValues: [library_, dataDir, name, phoneFolder],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSyncSyncServerStartConstMeta =>
-      const TaskConstMeta(debugName: "SyncServer_start", argNames: ["library_", "dataDir", "name"]);
+  TaskConstMeta get kCrateApiSyncSyncServerStartConstMeta => const TaskConstMeta(
+    debugName: "SyncServer_start",
+    argNames: ["library_", "dataDir", "name", "phoneFolder"],
+  );
 
   @override
   Future<void> crateApiSyncSyncServerStop({required SyncServer that}) {
@@ -2623,7 +2811,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiSyncSyncServerStopConstMeta,
@@ -2642,7 +2830,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -2666,7 +2854,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(path, serializer);
           sse_encode_box_autoadd_release(release, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2688,7 +2876,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_firewall_access,
@@ -2710,7 +2898,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiLibraryInitAppConstMeta,
@@ -2736,7 +2924,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(notice, serializer);
           sse_encode_String(current, serializer);
           sse_encode_list_String(keys, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_release,
@@ -3239,7 +3427,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PhoneState dco_decode_phone_state(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14) throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 18) throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return PhoneState(
       computer: dco_decode_opt_String(arr[0]),
       syncing: dco_decode_bool(arr[1]),
@@ -3248,13 +3436,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       syncProblem: dco_decode_opt_box_autoadd_sync_problem(arr[4]),
       download: dco_decode_opt_box_autoadd_download_state(arr[5]),
       downloadProblem: dco_decode_opt_box_autoadd_sync_problem(arr[6]),
-      downloaded: dco_decode_u_32(arr[7]),
-      downloadedBytes: dco_decode_i_64(arr[8]),
-      notDownloaded: dco_decode_u_32(arr[9]),
-      notDownloadedBytes: dco_decode_i_64(arr[10]),
-      waiting: dco_decode_u_32(arr[11]),
-      listVersion: dco_decode_i_64(arr[12]),
-      trackVersion: dco_decode_i_64(arr[13]),
+      upload: dco_decode_opt_box_autoadd_download_state(arr[7]),
+      uploadProblem: dco_decode_opt_box_autoadd_sync_problem(arr[8]),
+      downloaded: dco_decode_u_32(arr[9]),
+      downloadedBytes: dco_decode_i_64(arr[10]),
+      notDownloaded: dco_decode_u_32(arr[11]),
+      notDownloadedBytes: dco_decode_i_64(arr[12]),
+      waiting: dco_decode_u_32(arr[13]),
+      onlyHere: dco_decode_u_32(arr[14]),
+      onlyHereBytes: dco_decode_i_64(arr[15]),
+      listVersion: dco_decode_i_64(arr[16]),
+      trackVersion: dco_decode_i_64(arr[17]),
     );
   }
 
@@ -4209,11 +4401,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_syncProblem = sse_decode_opt_box_autoadd_sync_problem(deserializer);
     var var_download = sse_decode_opt_box_autoadd_download_state(deserializer);
     var var_downloadProblem = sse_decode_opt_box_autoadd_sync_problem(deserializer);
+    var var_upload = sse_decode_opt_box_autoadd_download_state(deserializer);
+    var var_uploadProblem = sse_decode_opt_box_autoadd_sync_problem(deserializer);
     var var_downloaded = sse_decode_u_32(deserializer);
     var var_downloadedBytes = sse_decode_i_64(deserializer);
     var var_notDownloaded = sse_decode_u_32(deserializer);
     var var_notDownloadedBytes = sse_decode_i_64(deserializer);
     var var_waiting = sse_decode_u_32(deserializer);
+    var var_onlyHere = sse_decode_u_32(deserializer);
+    var var_onlyHereBytes = sse_decode_i_64(deserializer);
     var var_listVersion = sse_decode_i_64(deserializer);
     var var_trackVersion = sse_decode_i_64(deserializer);
     return PhoneState(
@@ -4224,11 +4420,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       syncProblem: var_syncProblem,
       download: var_download,
       downloadProblem: var_downloadProblem,
+      upload: var_upload,
+      uploadProblem: var_uploadProblem,
       downloaded: var_downloaded,
       downloadedBytes: var_downloadedBytes,
       notDownloaded: var_notDownloaded,
       notDownloadedBytes: var_notDownloadedBytes,
       waiting: var_waiting,
+      onlyHere: var_onlyHere,
+      onlyHereBytes: var_onlyHereBytes,
       listVersion: var_listVersion,
       trackVersion: var_trackVersion,
     );
@@ -5150,11 +5350,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_sync_problem(self.syncProblem, serializer);
     sse_encode_opt_box_autoadd_download_state(self.download, serializer);
     sse_encode_opt_box_autoadd_sync_problem(self.downloadProblem, serializer);
+    sse_encode_opt_box_autoadd_download_state(self.upload, serializer);
+    sse_encode_opt_box_autoadd_sync_problem(self.uploadProblem, serializer);
     sse_encode_u_32(self.downloaded, serializer);
     sse_encode_i_64(self.downloadedBytes, serializer);
     sse_encode_u_32(self.notDownloaded, serializer);
     sse_encode_i_64(self.notDownloadedBytes, serializer);
     sse_encode_u_32(self.waiting, serializer);
+    sse_encode_u_32(self.onlyHere, serializer);
+    sse_encode_i_64(self.onlyHereBytes, serializer);
     sse_encode_i_64(self.listVersion, serializer);
     sse_encode_i_64(self.trackVersion, serializer);
   }
@@ -5691,8 +5895,22 @@ class PhoneSyncImpl extends RustOpaque implements PhoneSync {
         RustLib.instance.api.rust_arc_decrement_strong_count_PhoneSyncPtr,
   );
 
+  Future<void> cancelCopying() =>
+      RustLib.instance.api.crateApiSyncPhoneSyncCancelCopying(that: this);
+
   Future<void> cancelDownloads() =>
       RustLib.instance.api.crateApiSyncPhoneSyncCancelDownloads(that: this);
+
+  Future<void> copyAllToComputer() =>
+      RustLib.instance.api.crateApiSyncPhoneSyncCopyAllToComputer(that: this);
+
+  /// Copies the user's own songs to the computer. Those that it already has are left alone.
+  Future<void> copyToComputer({required Int64List ids}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncCopyToComputer(that: this, ids: ids);
+
+  /// Those that were copied already stay on the computer.
+  Future<void> doNotCopy({required Int64List ids}) =>
+      RustLib.instance.api.crateApiSyncPhoneSyncDoNotCopy(that: this, ids: ids);
 
   /// Downloads tracks. Those that are already on the phone are left alone.
   Future<void> download({required Int64List ids}) =>
@@ -5744,11 +5962,19 @@ class SyncServerImpl extends RustOpaque implements SyncServer {
   Future<PairingQr> newPairingCode() =>
       RustLib.instance.api.crateApiSyncSyncServerNewPairingCode(that: this);
 
+  /// Where songs from phones go. Null if there is no folder, or its drive is not connected.
+  Future<String?> phoneFolder() =>
+      RustLib.instance.api.crateApiSyncSyncServerPhoneFolder(that: this);
+
   List<PairedPhone> phones() => RustLib.instance.api.crateApiSyncSyncServerPhones(that: this);
 
   /// The phone keeps what it has downloaded.
   Future<void> removePhone({required String id}) =>
       RustLib.instance.api.crateApiSyncSyncServerRemovePhone(that: this, id: id);
+
+  /// Picks the folder for songs from phones, and adds it to the library if it is not part of it.
+  Future<void> setPhoneFolder({required String path}) =>
+      RustLib.instance.api.crateApiSyncSyncServerSetPhoneFolder(that: this, path: path);
 
   /// Closes the port and ends all transfers.
   Future<void> stop() => RustLib.instance.api.crateApiSyncSyncServerStop(that: this);

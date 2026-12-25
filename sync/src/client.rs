@@ -19,6 +19,7 @@ use crate::pairing::Invitation;
 use crate::server::{Exchange, PairAnswer, PairRequest, is_cover_key};
 use crate::state::{load, save};
 use crate::transfer::{download, fetch_lyrics, partial_dir};
+use crate::upload::upload;
 use crate::{Error, Result};
 
 const PARALLEL_COVERS: usize = 6;
@@ -43,7 +44,8 @@ pub struct DownloadProgress {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DownloadReport {
     pub done: usize,
-    /// Tracks that could not be downloaded, with the reason. They stay pending.
+    /// Tracks that could not be transferred, with the reason. Downloads stay pending, and so do
+    /// uploads that are worth another try.
     pub failed: Vec<(i64, String)>,
     pub cancelled: bool,
 }
@@ -58,6 +60,7 @@ pub struct Client {
     syncing: Mutex<()>,
     matching: Mutex<()>,
     downloading: Mutex<()>,
+    uploading: Mutex<()>,
     /// Ends everything that is running, and lets nothing new start.
     closed: AtomicBool,
     runtime: Option<Runtime>,
@@ -117,6 +120,7 @@ impl Client {
             syncing: Mutex::new(()),
             matching: Mutex::new(()),
             downloading: Mutex::new(()),
+            uploading: Mutex::new(()),
             closed: AtomicBool::new(false),
             runtime: Some(runtime),
         })
@@ -306,6 +310,60 @@ impl Client {
         Ok(report)
     }
 
+    /// Copies everything that is marked with [`Library::queue_uploads`] to the desktop. Stops when
+    /// it is out of reach, or cannot take more. The next call continues where this one ended.
+    ///
+    /// Call [`Client::sync`] and [`Client::merge_own_files`] afterwards. They make one track out of
+    /// each song and its copy, and send its ratings, plays and places in playlists.
+    pub fn upload_pending(
+        &self,
+        cancel: &AtomicBool,
+        progress: &(dyn Fn(DownloadProgress) + Sync),
+    ) -> Result<DownloadReport> {
+        let _guard = lock(&self.uploading);
+        let songs = self.library.pending_uploads()?;
+        let mut state = DownloadProgress {
+            tracks_total: songs.len(),
+            bytes_total: songs.iter().map(|s| s.size as u64).sum(),
+            ..DownloadProgress::default()
+        };
+        let mut report = DownloadReport::default();
+        progress(state);
+        for song in &songs {
+            let bytes = AtomicU64::new(0);
+            let sent = |count| {
+                let bytes = bytes.fetch_add(count, Ordering::Relaxed) + count;
+                // A file that is sent twice must not count twice.
+                progress(DownloadProgress {
+                    bytes_done: state.bytes_done + bytes.min(song.size as u64),
+                    ..state
+                });
+            };
+            match self.run(cancel, upload(&self.desktop, &self.library, song, &sent)) {
+                Ok(()) => {
+                    self.library.finish_upload(song.track)?;
+                    report.done += 1;
+                }
+                Err(Error::Cancelled) => {
+                    report.cancelled = true;
+                    break;
+                }
+                Err(e) if e.ends_uploads() => return Err(e),
+                Err(e) => {
+                    // Trying these again would end the same way.
+                    if matches!(e, Error::Refused | Error::Io(_)) {
+                        self.library.finish_upload(song.track)?;
+                    }
+                    report.failed.push((song.track, e.to_string()));
+                }
+            }
+            state.tracks_done += 1;
+            state.bytes_done += song.size as u64;
+            progress(state);
+        }
+        Ok(report)
+    }
+
     /// What to give the player: the path of a file, or a URL on this device that streams from the
     /// desktop. The URL stops working when this client is dropped.
     pub fn playback_source(&self, track: i64) -> Result<String> {
@@ -324,7 +382,8 @@ impl Client {
     pub fn unpair(&self) -> Result<()> {
         self.close();
         // Nothing that was still running may bring the desktop's music back afterwards.
-        let _guards = (lock(&self.syncing), lock(&self.matching), lock(&self.downloading));
+        let _guards =
+            (lock(&self.syncing), lock(&self.matching), lock(&self.downloading), lock(&self.uploading));
         let goodbye = self.desktop.send(Method::DELETE, "/v1/pairing", &[], Bytes::new());
         let _ =
             self.runtime().block_on(async { tokio::time::timeout(Duration::from_secs(3), goodbye).await });

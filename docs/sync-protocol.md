@@ -53,10 +53,15 @@ Android apps must hold a `MulticastLock` while looking. iOS must use the system'
 | `GET /v1/tracks/{id}/hash` | `{"version", "blake3"}` of the whole file |
 | `GET /v1/tracks/{id}/sound` | `{"version", "sound"}`. The text is the same for two files with the same sound, whatever their tags. Compare it, do not take it apart |
 | `GET /v1/tracks/{id}/lyrics` | `{"lyrics"}`, null when it has none |
+| `POST /v1/uploads` | Offers a song of the phone: `{"name", "size", "blake3", "duration_ms", "sound"}`. The answer is `{"track"}` if the desktop has it, or else `{"id", "received"}` |
+| `PUT /v1/uploads/{id}?offset=` | A piece of the file, at most 1 MiB |
+| `POST /v1/uploads/{id}/finish` | The offer again. The desktop checks the file and takes it in. Answers `{"track"}` |
 | `POST /v1/user-changes` | The phone's changes to playlists, ratings and plays. The answer holds the desktop's |
 | `GET /v1/covers/{key}` | JPEG thumbnail. A key never changes its content |
 
 Errors are plain status codes: 404 for something not in the library, 503 for a track whose file cannot be read right now, such as one on an unplugged drive.
+
+Copying songs to the desktop has more: 409 if there is no folder for them, 415 for a file that is not a song, 422 if it arrived damaged, 507 if the disk is full.
 
 Unknown JSON fields are ignored, so fields can be added without a new version. A breaking change gets a new path prefix.
 
@@ -140,9 +145,21 @@ Android must allow cleartext traffic to `127.0.0.1` in its network security conf
 - On Android, `DownloadService` keeps the phone awake during downloads. Android allows this for six hours in the background. After that the downloads wait for the next sync.
 - Connections that sat unused for 15 seconds are not used again, because a computer that went to sleep never closed them.
 
+## Copying songs from the phone to the desktop
+
+The user picks songs on the phone. The phone keeps the list in its database, so it survives a restart, and works through it in the background.
+
+- **Songs that the desktop has are not sent.** The desktop compares the sound, not the name or the tags.
+- **Files go to one folder,** which the user picks. Without a choice it is `From phone` inside the first folder of the library.
+- **No file is ever replaced.** If the name is taken, the new file gets a number.
+- **A dropped connection costs at most 1 MiB.** The transfer is named after the hash of the file, so the phone can continue it at any time within a week. Until it is complete, the file stays outside of the library.
+- **The desktop trusts only the file itself.** The hash must match and the app must be able to read it as a song. Of the name, only the last part is used, without characters that some system does not allow. Only paired phones can send, and only audio files up to 4 GiB.
+- **Afterwards both are one song.** The sync that follows recognizes them as a song that is on both devices, see above. That also brings ratings, plays and places in playlists to the desktop.
+
 ## Known gaps
 
 - If an `.lrc` file changes on the desktop, a phone that has downloaded the song keeps the old lyrics until it downloads the song again.
+- An `.lrc` file next to a song on the phone is not copied along with it, because Android does not let the app read it. Lyrics inside the song are.
 - The desktop does not tell the phone about changes. The phone asks when it syncs.
 - If the desktop song's file changed before a rescan, the phone downloads it once more after the rescan.
 - A song that was downloaded before the phone's own copy appeared shows up twice.

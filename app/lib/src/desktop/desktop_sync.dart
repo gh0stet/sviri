@@ -25,7 +25,7 @@ class DesktopSync extends ChangeNotifier {
   final Settings _settings;
   final String dataDir;
 
-  /// A phone brought changes to playlists, ratings or plays.
+  /// A phone brought changes to playlists, ratings or plays, or there is a new folder.
   final VoidCallback? onLibraryChanged;
 
   final Firewall firewall;
@@ -42,6 +42,9 @@ class DesktopSync extends ChangeNotifier {
   PairingQr? code;
 
   List<PairedPhone> phones = const [];
+
+  /// Where songs from phones go. Null while sharing is off, or if there is no such folder now.
+  String? phoneFolder;
   String? error;
 
   /// What the user wants, which is already true while the server still starts.
@@ -65,10 +68,12 @@ class DesktopSync extends ChangeNotifier {
         library_: _library,
         dataDir: dataDir,
         name: Platform.localHostname,
+        phoneFolder: _settings.phoneFolder,
       );
       server.events().listen(_onEvent);
       _server = server;
       phones = server.phones();
+      unawaited(refreshPhoneFolder());
       unawaited(checkFirewall());
     } on Object catch (e) {
       error = 'Phones cannot connect: $e';
@@ -84,6 +89,7 @@ class DesktopSync extends ChangeNotifier {
   Future<void> _stop() async {
     final server = _server;
     _server = null;
+    phoneFolder = null;
     _codeExpires?.cancel();
     code = null;
     _changing = true;
@@ -91,6 +97,33 @@ class DesktopSync extends ChangeNotifier {
     await server?.stop();
     server?.dispose();
     _changing = false;
+    notifyListeners();
+  }
+
+  /// The folder becomes part of the library if it is not yet.
+  Future<void> setPhoneFolder(String path) async {
+    final server = _server;
+    if (server == null) return;
+    try {
+      await server.setPhoneFolder(path: path);
+      _settings
+        ..phoneFolder = path
+        ..save();
+      error = null;
+    } on Object catch (e) {
+      error = 'Could not use this folder: $e';
+    }
+    onLibraryChanged?.call();
+    await refreshPhoneFolder();
+  }
+
+  /// Folders can be added and removed, and drives unplugged, so call this before showing it.
+  Future<void> refreshPhoneFolder() async {
+    try {
+      phoneFolder = await _server?.phoneFolder();
+    } on Object {
+      phoneFolder = null;
+    }
     notifyListeners();
   }
 

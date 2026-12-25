@@ -25,8 +25,12 @@ pub enum TrackOrder {
 
 /// Where the sound of a track is.
 pub enum TrackPlace {
-    /// An ordinary file on this device.
+    /// An ordinary file on this device. The paired computer does not have the song.
     Here,
+    /// The same, waiting to be copied to the paired computer.
+    Copying,
+    /// An ordinary file on this device, and the paired computer has the song too.
+    Both,
     /// Only on the paired computer.
     Computer,
     /// Only on the paired computer, and waiting to be downloaded.
@@ -255,11 +259,13 @@ pub(crate) fn row(library: &Library, track: Track, stats: TrackStats) -> TrackRo
         Ok(Availability::Desktop) => TrackPlace::Computer,
         Ok(Availability::Waiting) => TrackPlace::Waiting,
         Ok(Availability::Downloaded) => TrackPlace::Downloaded,
+        Ok(Availability::Uploading) => TrackPlace::Copying,
+        Ok(Availability::Both) => TrackPlace::Both,
         Ok(Availability::Own) | Err(_) => TrackPlace::Here,
     };
     // Covers from the computer arrive after the songs do.
     let cover = cover(library, track.art_key)
-        .filter(|path| matches!(place, TrackPlace::Here) || Path::new(path).exists());
+        .filter(|path| matches!(place, TrackPlace::Here | TrackPlace::Copying) || Path::new(path).exists());
     TrackRow {
         id: track.id,
         title: track.title,

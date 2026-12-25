@@ -13,6 +13,8 @@ class SelectionBar extends StatelessWidget {
     required this.onSelectAll,
     this.onRate,
     this.onRemove,
+    this.onCopy,
+    this.onDownload,
   });
 
   final SongSelection selection;
@@ -21,6 +23,12 @@ class SelectionBar extends StatelessWidget {
   final VoidCallback onSelectAll;
   final ValueChanged<int>? onRate;
   final VoidCallback? onRemove;
+
+  /// To the computer.
+  final VoidCallback? onCopy;
+
+  /// To this phone.
+  final VoidCallback? onDownload;
 
   Future<void> _rate(BuildContext context) async {
     final stars = await showDialog<int>(
@@ -85,6 +93,18 @@ class SelectionBar extends StatelessWidget {
                 tooltip: 'Remove from this playlist',
                 icon: const Icon(Icons.playlist_remove),
                 onPressed: none ? null : onRemove,
+              ),
+            if (onCopy != null || onDownload != null)
+              PopupMenuButton<VoidCallback>(
+                tooltip: 'Copy',
+                enabled: !none,
+                onSelected: (action) => action(),
+                itemBuilder: (_) => [
+                  if (onCopy case final copy?)
+                    PopupMenuItem(value: copy, child: const Text('Copy to my computer')),
+                  if (onDownload case final download?)
+                    PopupMenuItem(value: download, child: const Text('Download to this phone')),
+                ],
               ),
           ],
         ],

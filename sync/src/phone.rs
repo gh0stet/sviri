@@ -1,8 +1,9 @@
 //! Decides on the phone when to sync and download, and tells the UI how it is going.
 //!
-//! Works on two threads of its own, so that a long download does not hold up a sync. It needs
+//! Works on threads of its own, so that a long download does not hold up a sync. It needs
 //! nothing from the UI while it works, which matters when the screen is off.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -39,6 +40,10 @@ pub enum Problem {
     Unreachable,
     /// The desktop has removed this phone.
     NotPaired,
+    /// The desktop has no folder for songs from phones, or its drive is not connected.
+    NoFolder,
+    DesktopFull,
+    DesktopTooOld,
     Other(String),
 }
 
@@ -47,6 +52,9 @@ impl From<Error> for Problem {
         match e {
             Error::Unreachable => Self::Unreachable,
             Error::NotPaired => Self::NotPaired,
+            Error::NoFolder => Self::NoFolder,
+            Error::DesktopFull => Self::DesktopFull,
+            Error::DesktopTooOld => Self::DesktopTooOld,
             e => Self::Other(e.to_string()),
         }
     }
@@ -65,6 +73,9 @@ pub struct PhoneStatus {
     pub download: Option<DownloadProgress>,
     /// Why downloads stopped, or why they are waiting.
     pub download_problem: Option<Problem>,
+    /// The same for songs that are copied to the desktop.
+    pub upload: Option<DownloadProgress>,
+    pub upload_problem: Option<Problem>,
     pub offline: OfflineSummary,
     /// Goes up when lists have to be read again.
     pub list_version: u64,
@@ -76,7 +87,33 @@ pub struct PhoneStatus {
 struct Work {
     sync: bool,
     download: bool,
+    upload: bool,
     stop: bool,
+}
+
+/// Transfers in the two directions run at the same time, each on its own thread.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Download,
+    Upload,
+}
+
+impl Work {
+    fn transfer(&mut self, direction: Direction) -> &mut bool {
+        match direction {
+            Direction::Download => &mut self.download,
+            Direction::Upload => &mut self.upload,
+        }
+    }
+}
+
+impl PhoneStatus {
+    fn transfer(&mut self, direction: Direction) -> (&mut Option<DownloadProgress>, &mut Option<Problem>) {
+        match direction {
+            Direction::Download => (&mut self.download, &mut self.download_problem),
+            Direction::Upload => (&mut self.upload, &mut self.upload_problem),
+        }
+    }
 }
 
 type Listener = Box<dyn Fn(PhoneStatus) + Send>;
@@ -91,6 +128,7 @@ struct Shared {
     work: Mutex<Work>,
     wake: Condvar,
     cancel_download: AtomicBool,
+    cancel_upload: AtomicBool,
     cancel_compare: AtomicBool,
 }
 
@@ -121,13 +159,18 @@ impl Phone {
             work: Mutex::default(),
             wake: Condvar::new(),
             cancel_download: AtomicBool::new(false),
+            cancel_upload: AtomicBool::new(false),
             cancel_compare: AtomicBool::new(false),
         });
         let start = |name: &str, run: fn(&Shared)| {
             let shared = shared.clone();
             std::thread::Builder::new().name(name.into()).spawn(move || run(&shared))
         };
-        let threads = vec![start("sync", Shared::sync_loop)?, start("download", Shared::download_loop)?];
+        let threads = vec![
+            start("sync", Shared::sync_loop)?,
+            start("download", |shared| shared.transfer_loop(Direction::Download))?,
+            start("upload", |shared| shared.transfer_loop(Direction::Upload))?,
+        ];
         Ok(Self { shared, pairing: Mutex::new(()), threads })
     }
 
@@ -156,6 +199,7 @@ impl Phone {
             status.desktop = Some(name);
             status.sync_problem = None;
             status.download_problem = None;
+            status.upload_problem = None;
         });
         self.sync();
         Ok(())
@@ -193,7 +237,7 @@ impl Phone {
             status.list_version += u64::from(!offline);
             status.track_version += 1;
         });
-        self.restart_downloads();
+        self.restart(Direction::Download);
         Ok(())
     }
 
@@ -215,19 +259,60 @@ impl Phone {
         Ok(())
     }
 
-    /// Stops downloading until the next sync.
-    pub fn pause_downloads(&self) {
-        let mut work = lock(&self.shared.work);
-        work.download = false;
-        self.shared.cancel_download.store(true, Ordering::Relaxed);
-        drop(work);
-        self.shared.wake.notify_all();
+    /// Copies the user's own songs to the desktop. Those that are on both devices are left out.
+    pub fn upload(&self, tracks: &[i64]) -> Result<()> {
+        self.shared.library.queue_uploads(tracks)?;
+        self.shared.change(|status| status.track_version += 1);
+        self.restart(Direction::Upload);
+        Ok(())
     }
 
-    fn restart_downloads(&self) {
+    /// Copies all songs that the desktop does not have.
+    pub fn upload_all(&self) -> Result<()> {
+        self.upload(&self.shared.library.tracks_only_here()?)
+    }
+
+    /// Forgets some of the songs that are not copied yet.
+    pub fn remove_uploads(&self, tracks: &[i64]) -> Result<()> {
+        tracks.iter().try_for_each(|track| self.shared.library.finish_upload(*track))?;
+        self.shared.change(|status| status.track_version += 1);
+        self.restart(Direction::Upload);
+        Ok(())
+    }
+
+    /// Forgets all songs that are not copied yet.
+    pub fn cancel_uploads(&self) -> Result<()> {
+        self.shared.library.cancel_uploads()?;
+        self.pause(Direction::Upload);
+        self.shared.change(|status| {
+            status.track_version += 1;
+            status.upload_problem = None;
+        });
+        Ok(())
+    }
+
+    /// Stops downloading until the next sync.
+    pub fn pause_downloads(&self) {
+        self.pause(Direction::Download);
+    }
+
+    /// Stops copying songs to the desktop until the next sync.
+    pub fn pause_uploads(&self) {
+        self.pause(Direction::Upload);
+    }
+
+    fn pause(&self, direction: Direction) {
+        self.set_work(direction, false);
+    }
+
+    fn restart(&self, direction: Direction) {
+        self.set_work(direction, true);
+    }
+
+    fn set_work(&self, direction: Direction, wanted: bool) {
         let mut work = lock(&self.shared.work);
-        work.download = true;
-        self.shared.cancel_download.store(true, Ordering::Relaxed);
+        *work.transfer(direction) = wanted;
+        self.shared.cancel(direction).store(true, Ordering::Relaxed);
         drop(work);
         self.shared.wake.notify_all();
     }
@@ -237,10 +322,19 @@ impl Phone {
         lock(&self.shared.status).download
     }
 
-    /// Whether downloads are waiting for the desktop to come back.
+    /// The same for songs that are copied to the desktop.
+    pub fn uploading(&self) -> Option<DownloadProgress> {
+        lock(&self.shared.status).upload
+    }
+
+    /// Whether everything that is transferred waits for the desktop to come back.
     pub fn is_waiting(&self) -> bool {
-        let status = lock(&self.shared.status);
-        status.download.is_some() && status.download_problem.is_some()
+        let mut status = lock(&self.shared.status);
+        let mut states = [Direction::Download, Direction::Upload].map(|direction| {
+            let (progress, problem) = status.transfer(direction);
+            progress.is_some().then_some(problem.is_some())
+        });
+        states.iter().any(Option::is_some) && states.iter_mut().all(|waiting| waiting.unwrap_or(true))
     }
 
     /// Whether this is the library that it syncs.
@@ -267,6 +361,7 @@ impl Drop for Phone {
     fn drop(&mut self) {
         lock(&self.shared.work).stop = true;
         self.shared.cancel_download.store(true, Ordering::Relaxed);
+        self.shared.cancel_upload.store(true, Ordering::Relaxed);
         self.shared.cancel_compare.store(true, Ordering::Relaxed);
         if let Some(client) = self.shared.client() {
             client.close();
@@ -282,6 +377,13 @@ impl Drop for Phone {
 const SYNCED_AT: &str = "synced-at";
 
 impl Shared {
+    fn cancel(&self, direction: Direction) -> &AtomicBool {
+        match direction {
+            Direction::Download => &self.cancel_download,
+            Direction::Upload => &self.cancel_upload,
+        }
+    }
+
     fn client(&self) -> Option<Arc<Client>> {
         lock(&self.client).clone()
     }
@@ -345,6 +447,10 @@ impl Shared {
                 lock(&self.work).download = true;
                 self.wake.notify_all();
             }
+            if self.library.pending_uploads().is_ok_and(|songs| !songs.is_empty()) {
+                lock(&self.work).upload = true;
+                self.wake.notify_all();
+            }
         });
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
         let worked = result.is_ok();
@@ -387,31 +493,33 @@ impl Shared {
         });
     }
 
-    fn download_loop(&self) {
+    fn transfer_loop(&self, direction: Direction) {
         loop {
             {
                 let mut work = lock(&self.work);
-                while !work.download && !work.stop {
+                while !*work.transfer(direction) && !work.stop {
                     work = self.wake.wait(work).unwrap_or_else(|e| e.into_inner());
                 }
                 if work.stop {
                     return;
                 }
-                work.download = false;
-                self.cancel_download.store(false, Ordering::Relaxed);
+                *work.transfer(direction) = false;
+                self.cancel(direction).store(false, Ordering::Relaxed);
             }
             if let Some(client) = self.client() {
-                self.download(&client);
+                self.transfer(&client, direction);
             }
         }
     }
 
-    fn download(&self, client: &Arc<Client>) {
+    fn transfer(&self, client: &Arc<Client>, direction: Direction) {
+        let queue = || self.library.pending_uploads().unwrap_or_default();
+        let before = if direction == Direction::Upload { queue() } else { Vec::new() };
         let mut retries = 0;
         let mut last_progress = Instant::now();
         loop {
             let seen = Mutex::new((Instant::now(), DownloadProgress::default()));
-            let result = client.download_pending(&self.cancel_download, &|progress| {
+            let report_progress = |progress: DownloadProgress| {
                 let (at, last) = &mut *lock(&seen);
                 if progress.tracks_done < progress.tracks_total
                     && (last.tracks_total == 0 || at.elapsed() > PROGRESS_INTERVAL)
@@ -419,30 +527,36 @@ impl Shared {
                     let finished = progress.tracks_done > last.tracks_done;
                     (*at, *last) = (Instant::now(), progress);
                     self.change_for(client, |status| {
-                        status.download = Some(progress);
                         status.track_version += u64::from(finished);
+                        let (shown, problem) = status.transfer(direction);
+                        *shown = Some(progress);
                         if progress.bytes_done > 0 {
-                            status.download_problem = None;
+                            *problem = None;
                         }
                     });
                 }
-            });
+            };
+            let result = match direction {
+                Direction::Download => client.download_pending(&self.cancel_download, &report_progress),
+                Direction::Upload => client.upload_pending(&self.cancel_upload, &report_progress),
+            };
             if lock(&seen).1.bytes_done > 0 {
                 (retries, last_progress) = (0, Instant::now());
             }
             let problem = match result {
                 Ok(report) => match report.failed.first() {
                     Some((_, reason)) if !report.cancelled => {
-                        Some(Problem::Other(format!("{} not downloaded: {reason}", report.failed.len())))
+                        let verb = if direction == Direction::Download { "downloaded" } else { "copied" };
+                        Some(Problem::Other(format!("{} not {verb}: {reason}", report.failed.len())))
                     }
                     _ => None,
                 },
                 Err(Error::Unreachable) if last_progress.elapsed() < GIVE_UP_AFTER => {
                     self.change_for(client, |status| {
-                        status.download_problem = Some(Problem::Unreachable);
+                        *status.transfer(direction).1 = Some(Problem::Unreachable);
                         status.track_version += 1;
                     });
-                    if self.wait_for_retry(RETRY_AFTER[retries.min(RETRY_AFTER.len() - 1)]) {
+                    if self.wait_for_retry(direction, RETRY_AFTER[retries.min(RETRY_AFTER.len() - 1)]) {
                         retries += 1;
                         continue;
                     }
@@ -451,27 +565,35 @@ impl Shared {
                 Err(Error::Cancelled) => None,
                 Err(e) => Some(e.into()),
             };
-            client.delete_partial_downloads();
+            if direction == Direction::Download {
+                client.delete_partial_downloads();
+            }
             self.change_for(client, |status| {
-                status.download = None;
-                status.download_problem = problem;
+                let (progress, shown) = status.transfer(direction);
+                (*progress, *shown) = (None, problem);
                 status.track_version += 1;
             });
+            let left: HashSet<i64> = queue().iter().map(|song| song.track).collect();
+            if before.iter().any(|song| !left.contains(&song.track)) {
+                // Ties the songs to their copies, and sends their ratings and playlists.
+                lock(&self.work).sync = true;
+                self.wake.notify_all();
+            }
             return;
         }
     }
 
     /// Returns false if the downloads were stopped meanwhile. A sync that worked ends the wait.
-    fn wait_for_retry(&self, duration: Duration) -> bool {
+    fn wait_for_retry(&self, direction: Direction, duration: Duration) -> bool {
         let until = Instant::now() + duration;
         let mut work = lock(&self.work);
         loop {
-            if self.cancel_download.load(Ordering::Relaxed) || work.stop {
+            if self.cancel(direction).load(Ordering::Relaxed) || work.stop {
                 return false;
             }
             let left = until.saturating_duration_since(Instant::now());
-            if work.download || left.is_zero() {
-                work.download = false;
+            if *work.transfer(direction) || left.is_zero() {
+                *work.transfer(direction) = false;
                 return true;
             }
             work = self.wake.wait_timeout(work, left).unwrap_or_else(|e| e.into_inner()).0;

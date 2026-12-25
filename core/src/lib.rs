@@ -28,6 +28,7 @@ mod stats;
 pub mod stress;
 mod tags;
 mod text;
+mod uploads;
 #[cfg(feature = "watch")]
 mod watch;
 
@@ -56,6 +57,8 @@ pub use smart::{
 };
 pub use sound::Sound;
 pub use stats::{PlayCounter, TrackStats, counts_as_play};
+pub use tags::is_audio;
+pub use uploads::{Upload, sound_of_song};
 #[cfg(feature = "watch")]
 pub use watch::{FolderWatcher, WatchTiming};
 

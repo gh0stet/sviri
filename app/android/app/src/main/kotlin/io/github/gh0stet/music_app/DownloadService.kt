@@ -20,8 +20,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Keeps the phone awake while songs download, and shows how far they are. The download itself runs
- * in Rust. This only asks it how it is going, and ends when it has.
+ * Keeps the phone awake while songs download or are copied to the computer, and shows how far they
+ * are. The transfer itself runs in Rust. This only asks it how it is going, and ends when it has.
  */
 class DownloadService : Service() {
     private val main = Handler(Looper.getMainLooper())
@@ -106,10 +106,14 @@ class DownloadService : Service() {
             Intent(this, DownloadService::class.java).setAction(CANCEL),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val waiting = Downloads.waiting()
+        val (icon, title) = when {
+            Downloads.waiting() -> android.R.drawable.stat_sys_download to R.string.waiting
+            Downloads.onlyUploads() -> android.R.drawable.stat_sys_upload to R.string.copying
+            else -> android.R.drawable.stat_sys_download to R.string.downloading
+        }
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(getString(if (waiting) R.string.waiting else R.string.downloading))
+            .setSmallIcon(icon)
+            .setContentTitle(getString(title))
             .setContentText(resources.getQuantityString(R.plurals.songs_left, left, left))
             .setProgress(100, Downloads.percent(), false)
             .setContentIntent(openApp)

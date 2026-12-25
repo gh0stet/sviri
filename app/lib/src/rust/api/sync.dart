@@ -12,7 +12,17 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhoneSync>>
 abstract class PhoneSync implements RustOpaqueInterface {
+  Future<void> cancelCopying();
+
   Future<void> cancelDownloads();
+
+  Future<void> copyAllToComputer();
+
+  /// Copies the user's own songs to the computer. Those that it already has are left alone.
+  Future<void> copyToComputer({required Int64List ids});
+
+  /// Those that were copied already stay on the computer.
+  Future<void> doNotCopy({required Int64List ids});
 
   /// Downloads tracks. Those that are already on the phone are left alone.
   Future<void> download({required Int64List ids});
@@ -47,26 +57,36 @@ abstract class SyncServer implements RustOpaqueInterface {
   /// Lets one phone pair. An earlier code stops working.
   Future<PairingQr> newPairingCode();
 
+  /// Where songs from phones go. Null if there is no folder, or its drive is not connected.
+  Future<String?> phoneFolder();
+
   List<PairedPhone> phones();
 
   /// The phone keeps what it has downloaded.
   Future<void> removePhone({required String id});
 
-  /// `name` is what phones show for this computer.
+  /// Picks the folder for songs from phones, and adds it to the library if it is not part of it.
+  Future<void> setPhoneFolder({required String path});
+
+  /// `name` is what phones show for this computer. Songs from phones go to `phone_folder`, or
+  /// without one to a folder inside the first folder of the library.
   static Future<SyncServer> start({
     required MusicLibrary library_,
     required String dataDir,
     required String name,
+    String? phoneFolder,
   }) => RustLib.instance.api.crateApiSyncSyncServerStart(
     library_: library_,
     dataDir: dataDir,
     name: name,
+    phoneFolder: phoneFolder,
   );
 
   /// Closes the port and ends all transfers.
   Future<void> stop();
 }
 
+/// How far a transfer is, in either direction.
 class DownloadState {
   final int tracksDone;
   final int tracksTotal;
@@ -165,11 +185,19 @@ class PhoneState {
   /// Set while downloads run or wait for the computer to come back.
   final DownloadState? download;
   final SyncProblem? downloadProblem;
+
+  /// The same for songs that are copied to the computer.
+  final DownloadState? upload;
+  final SyncProblem? uploadProblem;
   final int downloaded;
   final PlatformInt64 downloadedBytes;
   final int notDownloaded;
   final PlatformInt64 notDownloadedBytes;
   final int waiting;
+
+  /// The user's own songs that are not on the computer.
+  final int onlyHere;
+  final PlatformInt64 onlyHereBytes;
 
   /// Goes up when lists have to be read again.
   final PlatformInt64 listVersion;
@@ -185,11 +213,15 @@ class PhoneState {
     this.syncProblem,
     this.download,
     this.downloadProblem,
+    this.upload,
+    this.uploadProblem,
     required this.downloaded,
     required this.downloadedBytes,
     required this.notDownloaded,
     required this.notDownloadedBytes,
     required this.waiting,
+    required this.onlyHere,
+    required this.onlyHereBytes,
     required this.listVersion,
     required this.trackVersion,
   });
@@ -203,11 +235,15 @@ class PhoneState {
       syncProblem.hashCode ^
       download.hashCode ^
       downloadProblem.hashCode ^
+      upload.hashCode ^
+      uploadProblem.hashCode ^
       downloaded.hashCode ^
       downloadedBytes.hashCode ^
       notDownloaded.hashCode ^
       notDownloadedBytes.hashCode ^
       waiting.hashCode ^
+      onlyHere.hashCode ^
+      onlyHereBytes.hashCode ^
       listVersion.hashCode ^
       trackVersion.hashCode;
 
@@ -223,11 +259,15 @@ class PhoneState {
           syncProblem == other.syncProblem &&
           download == other.download &&
           downloadProblem == other.downloadProblem &&
+          upload == other.upload &&
+          uploadProblem == other.uploadProblem &&
           downloaded == other.downloaded &&
           downloadedBytes == other.downloadedBytes &&
           notDownloaded == other.notDownloaded &&
           notDownloadedBytes == other.notDownloadedBytes &&
           waiting == other.waiting &&
+          onlyHere == other.onlyHere &&
+          onlyHereBytes == other.onlyHereBytes &&
           listVersion == other.listVersion &&
           trackVersion == other.trackVersion;
 }
@@ -241,6 +281,15 @@ enum ProblemKind {
 
   /// The pairing code was already used or has expired.
   codeRefused,
+
+  /// The computer has no folder for songs from phones, or its drive is not connected.
+  noFolder,
+
+  /// The disk of the computer is full.
+  computerFull,
+
+  /// The app on the computer has to be updated first.
+  computerTooOld,
   other,
 }
 
