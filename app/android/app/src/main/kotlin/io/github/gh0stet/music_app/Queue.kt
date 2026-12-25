@@ -167,7 +167,7 @@ class Queue(private val player: Player) : Player.Listener {
     }
 
     /** What plays and what else is in the list, for another device to go on with. */
-    fun current(): Map<String, Any>? {
+    fun current(): Map<String, Any?>? {
         if (tracks.ids.isEmpty() || player.mediaItemCount == 0) return null
         return mapOf(
             "ids" to tracks.ids,

@@ -20,12 +20,12 @@ class AboutGroup extends StatelessWidget {
       const ListTile(title: Text('Version'), subtitle: Text(appVersion)),
       ListTile(
         title: const Text('Licenses'),
-        subtitle: const Text('The open source software that Music is made with'),
+        subtitle: const Text('The open source software that Sviri is made with'),
         onTap: () {
           addPlayerLicenses();
           showLicensePage(
             context: context,
-            applicationName: 'Music',
+            applicationName: 'Sviri',
             applicationVersion: appVersion,
           );
         },

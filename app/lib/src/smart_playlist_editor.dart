@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'feedback.dart';
 import 'format.dart';
 import 'library_model.dart';
+import 'phone/phone_theme.dart';
 import 'rust/api/playlists.dart';
-import 'feedback.dart';
+import 'star_rating.dart';
 
 /// What kind of value a field is compared with.
 enum _Kind {
@@ -362,13 +364,27 @@ class _Choice<T> extends StatelessWidget {
   final bool expand;
 
   @override
-  Widget build(BuildContext context) => DropdownButton<T>(
+  Widget build(BuildContext context) {
+    if (!_narrow(context)) return _button(context);
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.only(left: 14, right: 8),
+      decoration: BoxDecoration(
+        color: Theme.of(context).inputDecorationTheme.fillColor,
+        border: Border.all(color: context.colors.outline),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: DropdownButtonHideUnderline(child: _button(context)),
+    );
+  }
+
+  Widget _button(BuildContext context) => DropdownButton<T>(
     value: value,
     isExpanded: expand,
-    // Large enough for a finger on a phone.
-    isDense: !_narrow(context),
+    isDense: true,
+    icon: _narrow(context) ? const Icon(Icons.expand_more, size: 20) : null,
     focusColor: Colors.transparent,
-    style: Theme.of(context).textTheme.bodyMedium,
+    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: _narrow(context) ? 15 : null),
     items: [
       for (final MapEntry(:key, :value) in labels.entries)
         DropdownMenuItem(
@@ -495,7 +511,17 @@ class _RuleEditor extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback onRemove;
 
-  Widget _value() {
+  Widget _value(BuildContext context) {
+    if (rule.kind == .stars && _narrow(context)) {
+      return StarRating(
+        stars: rule.stars,
+        size: 40,
+        onRate: (stars) {
+          rule.stars = stars;
+          onChanged();
+        },
+      );
+    }
     if (rule.kind == .stars) {
       return Align(
         alignment: Alignment.centerLeft,
@@ -537,8 +563,10 @@ class _RuleEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final narrow = _narrow(context);
     final field = _Choice(
       value: rule.field,
+      expand: narrow,
       labels: {for (final MapEntry(:key, :value) in _fields.entries) key: value.$1},
       onChanged: (field) {
         rule.setField(field);
@@ -547,6 +575,7 @@ class _RuleEditor extends StatelessWidget {
     );
     final op = _Choice(
       value: rule.op,
+      expand: narrow,
       // A playlist from another device can use one that is not offered here.
       labels: {
         for (final op in {...rule.kind.ops, rule.op}) op: _opLabel(op),
@@ -562,18 +591,29 @@ class _RuleEditor extends StatelessWidget {
       icon: const Icon(Icons.close),
       onPressed: onRemove,
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: _narrow(context)
+    return Container(
+      margin: EdgeInsets.symmetric(vertical: narrow ? 5 : 4),
+      padding: narrow ? const EdgeInsets.fromLTRB(14, 12, 4, 12) : null,
+      decoration: narrow
+          ? BoxDecoration(color: context.notice, borderRadius: BorderRadius.circular(16))
+          : null,
+      child: narrow
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 8,
                     children: [
-                      Wrap(spacing: 12, children: [field, op]),
-                      _value(),
+                      Row(
+                        spacing: 8,
+                        children: [
+                          Expanded(child: field),
+                          Expanded(child: op),
+                        ],
+                      ),
+                      _value(context),
                     ],
                   ),
                 ),
@@ -585,7 +625,7 @@ class _RuleEditor extends StatelessWidget {
               children: [
                 field,
                 op,
-                Expanded(child: _value()),
+                Expanded(child: _value(context)),
                 remove,
               ],
             ),

@@ -422,39 +422,51 @@ class _TagEditorState extends State<TagEditor> {
   }
 
   Widget _cover() {
-    const size = 200.0;
+    final wide = widget.fullScreen;
+    final size = wide ? 132.0 : 200.0;
     final colors = Theme.of(context).colorScheme;
     final cover = _newCover ?? _oldCover;
     Widget empty(String text) => ColoredBox(
       color: colors.surfaceContainerHighest,
       child: Center(child: Text(text, textAlign: TextAlign.center)),
     );
-    return Column(
-      children: [
-        SizedBox.square(
-          dimension: size,
-          child: cover == null
-              ? empty('Different covers')
-              : cover.isEmpty
-              ? empty('No cover')
-              : Image.memory(
-                  cover,
-                  fit: BoxFit.contain,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, _, _) => empty('This is not a picture that can be shown'),
-                ),
-        ),
-        const SizedBox(height: 8),
-        TextButton(onPressed: _pickCover, child: const Text('Choose a picture')),
-        if (cover == null || cover.isNotEmpty)
-          TextButton(
-            onPressed: () => setState(() => _newCover = Uint8List(0)),
-            child: const Text('Remove'),
-          ),
-        if (_newCover != null)
-          TextButton(onPressed: () => setState(() => _newCover = null), child: const Text('Undo')),
-      ],
+    final picture = ClipRRect(
+      borderRadius: BorderRadius.circular(wide ? 14 : 0),
+      child: SizedBox.square(
+        dimension: size,
+        child: cover == null
+            ? empty('Different covers')
+            : cover.isEmpty
+            ? empty('No cover')
+            : Image.memory(
+                cover,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => empty('This is not a picture that can be shown'),
+              ),
+      ),
     );
+    final buttons = [
+      TextButton(onPressed: _pickCover, child: const Text('Choose a picture')),
+      if (cover == null || cover.isNotEmpty)
+        TextButton(
+          onPressed: () => setState(() => _newCover = Uint8List(0)),
+          child: const Text('Remove'),
+        ),
+      if (_newCover != null)
+        TextButton(onPressed: () => setState(() => _newCover = null), child: const Text('Undo')),
+    ];
+    return wide
+        ? Row(
+            spacing: 10,
+            children: [
+              picture,
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: buttons),
+              ),
+            ],
+          )
+        : Column(children: [picture, const SizedBox(height: 8), ...buttons]);
   }
 
   Widget _lyricsTab() => Padding(

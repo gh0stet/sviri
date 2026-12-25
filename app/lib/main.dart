@@ -119,7 +119,7 @@ class MusicApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: settings ?? const AlwaysStoppedAnimation(null),
       builder: (context, _) => MaterialApp(
-        title: 'Music',
+        title: 'Sviri',
         theme: _light,
         darkTheme: _dark,
         themeMode: settings?.get(themeSetting) ?? themeSetting.standard,
@@ -179,7 +179,7 @@ class StartupError extends StatelessWidget {
     body: Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: SelectableText('Music could not start.\n\n$error', textAlign: TextAlign.center),
+        child: SelectableText('Sviri could not start.\n\n$error', textAlign: TextAlign.center),
       ),
     ),
   );

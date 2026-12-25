@@ -18,7 +18,7 @@ class SharingGroup extends StatelessWidget {
       children: [
         SwitchListTile(
           title: const Text('Let my phones connect'),
-          subtitle: Text(sync.error ?? 'Works on your home network while Music runs'),
+          subtitle: Text(sync.error ?? 'Works on your home network while Sviri runs'),
           value: sync.on,
           onChanged: sync.setOn,
         ),

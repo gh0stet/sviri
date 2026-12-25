@@ -109,7 +109,8 @@ class _LibraryTabState extends State<LibraryTab> {
       LibraryView.artists => groups == 1 ? '1 artist' : '$groups artists',
       _ => countSongs(model.length),
     };
-    return Padding(
+    return Container(
+      constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.only(left: 20, right: 8),
       child: Row(
         children: [
