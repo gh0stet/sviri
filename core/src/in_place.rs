@@ -146,7 +146,11 @@ impl Backup {
         if !is_same(song, &self.old_file())? {
             write_over(song, &self.old_file())?;
         }
-        song.sync_all()?;
+        match song.sync_all() {
+            // Windows only flushes a file that is open for writing. Nothing was written to this one.
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {}
+            synced => synced?,
+        }
         self.delete()
     }
 }
