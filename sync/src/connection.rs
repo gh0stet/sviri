@@ -11,7 +11,8 @@ use futures_util::stream::FuturesUnordered;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
 use hyper::client::conn::http1::{SendRequest, handshake};
-use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HOST, HeaderName};
+use hyper::header::{AUTHORIZATION, CONNECTION, CONTENT_TYPE, HOST, HeaderName, UPGRADE};
+use hyper::upgrade::Upgraded;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::de::DeserializeOwned;
@@ -160,6 +161,30 @@ impl Desktop {
         }
     }
 
+    /// Opens the two-way connection of [`crate::control`]. Always a new one.
+    pub async fn open_control(&self) -> Result<TokioIo<Upgraded>> {
+        let mut connection = self.connect().await?;
+        let token = lock(&self.pairing).token.clone();
+        let request = Request::get("/v1/control")
+            .header(HOST, "music-app")
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .header(CONNECTION, "upgrade")
+            .header(UPGRADE, crate::control::PROTOCOL)
+            .body(Full::default())
+            .map_err(protocol)?;
+        let answer = exchange(&mut connection, request).await.ok_or(Error::Unreachable)?;
+        match answer.status() {
+            StatusCode::SWITCHING_PROTOCOLS => {
+                let upgraded = hyper::upgrade::on(answer).await.map_err(|_| Error::Unreachable)?;
+                Ok(TokioIo::new(upgraded))
+            }
+            StatusCode::UNAUTHORIZED => Err(Error::NotPaired),
+            StatusCode::NOT_FOUND => Err(Error::NotFound),
+            StatusCode::SERVICE_UNAVAILABLE => Err(Error::Unavailable),
+            status => Err(protocol(status)),
+        }
+    }
+
     fn take_idle(&self) -> Option<Connection> {
         let mut idle = lock(&self.idle);
         idle.retain(|(c, used)| !c.is_closed() && !(c.is_ready() && used.elapsed() > REUSE_WITHIN));
@@ -216,7 +241,7 @@ impl Desktop {
             handshake(TokioIo::new(tls)).await.ok()
         };
         let (sender, connection) = tokio::time::timeout(CONNECT_TIMEOUT, attempt).await.ok()??;
-        tokio::spawn(connection);
+        tokio::spawn(connection.with_upgrades());
         Some((address, sender))
     }
 }

@@ -1,13 +1,16 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use flutter_rust_bridge::frb;
 use music_core::{Library, Lyrics, Track};
+use music_sync::control::{self, Command, Connection, Output, RemoteState};
 use music_sync::{Activity, DownloadProgress, Error, Phone, PhoneStatus, Problem, Server, ServerEvent};
 use qrcodegen::{QrCode, QrCodeEcc};
 
 use super::library::MusicLibrary;
+use super::player::{DesktopPlayer, PlayerRepeat};
 use crate::frb_generated::StreamSink;
 
 /// A paired phone.
@@ -86,6 +89,11 @@ impl SyncServer {
             self.library.add_folder(&folder)?;
         }
         self.with(|server| server.set_upload_folder(Some(folder)))
+    }
+
+    /// Lets paired phones control `player`.
+    pub fn share_player(&self, player: &DesktopPlayer) -> Result<()> {
+        self.with(|server| server.share_player(player.stage.clone()))
     }
 
     pub fn events(&self, events: StreamSink<SyncServerEvent>) {
@@ -197,6 +205,54 @@ pub struct PhoneState {
     pub track_version: i64,
 }
 
+pub enum ComputerLink {
+    /// No computer, or nobody needs it.
+    Off,
+    /// The computer is not in reach. The phone keeps trying.
+    Searching,
+    Connected,
+    /// The app on the computer has to be updated first.
+    TooOld,
+}
+
+/// The player on the computer, as the phone shows it.
+pub struct ComputerPlayer {
+    pub playing: bool,
+    /// Whether the position moves. It does not while a song that plays is still loading.
+    pub moving: bool,
+    pub position_ms: i64,
+    /// Missing when the queue is empty.
+    pub song: Option<ComputerSong>,
+    /// 0 to 100.
+    pub volume: f64,
+    pub muted: bool,
+    pub shuffle: bool,
+    pub repeat: PlayerRepeat,
+}
+
+pub struct ComputerSong {
+    /// Id in the library of this phone, if it is in there.
+    pub track_id: Option<i64>,
+    pub title: String,
+    pub artist: String,
+    pub cover: Option<String>,
+    pub duration_ms: i64,
+}
+
+/// The phone as the remote control of the computer.
+pub struct ComputerState {
+    pub link: ComputerLink,
+    /// Taps on songs play on the computer, and not here.
+    pub picked: bool,
+    /// The controls on this phone are for the computer: it is picked, and it is there or was a
+    /// moment ago.
+    pub active: bool,
+    pub player: Option<ComputerPlayer>,
+    /// Something for the user to read. The number is another one each time.
+    pub notice: Option<String>,
+    pub notice_number: i64,
+}
+
 /// The phone that this app is, with the folder of its library. Not owned by the UI, because music
 /// and downloads go on when Android closes that.
 static PHONE: Mutex<Option<(PathBuf, Arc<Phone>)>> = Mutex::new(None);
@@ -218,6 +274,8 @@ impl PhoneSync {
                 let downloads = dir.join("downloads");
                 let phone = Phone::open(library.library.clone(), &dir.join("sync"), &downloads)?;
                 let phone = Arc::new(phone);
+                #[cfg(target_os = "android")]
+                crate::android::follow(&phone, &library.library);
                 *current = Some((dir, phone.clone()));
                 phone
             }
@@ -231,6 +289,94 @@ impl PhoneSync {
             // Fails when the UI is gone.
             let _ = updates.add(state(status));
         });
+    }
+
+    /// The computer's player. Sends the state now and after every change.
+    pub fn computer_updates(&self, updates: StreamSink<ComputerState>) {
+        let library = self.library.clone();
+        self.phone.remote().listen(move |state| updates.add(computer_state(&library, state)).is_ok());
+    }
+
+    /// Plays songs of this phone's list on the computer, wherever they are, and picks it.
+    /// `moved_at_ms` is the position if this phone was already playing them.
+    pub fn start_on_computer(&self, ids: Vec<i64>, index: u32, moved_at_ms: Option<i64>) -> Result<()> {
+        let moved_at = moved_at_ms.map(|ms| Duration::from_millis(ms.max(0) as u64));
+        self.remote(|remote| remote.start(&ids, index as usize, moved_at))
+    }
+
+    pub fn play_next_on_computer(&self, ids: Vec<i64>) -> Result<()> {
+        self.remote(|remote| remote.play_next(&ids))
+    }
+
+    pub fn enqueue_on_computer(&self, ids: Vec<i64>) -> Result<()> {
+        self.remote(|remote| remote.enqueue(&ids))
+    }
+
+    /// Chooses whether taps on songs play on the computer or here.
+    #[frb(sync)]
+    pub fn pick_computer(&self, computer: bool) {
+        self.phone.remote().pick(if computer { Output::Computer } else { Output::Here });
+    }
+
+    /// Whether the app is on screen. The phone looks for the computer only then, or while it
+    /// controls music.
+    #[frb(sync)]
+    pub fn set_visible(&self, visible: bool) {
+        self.phone.remote().set_visible(visible);
+    }
+
+    /// Whether this phone itself makes sound.
+    #[frb(sync)]
+    pub fn set_playing_here(&self, playing: bool) {
+        self.phone.remote().set_playing_here(playing);
+    }
+
+    #[frb(sync)]
+    pub fn computer_toggle(&self) -> Result<()> {
+        self.remote(|remote| remote.toggle())
+    }
+
+    #[frb(sync)]
+    pub fn computer_next(&self) -> Result<()> {
+        self.remote(|remote| remote.next())
+    }
+
+    #[frb(sync)]
+    pub fn computer_previous(&self) -> Result<()> {
+        self.remote(|remote| remote.previous())
+    }
+
+    #[frb(sync)]
+    pub fn computer_seek(&self, position_ms: i64) -> Result<()> {
+        self.remote(|remote| remote.seek(Duration::from_millis(position_ms.max(0) as u64)))
+    }
+
+    /// 0 to 100.
+    #[frb(sync)]
+    pub fn computer_volume(&self, volume: f64) -> Result<()> {
+        self.remote(|remote| remote.send(Command::SetVolume { volume }))
+    }
+
+    #[frb(sync)]
+    pub fn computer_shuffle(&self, shuffle: bool) -> Result<()> {
+        self.remote(|remote| remote.send(Command::SetShuffle { shuffle }))
+    }
+
+    #[frb(sync)]
+    pub fn computer_repeat(&self, repeat: PlayerRepeat) -> Result<()> {
+        let repeat = match repeat {
+            PlayerRepeat::Off => control::Repeat::Off,
+            PlayerRepeat::All => control::Repeat::All,
+            PlayerRepeat::One => control::Repeat::One,
+        };
+        self.remote(|remote| remote.send(Command::SetRepeat { repeat }))
+    }
+
+    fn remote(&self, action: impl FnOnce(&control::Remote) -> music_sync::Result<()>) -> Result<()> {
+        action(self.phone.remote()).map_err(|e| match e {
+            Error::Unreachable => anyhow!("Your computer cannot be reached"),
+            e => e.into(),
+        })
     }
 
     /// Pairs with the computer that shows the QR code with this text. Returns why it did not work.
@@ -326,6 +472,50 @@ pub(crate) fn lyrics(library: &Arc<Library>, track: i64) -> Result<Option<Lyrics
         Error::NotFound => anyhow!("Update the app on your computer to see the lyrics here"),
         e => e.into(),
     })
+}
+
+fn computer_state(library: &Library, state: RemoteState) -> ComputerState {
+    let track = state.track;
+    let (notice_number, notice) = state.notice.map_or((0, None), |(n, text)| (n as i64, Some(text)));
+    ComputerState {
+        link: match state.connection {
+            Connection::Off => ComputerLink::Off,
+            Connection::Searching => ComputerLink::Searching,
+            Connection::Connected => ComputerLink::Connected,
+            Connection::TooOld => ComputerLink::TooOld,
+        },
+        picked: state.output == Output::Computer,
+        active: state.active,
+        player: state.status.map(|status| ComputerPlayer {
+            playing: status.playing,
+            moving: status.moving,
+            position_ms: status.position_ms,
+            song: status.song.map(|song| ComputerSong {
+                track_id: track,
+                title: song.title,
+                artist: song.artist,
+                cover: track.and_then(|track| cover_of(library, track)),
+                duration_ms: song.duration_ms,
+            }),
+            volume: status.volume,
+            muted: status.muted,
+            shuffle: status.shuffle,
+            repeat: match status.repeat {
+                control::Repeat::Off => PlayerRepeat::Off,
+                control::Repeat::All => PlayerRepeat::All,
+                control::Repeat::One => PlayerRepeat::One,
+            },
+        }),
+        notice,
+        notice_number,
+    }
+}
+
+/// Path of the cover of a track, if it is there.
+pub(crate) fn cover_of(library: &Library, track: i64) -> Option<String> {
+    let key = library.tracks(&[track]).ok()?.pop()?.art_key?;
+    let path = library.cover_path(&key);
+    path.exists().then(|| path.to_string_lossy().into_owned())
 }
 
 fn state(status: PhoneStatus) -> PhoneState {

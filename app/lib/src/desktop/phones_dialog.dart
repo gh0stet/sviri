@@ -1,3 +1,4 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,7 +6,8 @@ import '../rust/api/firewall.dart';
 import '../rust/api/sync.dart';
 import 'desktop_sync.dart';
 
-/// Turns sharing on and off, adds phones and removes them.
+/// The phones that control this computer: who is connected, adding and removing them, and where
+/// the songs that they copy go.
 class PhonesDialog extends StatefulWidget {
   const PhonesDialog({super.key, required this.sync});
 
@@ -30,7 +32,9 @@ class _PhonesDialogState extends State<PhonesDialog> {
   void initState() {
     super.initState();
     _resumed = AppLifecycleListener(onResume: sync.checkFirewall);
-    sync.checkFirewall();
+    sync
+      ..checkFirewall()
+      ..refreshPhoneFolder();
     if (sync.running && sync.phones.isEmpty) sync.startPairing();
   }
 
@@ -47,9 +51,28 @@ class _PhonesDialogState extends State<PhonesDialog> {
     if (mounted && on && sync.phones.isEmpty) await sync.startPairing();
   }
 
+  Future<void> _pickFolder() async {
+    final path = await getDirectoryPath(
+      initialDirectory: sync.phoneFolder,
+      confirmButtonText: 'Use this folder',
+    );
+    if (path != null) await sync.setPhoneFolder(path);
+  }
+
+  /// Those that are connected come first.
+  List<Widget> _phones() {
+    final connected = sync.player?.phones ?? const <String>[];
+    return [
+      for (final here in [true, false])
+        for (final phone in sync.phones)
+          if (connected.contains(phone.id) == here)
+            _PhoneTile(sync: sync, phone: phone, connected: here),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: sync,
+    listenable: Listenable.merge([sync, sync.player]),
     builder: (context, _) => AlertDialog(
       title: const Text('Phones'),
       content: SizedBox(
@@ -61,10 +84,10 @@ class _PhonesDialogState extends State<PhonesDialog> {
             children: [
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Share music with my phones'),
+                title: const Text('Let my phones control this computer'),
                 subtitle: const Text(
-                  'Works on your home network while this app is open. '
-                  'Nothing goes through the internet.',
+                  'Phones choose and skip songs here, play their own songs on this computer, and '
+                  'copy songs both ways. Works on your home network while this app is open.',
                 ),
                 value: sync.on,
                 onChanged: _setOn,
@@ -73,7 +96,7 @@ class _PhonesDialogState extends State<PhonesDialog> {
                 Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               if (sync.running) ...[
                 if (sync.access != FirewallAccess.open) _FirewallNotice(sync: sync),
-                for (final phone in sync.phones) _PhoneTile(sync: sync, phone: phone),
+                ..._phones(),
                 const SizedBox(height: 16),
                 if (sync.code case final code?)
                   _Pairing(code: code)
@@ -86,6 +109,21 @@ class _PhonesDialogState extends State<PhonesDialog> {
                       label: const Text('Add a phone'),
                     ),
                   ),
+                if (sync.phones.isNotEmpty) ...[
+                  const Divider(height: 32),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.folder_outlined),
+                    title: const Text('Songs copied from phones go to'),
+                    subtitle: Text(
+                      sync.phoneFolder ?? 'No folder yet. Phones cannot copy songs here.',
+                    ),
+                    trailing: TextButton(
+                      onPressed: _pickFolder,
+                      child: Text(sync.phoneFolder == null ? 'Choose' : 'Change'),
+                    ),
+                  ),
+                ],
               ],
             ],
           ),
@@ -145,19 +183,27 @@ class _FirewallNotice extends StatelessWidget {
 }
 
 class _PhoneTile extends StatelessWidget {
-  const _PhoneTile({required this.sync, required this.phone});
+  const _PhoneTile({required this.sync, required this.phone, required this.connected});
 
   final DesktopSync sync;
   final PairedPhone phone;
+  final bool connected;
 
   @override
   Widget build(BuildContext context) {
     final date = DateTime.fromMillisecondsSinceEpoch(phone.pairedAtMs);
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.smartphone),
+      leading: Icon(
+        Icons.smartphone,
+        color: connected ? Theme.of(context).colorScheme.primary : null,
+      ),
       title: Text(phone.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text('Added ${MaterialLocalizations.of(context).formatMediumDate(date)}'),
+      subtitle: Text(
+        connected
+            ? 'Connected, can control the music'
+            : 'Added ${MaterialLocalizations.of(context).formatMediumDate(date)}',
+      ),
       trailing: IconButton(
         tooltip: 'Remove this phone. It keeps the songs it has downloaded.',
         icon: const Icon(Icons.close),
@@ -187,7 +233,9 @@ class _Pairing extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 12,
           children: [
-            const Text('On your phone, open Music, tap the sync button and scan this code.'),
+            const Text(
+              'On your phone, open Music, tap the computer button at the top and scan this code.',
+            ),
             const Text(
               'If Windows asks about network access, allow it for private networks. '
               'Otherwise the phone cannot connect.',

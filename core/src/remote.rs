@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::catalog::{CatalogChanges, CatalogTrack};
+use crate::catalog::{CatalogChanges, CatalogTrack, file_version};
 use crate::index::store;
+use crate::model::Track;
 use crate::tags::Tags;
 use crate::uploads::ONLY_HERE;
 use crate::{Error, Library, Result};
@@ -44,6 +45,16 @@ pub enum Availability {
     /// Only on the desktop, and waiting to be downloaded.
     Waiting,
     Downloaded,
+}
+
+/// See [`Library::playable_elsewhere`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayableTrack {
+    pub track: Track,
+    /// Version of the file on this device, see [`file_version`].
+    pub version: String,
+    /// `None` if the desktop does not have it.
+    pub remote_id: Option<i64>,
 }
 
 /// What this device holds of the desktop's music.
@@ -142,6 +153,34 @@ impl Library {
              WHERE r.track_id = ?1"
         ))?;
         Ok(stmt.query_row([id], remote_track).optional()?)
+    }
+
+    /// The tracks among `ids` that another device can play, in their order, with the id in the
+    /// desktop's library for those it has.
+    pub fn playable_elsewhere(&self, ids: &[i64]) -> Result<Vec<PlayableTrack>> {
+        let conn = self.reader();
+        let mut stmt = conn.prepare_cached(
+            "SELECT t.size, t.mtime_ms, iif(r.gone, NULL, r.remote_id)
+             FROM tracks t LEFT JOIN remote_tracks r ON r.track_id = t.id WHERE t.id = ?1",
+        )?;
+        let mut about = Vec::with_capacity(ids.len());
+        for id in ids {
+            let row = stmt.query_row([id], |r| Ok((file_version(r.get(0)?, r.get(1)?), r.get(2)?)));
+            about.extend(row.optional()?);
+        }
+        drop(stmt);
+        drop(conn);
+        // Both skip exactly the ids that do not exist.
+        let tracks = self.tracks(ids)?.into_iter().zip(about);
+        let tracks = tracks.map(|(track, (version, remote_id))| PlayableTrack { track, version, remote_id });
+        Ok(tracks.filter(|t| t.remote_id.is_some() || !t.track.path.starts_with(PLACEHOLDER)).collect())
+    }
+
+    /// The track with this id in the desktop's library.
+    pub fn track_from_desktop(&self, remote_id: i64) -> Result<Option<i64>> {
+        let ids =
+            self.ids("SELECT track_id FROM remote_tracks WHERE remote_id = ?1 AND NOT gone", [remote_id]);
+        Ok(ids?.pop())
     }
 
     /// Marks tracks for download, or removes their local copies. Tracks that are not from a
@@ -427,9 +466,11 @@ fn hide_gone(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+const PLACEHOLDER: &str = "remote:";
+
 /// Path of a track that has no local copy. Unique, and never a real file.
 pub(crate) fn placeholder(id: i64) -> String {
-    format!("remote:{id}")
+    format!("{PLACEHOLDER}{id}")
 }
 
 fn set_path(conn: &Connection, id: i64, path: &str) -> Result<()> {

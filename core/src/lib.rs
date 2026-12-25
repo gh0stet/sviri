@@ -58,7 +58,7 @@ pub use model::{SortOrder, Track};
 pub use own_files::OwnFileCandidate;
 pub use playlist::{Playlist, PlaylistItem};
 pub use queue::{Queue, Repeat};
-pub use remote::{Availability, OfflineSummary, RemoteTrack};
+pub use remote::{Availability, OfflineSummary, PlayableTrack, RemoteTrack};
 pub use smart::{
     DateField, DateOp, Match, NumberField, NumberOp, Rule, RuleGroup, SmartRules, SmartSort, TextField,
     TextOp,

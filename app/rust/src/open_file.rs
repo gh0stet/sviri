@@ -8,20 +8,39 @@
 
 use std::path::Path;
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use anyhow::Result;
 use music_player::{Config, Event, Item, ItemId, Player};
+use music_sync::control::Stage;
 
 use crate::api::player::OtherSong;
+use crate::stage;
 
 /// The one player of the program.
 static PLAYER: Mutex<Slot> = Mutex::new(Slot { early: None, running: Weak::new() });
 
 struct Slot {
     /// Started for a file, before the app was ready for it.
-    early: Option<(Player, Receiver<Event>)>,
+    early: Option<Started>,
     running: Weak<Player>,
+}
+
+pub struct Started {
+    pub player: Arc<Player>,
+    pub events: Receiver<Event>,
+    /// For the songs of phones. The app makes the stage later, also when the player runs already.
+    pub stage: Arc<OnceLock<Weak<Stage>>>,
+}
+
+pub fn start(config: Config) -> Result<Started> {
+    let stage = Arc::new(OnceLock::new());
+    let (player, events) = Player::new(Config {
+        app_name: Some("Music".into()),
+        streams: Some(stage::streams(stage.clone())),
+        ..config
+    })?;
+    Ok(Started { player: Arc::new(player), events, stage })
 }
 
 fn slot() -> MutexGuard<'static, Slot> {
@@ -37,20 +56,13 @@ pub fn play(player: &Player, file: &Path) -> Result<()> {
 
 /// Returns the player that already plays a file, or else what `start` makes, and whether it was
 /// the former.
-pub fn take_or_start(
-    start: impl FnOnce() -> Result<(Player, Receiver<Event>)>,
-) -> Result<(Arc<Player>, Receiver<Event>, bool)> {
+pub fn take_or_start(start: impl FnOnce() -> Result<Started>) -> Result<(Started, bool)> {
     let mut slot = slot();
     let early = slot.early.take();
     let is_early = early.is_some();
-    let (player, events) = early.map_or_else(start, Ok)?;
-    let player = Arc::new(player);
-    slot.running = Arc::downgrade(&player);
-    Ok((player, events, is_early))
-}
-
-pub fn config() -> Config {
-    Config { app_name: Some("Music".into()), ..Config::default() }
+    let started = early.map_or_else(start, Ok)?;
+    slot.running = Arc::downgrade(&started.player);
+    Ok((started, is_early))
 }
 
 /// The name of the file without its extension.
@@ -83,7 +95,6 @@ mod windows {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use std::path::PathBuf;
-    use std::sync::OnceLock;
     use std::sync::mpsc::{Sender, channel};
 
     use music_player::{GainMode, ReplayGain};
@@ -120,12 +131,12 @@ mod windows {
             return;
         }
         if slot.early.is_none() {
-            let Ok(early) = Player::new(config()) else { return };
-            apply_settings(&early.0);
+            let Ok(early) = start(Config::default()) else { return };
+            apply_settings(&early.player);
             slot.early = Some(early);
         }
-        if let Some((player, _)) = &slot.early {
-            let _ = play(player, file);
+        if let Some(early) = &slot.early {
+            let _ = play(&early.player, file);
         }
     }
 

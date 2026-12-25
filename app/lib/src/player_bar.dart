@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'computer_controls.dart';
 import 'cover.dart';
+import 'phone_player.dart';
 import 'player.dart';
 import 'seek_bar.dart';
 
 class PlayerBar extends StatelessWidget {
   const PlayerBar({super.key, required this.player, required this.onOpen});
 
-  final Player player;
+  final PhonePlayer player;
 
   /// A tap on the song.
   final VoidCallback onOpen;
@@ -56,6 +58,15 @@ class PlayerBar extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: text.bodySmall,
                                     ),
+                                    if (player.computer != null)
+                                      Text(
+                                        'On ${player.computerName}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: text.bodySmall!.copyWith(
+                                          color: Theme.of(context).colorScheme.primary,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -64,6 +75,12 @@ class PlayerBar extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (player.paired)
+                      IconButton(
+                        tooltip: 'Choose where to play',
+                        onPressed: () => showOutputSheet(context, player),
+                        icon: Icon(player.computer == null ? Icons.smartphone : Icons.computer),
+                      ),
                     PlayerButtons(player: player),
                   ],
                 ),

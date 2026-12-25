@@ -6,6 +6,7 @@ import '../library_model.dart';
 import '../player.dart';
 import '../rust/api/library.dart';
 import '../rust/api/player.dart' as rust;
+import '../rust/api/sync.dart';
 import '../rust/api/tags.dart';
 import '../settings.dart';
 
@@ -31,7 +32,8 @@ class DesktopPlayer extends Player {
   final Settings _settings;
   late final StreamSubscription<rust.PlayerUpdate> _updates;
 
-  /// The selected track, also while stopped. Null if it is not in the library.
+  /// The selected track, also while stopped. Null if it is not in the library, and its id is 0 if it
+  /// is only on a phone.
   TrackRow? track;
 
   /// The selected song if it was opened from outside the library.
@@ -49,13 +51,21 @@ class DesktopPlayer extends Player {
   Timer? _errorTimer;
   bool muted = false;
 
+  /// Ids of the phones that are connected now and can control this player.
+  List<String> phones = const [];
+
+  /// Runs for a moment after the user has moved a control here. What the player still says about
+  /// it is older than that.
+  Timer? _justSet;
+  rust.PlayerUpdate? _last;
+
   @override
   bool playing = false;
   @override
   String? error;
 
   @override
-  int? get trackId => track?.id;
+  int? get trackId => track?.id == 0 ? null : track?.id;
   @override
   String? get title => track?.title ?? _otherSong?.title;
   @override
@@ -95,6 +105,9 @@ class DesktopPlayer extends Player {
       notifyListeners();
     }
   }
+
+  /// Lets the phones of [server] control this player.
+  Future<void> shareWith(SyncServer server) => server.sharePlayer(player: _player);
 
   Future<void> playNext(Int64List ids) => _player.playNext(ids: ids);
   Future<void> enqueue(Int64List ids) => _player.enqueue(ids: ids);
@@ -166,6 +179,7 @@ class DesktopPlayer extends Player {
   void setVolume(double value) {
     _settings.set(_volume, value.clamp(0, 100).toDouble());
     _player.setVolume(volume: volume);
+    _keepSettings();
     if (muted) setMuted(false);
     notifyListeners();
   }
@@ -173,6 +187,7 @@ class DesktopPlayer extends Player {
   void setMuted(bool value) {
     muted = value;
     _player.setMuted(muted: value);
+    _keepSettings();
     notifyListeners();
   }
 
@@ -201,6 +216,7 @@ class DesktopPlayer extends Player {
   void toggleShuffle() {
     _settings.set(_shuffle, !shuffle);
     _player.setShuffle(shuffle: shuffle);
+    _keepSettings();
     notifyListeners();
   }
 
@@ -211,7 +227,29 @@ class DesktopPlayer extends Player {
       rust.PlayerRepeat.values[(repeat.index + 1) % rust.PlayerRepeat.values.length],
     );
     _player.setRepeat(repeat: repeat);
+    _keepSettings();
     notifyListeners();
+  }
+
+  void _keepSettings() {
+    _justSet?.cancel();
+    _justSet = Timer(const Duration(milliseconds: 500), () {
+      _justSet = null;
+      _takeSettings();
+      notifyListeners();
+    });
+  }
+
+  /// Takes over what a phone has changed.
+  void _takeSettings() {
+    final update = _last;
+    if (update == null || _justSet != null) return;
+    muted = update.muted;
+    if ((update.volume, update.shuffle, update.repeat) == (volume, shuffle, repeat)) return;
+    _settings
+      ..set(_volume, update.volume)
+      ..set(_shuffle, update.shuffle)
+      ..set(_repeat, update.repeat);
   }
 
   void _clearError() {
@@ -222,6 +260,7 @@ class DesktopPlayer extends Player {
   @override
   void dispose() {
     _errorTimer?.cancel();
+    _justSet?.cancel();
     unawaited(_updates.cancel());
     _player.dispose();
     super.dispose();
@@ -232,6 +271,9 @@ class DesktopPlayer extends Player {
     track = update.track;
     _otherSong = update.otherSong;
     queueItem = update.queueItem;
+    phones = update.phones;
+    _last = update;
+    _takeSettings();
     if (update.queueChanged) {
       queue = _player.queue().inner;
       _queueRows.clear();

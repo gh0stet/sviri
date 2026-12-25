@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:music_app/main.dart';
 import 'package:music_app/src/android_player.dart';
+import 'package:music_app/src/desktop/desktop_player.dart';
 import 'package:music_app/src/desktop/desktop_sync.dart';
 import 'package:music_app/src/desktop/firewall.dart';
 import 'package:music_app/src/desktop/phones_dialog.dart';
@@ -16,8 +17,10 @@ import 'package:music_app/src/home_page.dart';
 import 'package:music_app/src/library_model.dart';
 import 'package:music_app/src/lyrics_view.dart';
 import 'package:music_app/src/phone_link.dart';
+import 'package:music_app/src/phone_player.dart';
 import 'package:music_app/src/rust/api/firewall.dart';
 import 'package:music_app/src/rust/api/library.dart';
+import 'package:music_app/src/rust/api/player.dart' as rust;
 import 'package:music_app/src/rust/api/sync.dart';
 import 'package:music_app/src/rust/frb_generated.dart';
 import 'package:music_app/src/settings.dart';
@@ -44,7 +47,8 @@ void main() {
   late Directory dir;
   late MusicLibrary computer, phone;
   final platformCalls = <String>[];
-  Map<Object?, Object?>? queue;
+  final playerCalls = <MethodCall>[];
+  Map<String, Object>? androidQueue;
   MockStreamHandlerEventSink? androidEvents;
 
   setUpAll(() async {
@@ -58,7 +62,8 @@ void main() {
     final music = await Directory('${dir.path}/music').create();
     for (final song in ['Alpha', 'Bravo', 'Charlie']) {
       // All different, or the phone would take them for the same song.
-      await File('${music.path}/$song.wav').writeAsBytes([..._wav(), ...utf8.encode(song)]);
+      await File('${music.path}/$song.wav')
+          .writeAsBytes([..._wav(seconds: 60), ...utf8.encode(song)]);
     }
     await File('${music.path}/Bravo.lrc')
         .writeAsString('[00:00.10]First line\n[00:05.00]Last line');
@@ -89,7 +94,7 @@ void main() {
 
   bool shows(String text) => find.textContaining(text).evaluate().isNotEmpty;
 
-  testWidgets('pair, sync, stream, download, remove', (tester) async {
+  testWidgets('pair, sync, control, download, copy, remove', (tester) async {
     // Room for both screens side by side.
     tester.view
       ..physicalSize = const Size(1400, 1000)
@@ -107,8 +112,8 @@ void main() {
         };
       })
       ..setMockMethodCallHandler(const MethodChannel('music_app/player'), (call) async {
-        if (call.method == 'setQueue') queue = call.arguments as Map;
-        return null;
+        playerCalls.add(call);
+        return call.method == 'queue' ? androidQueue : null;
       })
       ..setMockStreamHandler(
         const EventChannel('music_app/player_events'),
@@ -135,7 +140,25 @@ void main() {
 
     // The phone on the left, the computer on the right.
     final settings = Settings.load('${dir.path}/computer');
-    final sharing = DesktopSync(computer, settings, dataDir: '${dir.path}/computer');
+    final desktop = DesktopPlayer(
+      (await tester.runAsync(
+        () => rust.DesktopPlayer.open(
+          library_: computer,
+          dataDir: '${dir.path}/computer',
+          name: 'Computer',
+          libmpv: Platform.environment['MUSIC_PLAYER_LIBMPV'],
+          silent: true,
+        ),
+      ))!,
+      settings,
+    );
+    addTearDown(desktop.dispose);
+    final sharing = DesktopSync(
+      computer,
+      settings,
+      dataDir: '${dir.path}/computer',
+      player: desktop,
+    );
     addTearDown(sharing.dispose);
     final model = LibraryModel(phone, dataDir: '${dir.path}/phone');
     final sync = await tester.runAsync(
@@ -144,18 +167,15 @@ void main() {
     final link = PhoneLink(sync!, model);
     addTearDown(link.dispose);
     final phoneSettings = Settings.load('${dir.path}/phone');
+    final player = PhonePlayer(AndroidPlayer(phone, phoneSettings), sync, link);
+    addTearDown(player.dispose);
     await tester.pumpWidget(
       Row(
         textDirection: TextDirection.ltr,
         children: [
           Expanded(
             child: MusicApp(
-              home: HomePage(
-                model: model,
-                player: AndroidPlayer(phone, phoneSettings),
-                link: link,
-                settings: phoneSettings,
-              ),
+              home: HomePage(model: model, player: player, link: link, settings: phoneSettings),
             ),
           ),
           Expanded(
@@ -166,7 +186,7 @@ void main() {
         ],
       ),
     );
-    await waitFor(tester, 'the empty phone', () => shows('Get music from my computer'));
+    await waitFor(tester, 'the empty phone', () => shows('Connect my computer'));
 
     // Sharing is off until the user turns it on.
     expect(sharing.running, isFalse);
@@ -178,7 +198,7 @@ void main() {
     await tester.pump();
     expect(copied, startsWith('musicapp://pair?'));
 
-    await tester.tap(find.text('Get music from my computer'));
+    await tester.tap(find.text('Connect my computer'));
     await waitFor(tester, 'the sync page', () => shows('Scan the code'));
     final right = copied;
     copied = right!.replaceFirst('&s=', '&s=x');
@@ -193,46 +213,54 @@ void main() {
     expect(shows('Add a phone'), isTrue);
     await tester.tap(find.byType(BackButton));
     await waitFor(tester, 'the songs', () => shows('Alpha') && shows('Charlie'));
-    expect(find.byIcon(Icons.computer), findsNWidgets(3));
-
-    // A song that is not here gets a URL on this device, and that one works.
-    await tester.tap(find.text('Bravo'));
-    await waitFor(tester, 'the queue', () => queue != null);
-    final url = (queue!['paths'] as List)[1] as String;
-    expect(url, startsWith('http://127.0.0.1:'));
-    final streamed = await tester.runAsync(
-      () => HttpOverrides.runWithHttpOverrides(() async {
-        final answer = await (await HttpClient().getUrl(Uri.parse(url))).close();
-        return answer.expand((bytes) => bytes).toList();
-      }, _RealHttp()),
+    expect(
+      find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'On your computer'),
+      findsNWidgets(3),
     );
-    expect(utf8.decode(streamed!.sublist(streamed.length - 5)), 'Bravo');
 
-    // Its lyrics are only on the computer too.
-    void playing(int? track, String? title) => androidEvents!.success({
-      'playing': true,
-      'advancing': false,
-      'trackId': track,
-      'title': title,
-      'artist': null,
-      'cover': null,
-      'positionMs': 0,
-      'durationMs': 60000,
-      'error': null,
-      'plays': Int64List(0),
-      'lock': null,
-    });
-    playing(model.ids.inner[1], 'Bravo');
-    await waitFor(tester, 'the song', () => find.text('Bravo').evaluate().length > 1);
+    // A tap plays on the computer, although the song is not on this phone.
+    final onLeft = find.byType(HomePage);
+    Finder left(Finder finder) => find.descendant(of: onLeft, matching: finder);
+    await waitFor(tester, 'the control', () => player.playsOnComputer && desktop.phones.isNotEmpty);
+    expect(shows('Connected, can control the music'), isTrue);
+    await tester.tap(find.text('Bravo'));
+    await waitFor(tester, 'the song there', () => desktop.playing && desktop.title == 'Bravo');
+    await waitFor(tester, 'the song here', () => player.computer?.playing ?? false);
+    expect(playerCalls.map((call) => call.method), isNot(contains('setQueue')));
+    expect(shows('On ${Platform.localHostname}'), isTrue);
+    expect(player.trackId, model.ids.inner[1]);
+    expect(player.duration, const Duration(seconds: 60));
+
+    // Both sides pause and skip.
+    await tester.tap(left(find.byTooltip('Pause')));
+    await waitFor(tester, 'the pause', () => !desktop.playing && !player.playing);
+    await tester.runAsync(desktop.toggle);
+    await waitFor(tester, 'the music again', () => desktop.playing && player.playing);
+    await tester.runAsync(desktop.next);
+    await waitFor(tester, 'the next song', () => player.title == 'Charlie');
+    await tester.tap(left(find.byTooltip('Previous')));
+    await waitFor(tester, 'the song before', () => desktop.title == 'Bravo');
+    await tester.runAsync(() => player.seek(const Duration(seconds: 30)));
+    await waitFor(tester, 'the jump', () => desktop.position.inSeconds >= 30);
+    await waitFor(tester, 'the jump here', () => player.position.inSeconds >= 30);
+    await tester.runAsync(() => player.setVolume(40));
+    await waitFor(tester, 'the volume', () => desktop.volume == 40);
+    desktop.setVolume(70);
+    await waitFor(tester, 'the volume here', () => player.computer!.volume == 70);
+
+    // The lyrics are only on the computer too.
     await tester.tap(find.text('Bravo').last);
     await waitFor(tester, 'the lyrics', () => shows('First line') && shows('Last line'));
     expect(find.byType(LyricsView), findsOneWidget);
+    await tester.tap(find.byTooltip('Shuffle is off'));
+    await waitFor(tester, 'shuffle', () => desktop.shuffle);
+    await tester.tap(find.byTooltip('Shuffle is on'));
+    await waitFor(tester, 'no shuffle', () => !desktop.shuffle);
     await tester.tap(find.byType(BackButton));
-    playing(null, null);
     await tester.pumpAndSettle();
 
     // Download one song and see only what is on the phone.
-    await tester.longPress(find.text('Bravo'));
+    await tester.longPress(find.text('Bravo').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download'));
     await waitFor(
@@ -271,7 +299,57 @@ void main() {
       await model.reload();
     });
     await waitFor(tester, 'the new song', () => shows('Delta'));
-    await tester.longPress(find.text('Delta'));
+
+    // It plays there without a copy.
+    await tester.tap(find.text('Delta'));
+    await waitFor(tester, 'the song of the phone', () => desktop.title == 'Delta');
+    await waitFor(tester, 'its sound', () => desktop.position.inMilliseconds > 300);
+    expect(desktop.trackId, isNull);
+    expect(player.trackId, model.ids.inner[3]);
+
+    // With this phone picked, songs that are here play here. The computer goes on.
+    await tester.tap(find.byTooltip('Choose where to play'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play on this phone'));
+    await tester.pumpAndSettle();
+    await waitFor(tester, 'the choice', () => player.computer == null);
+    playerCalls.clear();
+    await tester.runAsync(() => player.playFrom(model, 1));
+    final queue = playerCalls.single.arguments as Map;
+    expect(queue['titles'], ['Bravo', 'Delta']);
+    expect(queue['index'], 0);
+
+    // Picking the computer moves the music over, at the same position.
+    androidEvents!.success({
+      'playing': true,
+      'advancing': false,
+      'trackId': model.ids.inner[1],
+      'title': 'Bravo',
+      'artist': null,
+      'cover': null,
+      'positionMs': 20000,
+      'durationMs': 60000,
+      'error': null,
+      'plays': Int64List(0),
+      'lock': null,
+    });
+    androidQueue = {
+      'ids': Int64List.fromList([model.ids.inner[1], model.ids.inner[3]]).inner,
+      'index': 0,
+      'positionMs': 20000,
+    };
+    await waitFor(tester, 'the music here', () => player.playing && player.computer == null);
+    await tester.runAsync(player.pickComputer);
+    await waitFor(
+      tester,
+      'the music there',
+      () => desktop.title == 'Bravo' && desktop.position.inSeconds >= 20,
+    );
+    expect(desktop.queue, hasLength(2));
+    expect(playerCalls.last.method, 'pause');
+    expect(player.computer, isNotNull);
+
+    await tester.longPress(find.text('Delta').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Copy to my computer'));
     await waitFor(tester, 'the copy', () => find.byIcon(Icons.devices).evaluate().isNotEmpty);
@@ -283,8 +361,11 @@ void main() {
     // Removing the phone on the computer locks it out. It says so, and keeps its download.
     await tester.tap(find.byTooltip('Remove this phone. It keeps the songs it has downloaded.'));
     await waitFor(tester, 'the removal', () => !shows('Test phone'));
+    await waitFor(tester, 'the end of the control', () => player.error != null);
+    await tester.tap(find.text('Alpha'));
+    await waitFor(tester, 'the reason', () => shows('which cannot be reached now'));
     link.syncNow();
-    await tester.tap(find.byTooltip('Music from my computer'));
+    await tester.tap(find.byTooltip('My computer'));
     await waitFor(tester, 'the reason', () => shows('no longer accepts this phone'));
     await tester.tap(find.text('Disconnect from this computer'));
     await tester.pumpAndSettle();
@@ -355,6 +436,3 @@ class _BlockedFirewall implements Firewall {
   @override
   Future<void> openNetworkSettings() async => settingsOpened = true;
 }
-
-/// Widget tests answer all requests with an error unless they are told not to.
-class _RealHttp extends HttpOverrides {}

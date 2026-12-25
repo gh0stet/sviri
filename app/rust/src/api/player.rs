@@ -8,14 +8,16 @@ use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
 use music_core::Library;
 use music_player::{Config, Event, GainMode, ItemId, Player, Repeat, ReplayGain, State, Status};
+use music_sync::control::Stage;
 
-use super::library::{MusicLibrary, TrackRow, row};
+use super::library::{MusicLibrary, TrackPlace, TrackRow, row};
 use super::tags::TagChanges;
 use crate::frb_generated::StreamSink;
 use crate::media_keys::MediaKeys;
 use crate::open_file::{self, OtherSongs, file_name};
 use crate::session::{self, Session};
 use crate::stay_awake::{self, StayAwake};
+use crate::stage::{self, Controlled};
 
 /// How often the player's state is looked at when there are no events.
 const TICK: Duration = Duration::from_millis(500);
@@ -42,7 +44,8 @@ pub enum Levelling {
 
 pub struct PlayerUpdate {
     pub state: PlayState,
-    /// The selected track, also while stopped. Missing if it is not in the library.
+    /// The selected track, also while stopped. Missing if it is not in the library, and its id is 0
+    /// if it is only on a phone.
     pub track: Option<TrackRow>,
     /// The selected song if it is not in the library.
     pub other_song: Option<OtherSong>,
@@ -56,6 +59,8 @@ pub struct PlayerUpdate {
     pub queue_changed: bool,
     /// The tags, ratings or play counts of tracks may differ from what was sent before.
     pub tracks_changed: bool,
+    /// Ids of the phones that are connected and can control this player.
+    pub phones: Vec<String>,
     /// Why a track or the sound device just failed.
     pub error: Option<String>,
 }
@@ -83,32 +88,63 @@ pub struct DesktopPlayer {
     tags_edited: Arc<AtomicBool>,
     keep_screen_on: Arc<AtomicBool>,
     opened_with_file: bool,
+    /// Where phones find this player.
+    pub(crate) stage: Arc<Stage>,
+    phones_changed: Arc<AtomicBool>,
+}
+
+impl Drop for DesktopPlayer {
+    fn drop(&mut self) {
+        // The server that shares the stage may live on, and must not keep the music playing.
+        self.stage.set_player(None);
+    }
 }
 
 impl DesktopPlayer {
     /// Starts with the queue of the last session, stopped where it was. If the app was started to
     /// play a file, that already plays and this takes it over.
     ///
-    /// `libmpv` is only for tests. Without it, the library that ships with the app is used.
+    /// `data_dir` is where songs of phones are kept while they play. `name` is what phones show
+    /// for this computer. `libmpv` is only for tests. Without it, the library that ships with the app is used.
     /// `silent` plays without a sound device, also for tests.
-    pub fn open(library: &MusicLibrary, libmpv: Option<String>, silent: bool) -> Result<DesktopPlayer> {
-        let (player, events, opened_with_file) = open_file::take_or_start(|| {
-            let (player, events) = Player::new(Config {
+    pub fn open(
+        library: &MusicLibrary,
+        data_dir: String,
+        name: String,
+        libmpv: Option<String>,
+        silent: bool,
+    ) -> Result<DesktopPlayer> {
+        let (started, opened_with_file) = open_file::take_or_start(|| {
+            let started = open_file::start(Config {
                 library: libmpv.map(PathBuf::from),
                 mpv_options: if silent { vec![("ao".into(), "null".into())] } else { vec![] },
-                ..open_file::config()
+                ..Config::default()
             })?;
             // An unreadable queue must not keep the app from starting.
-            let _ = session::restore(&library.library, &player);
-            Ok((player, events))
+            let _ = session::restore(&library.library, &started.player);
+            Ok(started)
         })?;
+        let (player, library) = (started.player, library.library.clone());
+        let phones_changed = Arc::new(AtomicBool::new(false));
+        let changed = phones_changed.clone();
+        let songs = Path::new(&data_dir).join("from-phones");
+        let stage =
+            Stage::new(library.clone(), &name, &songs, move || changed.store(true, Ordering::Relaxed))?;
+        let _ = started.stage.set(Arc::downgrade(&stage));
+        stage.set_player(Some(Arc::new(Controlled {
+            player: player.clone(),
+            library: library.clone(),
+            stage: Arc::downgrade(&stage),
+        })));
         Ok(Self {
             player,
-            library: library.library.clone(),
-            events: Mutex::new(Some(events)),
+            library,
+            events: Mutex::new(Some(started.events)),
             tags_edited: Arc::default(),
             keep_screen_on: Arc::default(),
             opened_with_file,
+            stage,
+            phones_changed,
         })
     }
 
@@ -123,10 +159,15 @@ impl DesktopPlayer {
         let events = self.events.lock().unwrap_or_else(PoisonError::into_inner).take();
         let events = events.context("the player's updates are already being followed")?;
         let mut other_songs = OtherSongs::default();
-        let _ = updates.add(update(&self.library, &mut other_songs, self.player.status(), None));
+        // The app has just set the volume and so on. Without waiting for that, it would hear the
+        // old values.
+        self.player.snapshot();
+        let first = update(&self.library, &self.stage, &mut other_songs, self.player.status(), None);
+        let _ = updates.add(first);
         let library = self.library.clone();
         let tags_edited = self.tags_edited.clone();
         let keep_screen_on = self.keep_screen_on.clone();
+        let (stage, phones_changed) = (Arc::downgrade(&self.stage), self.phones_changed.clone());
         // Weak, because the loop below ends when the player is dropped.
         let player = Arc::downgrade(&self.player);
         // Not on the bridge's own threads: there are only a few, and this one never finishes.
@@ -140,18 +181,23 @@ impl DesktopPlayer {
                     Err(RecvTimeoutError::Timeout) => None,
                     Err(RecvTimeoutError::Disconnected) => return,
                 };
-                let Some(player) = player.upgrade() else { return };
+                let (Some(player), Some(stage)) = (player.upgrade(), stage.upgrade()) else { return };
+                stage.changed();
                 let status = player.status();
                 awake.set(status.state == State::Playing, keep_screen_on.load(Ordering::Relaxed));
                 let counted = match &event {
-                    Some(event) => session.on_event(&library, &status, event),
-                    None => session.on_quiet(&library, &player, &status),
+                    Some(event) => session.on_event(&library, &stage, &status, event),
+                    None => session.on_quiet(&library, &stage, &player, &status),
                 };
                 let edited = tags_edited.swap(false, Ordering::Relaxed);
-                if event.is_none() && !counted && !edited {
+                let phones = phones_changed.swap(false, Ordering::Relaxed);
+                if event.is_none() && !counted && !edited && !phones {
                     continue;
                 }
-                let mut update = update(&library, &mut other_songs, status, event);
+                let mut update = update(&library, &stage, &mut other_songs, status, event);
+                if let Some(error) = &update.error {
+                    stage.report(error);
+                }
                 update.tracks_changed = counted || edited;
                 media_keys.show(&update);
                 let _ = updates.add(update);
@@ -196,7 +242,7 @@ impl DesktopPlayer {
         self.player.clear();
     }
 
-    /// The tracks in the queue, in the order they play.
+    /// The tracks in the queue, in the order they play. Without those that are only on a phone.
     pub fn queue_tracks(&self) -> Result<Vec<i64>> {
         let queue = self.player.queue();
         let paths = queue.iter().filter_map(|item| item.path.to_str());
@@ -230,12 +276,12 @@ impl DesktopPlayer {
         self.player.queue().iter().map(|item| u64::from(item.id) as i64).collect()
     }
 
-    /// The track of a queue item, if both still exist.
+    /// The track of a queue item, if both still exist. Its id is 0 if it is only on a phone.
     #[frb(sync)]
     pub fn queue_row(&self, item: i64) -> Option<TrackRow> {
         let queue = self.player.queue();
         let item = queue.iter().find(|other| other.id == item_id(item))?;
-        track_at(&self.library, &item.path)
+        track_at(&self.library, &self.stage, &item.path)
     }
 
     /// The name of the file of a queue item, for those that are not in the library.
@@ -344,7 +390,22 @@ fn item_id(id: i64) -> ItemId {
     ItemId::from(id as u64)
 }
 
-fn track_at(library: &Library, path: &Path) -> Option<TrackRow> {
+fn track_at(library: &Library, stage: &Stage, path: &Path) -> Option<TrackRow> {
+    if let Some(song) = stage::guest(Some(stage), path) {
+        let cover = song.art_key.map(|key| library.cover_path(&key)).filter(|path| path.exists());
+        return Some(TrackRow {
+            id: 0,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            duration_ms: song.duration_ms.try_into().unwrap_or(i32::MAX),
+            cover: cover.map(|path| path.to_string_lossy().into_owned()),
+            place: TrackPlace::Here,
+            unavailable: false,
+            rating: 0,
+            play_count: 0,
+        });
+    }
     let track = library.track_at(path.to_str()?).ok()??;
     let stats = library.track_stats(&[track.id]).ok()?.pop()?;
     Some(row(library, track, stats))
@@ -352,12 +413,15 @@ fn track_at(library: &Library, path: &Path) -> Option<TrackRow> {
 
 fn update(
     library: &Library,
+    stage: &Stage,
     other_songs: &mut OtherSongs,
     status: Status,
     event: Option<Event>,
 ) -> PlayerUpdate {
-    let track = status.current.as_ref().and_then(|item| track_at(library, &item.path));
-    let other = status.current.as_ref().filter(|_| track.is_none());
+    let track = status.current.as_ref().and_then(|item| track_at(library, stage, &item.path));
+    // Nor is a song of a phone a file here, if the phone has taken it back.
+    let other =
+        status.current.as_ref().filter(|item| track.is_none() && stage::guest_key(&item.path).is_none());
     PlayerUpdate {
         state: match status.state {
             State::Stopped => PlayState::Stopped,
@@ -368,6 +432,7 @@ fn update(
         queue_changed: matches!(event, Some(Event::QueueChanged)),
         tracks_changed: false,
         other_song: other.map(|item| other_songs.read(item)),
+        phones: stage.connected(),
         track,
         volume: status.volume,
         muted: status.muted,
@@ -379,7 +444,7 @@ fn update(
         shuffle: status.shuffle,
         error: match event {
             Some(Event::TrackFailed { item, reason }) => {
-                let name = match track_at(library, &item.path) {
+                let name = match track_at(library, stage, &item.path) {
                     Some(track) => track.title,
                     None => item.path.display().to_string(),
                 };

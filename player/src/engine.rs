@@ -17,6 +17,7 @@ use crate::error::{Error, Result};
 use crate::gain::{ReplayGain, Tags};
 use crate::mpv::{EndReason, EntryId, Mpv, MpvEvent};
 use crate::queue::{Item, ItemId, Queue, Removed, Repeat, Snapshot};
+use crate::stream::{OpenStream, STREAM_PREFIX};
 
 /// "Previous" restarts the song when it has played for longer than this.
 const RESTART_AFTER: Duration = Duration::from_secs(3);
@@ -24,7 +25,7 @@ const RESTART_AFTER: Duration = Duration::from_secs(3);
 /// How long to wait for libmpv to close a file. It normally takes a few milliseconds.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct Config {
     /// Full path of the libmpv library. By default it is looked for next to the program on
     /// Windows, in the app bundle's `Frameworks` on macOS, and in the system on Linux.
@@ -33,6 +34,8 @@ pub struct Config {
     pub app_name: Option<String>,
     /// Extra libmpv options, applied last. Meant for tests and troubleshooting.
     pub mpv_options: Vec<(String, String)>,
+    /// Supplies songs that are not files. Without it, paths with [`STREAM_PREFIX`] are refused.
+    pub streams: Option<OpenStream>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -105,6 +108,8 @@ pub struct Player {
     tasks: Sender<Message>,
     shared: Arc<Mutex<Shared>>,
     next_id: AtomicU64,
+    /// Whether paths with [`STREAM_PREFIX`] can be played.
+    streams: bool,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -137,6 +142,10 @@ impl Player {
         }
         options.extend(config.mpv_options);
         let mut mpv = Mpv::start(&library, &options)?;
+        let streams = config.streams.is_some();
+        if let Some(open) = config.streams {
+            mpv.serve_streams(open)?;
+        }
 
         let (tasks, inbox) = channel();
         let (events, event_receiver) = channel();
@@ -164,6 +173,7 @@ impl Player {
             playing: None,
             upcoming: None,
             opened: false,
+            seeking: false,
             paused: false,
             start_at: None,
             reopened: None,
@@ -173,7 +183,7 @@ impl Player {
             events,
         };
         let thread = std::thread::Builder::new().name("player".into()).spawn(move || engine.run(inbox))?;
-        let player = Self { tasks, shared, next_id: AtomicU64::new(0), thread: Some(thread) };
+        let player = Self { tasks, shared, next_id: AtomicU64::new(0), streams, thread: Some(thread) };
         Ok((player, event_receiver))
     }
 
@@ -254,6 +264,26 @@ impl Player {
         Some(result)
     }
 
+    /// Replaces the queue and starts at `position` of the item at index `start`. When shuffle is on
+    /// it is turned off, because the order is the one that somebody else is listening to.
+    pub fn take_over(
+        &self,
+        paths: Vec<PathBuf>,
+        start: usize,
+        position: Duration,
+        play: bool,
+    ) -> Result<Vec<ItemId>> {
+        self.add(paths, move |engine, items| {
+            engine.unload();
+            engine.queue.restore(Snapshot { items, shuffle: None, current: Some(start) });
+            engine.seek(position);
+            if play {
+                engine.resume_current(false);
+            }
+            engine.queue_changed();
+        })
+    }
+
     pub fn append(&self, paths: Vec<PathBuf>) -> Result<Vec<ItemId>> {
         self.add(paths, |engine, items| {
             engine.queue.append(items);
@@ -275,7 +305,10 @@ impl Player {
         paths: Vec<PathBuf>,
         then: impl FnOnce(&mut Engine, Vec<Item>) + Send + 'static,
     ) -> Result<Vec<ItemId>> {
-        paths.iter().try_for_each(|path| mpv_path(path).map(drop))?;
+        paths.iter().try_for_each(|path| match is_stream(path) && !self.streams {
+            true => Err(Error::UnsupportedPath(path.clone())),
+            false => mpv_path(path).map(drop),
+        })?;
         let first = self.next_id.fetch_add(paths.len() as u64, Ordering::Relaxed);
         let items: Vec<Item> = (first..).zip(paths).map(|(id, path)| Item::new(id, path)).collect();
         let ids = items.iter().map(|item| item.id).collect();
@@ -477,6 +510,8 @@ struct Engine {
     upcoming: Option<Loaded>,
     /// Whether the tags of `playing` have been read, which is when seeking starts to work.
     opened: bool,
+    /// Until libmpv is there, it still reports positions from before the jump.
+    seeking: bool,
     paused: bool,
     /// Where the next file to open starts, if not at the beginning.
     start_at: Option<Duration>,
@@ -513,9 +548,10 @@ impl Engine {
                 self.mpv.resume_hook(id);
             }
             // Keeps the old position between tracks, where libmpv briefly has none.
-            MpvEvent::Position(Some(seconds)) if self.opened => {
+            MpvEvent::Position(Some(seconds)) if self.opened && !self.seeking => {
                 lock(&self.shared).status.position = to_duration(seconds);
             }
+            MpvEvent::Restarted => self.seeking = false,
             MpvEvent::Duration(Some(seconds)) if self.opened => {
                 lock(&self.shared).status.duration = Some(to_duration(seconds));
             }
@@ -537,6 +573,7 @@ impl Engine {
         };
         let item = playing.item.clone();
         self.opened = false;
+        self.seeking = false;
         {
             let mut shared = lock(&self.shared);
             shared.status.position = self.start_at.unwrap_or_default();
@@ -558,6 +595,7 @@ impl Engine {
             self.set("file-local-options/end", &format!("{end:.7}"));
         }
         if let Some(position) = self.start_at.take() {
+            self.seeking = true;
             self.set("file-local-options/start", &seconds(position));
         }
     }
@@ -736,7 +774,7 @@ impl Engine {
         lock(&self.shared).status.position = position;
         if self.opened {
             let target = CString::new(seconds(position)).unwrap_or_default();
-            self.command(&[c"seek", &target, c"absolute+exact"]);
+            self.seeking = self.mpv.command(&[c"seek", &target, c"absolute+exact"]).is_ok();
         } else {
             self.start_at = Some(position);
         }
@@ -863,10 +901,14 @@ fn default_library() -> Result<PathBuf> {
     Ok(path)
 }
 
+fn is_stream(path: &Path) -> bool {
+    path.to_str().is_some_and(|path| path.starts_with(STREAM_PREFIX))
+}
+
 /// Checks and converts a path. It must be absolute, because libmpv reads `http://…` and similar
 /// as instructions to go elsewhere, and an absolute path can never look like that.
 fn mpv_path(path: &Path) -> Result<CString> {
-    if !path.is_absolute() {
+    if !path.is_absolute() && !is_stream(path) {
         return Err(Error::RelativePath(path.to_owned()));
     }
     #[cfg(unix)]

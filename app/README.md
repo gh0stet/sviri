@@ -33,7 +33,7 @@ Explorer starts `music_app.exe` with the path of a song, for the formats that `i
 
 While music plays, `player/src/awake.rs` asks Windows not to go to sleep on its own. `powercfg /requests` shows that. Windows ignores it when the user closes the lid or chooses Sleep, and laptops with Modern Standby on battery end it five minutes after their sleep timeout. Only on those, the settings offer to keep the screen on while music plays on battery, which Windows does not end.
 
-`desktop_sync.dart` runs the server for phones and `phones_dialog.dart` is its screen. The server is off until the user turns it on, and then starts with the app.
+`desktop_sync.dart` runs the server for phones and `phones_dialog.dart` is its screen. Phones also control the player through it, see [playback control](../docs/playback-control.md). The server is off until the user turns it on, and then starts with the app.
 
 On Windows, `tray.dart` keeps the app running without its window, and `windows/runner/tray.cpp` makes the icon. The window is only hidden, so music, sharing and folder watching go on, while Flutter draws nothing. The entry that starts the app with Windows is in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, see `start_entry.cpp`. It has the argument `--tray` if the app is to start hidden. The registry is the only place that knows whether it is on, because the user can also turn it off in the Task Manager.
 
@@ -42,6 +42,8 @@ Windows asks only once whether a program may be reached from the network, and af
 ## Android
 
 `PlaybackService.kt` owns the player, `Queue.kt` keeps ExoPlayer's playlist small, `Plays.kt` counts plays until the library can record them, `Levelling.kt` makes songs equally loud, and `LockTest.kt` measures playback while the screen is off.
+
+`phone_player.dart` is what the screens control: the computer's player while the phone is its remote, and `android_player.dart` otherwise. In the same way, `PlaybackService.kt` hands the lock screen and the notification to `RemotePlayer.kt`, which gets the computer's state from Rust through `Remote.kt`, also when the UI is closed.
 
 `sync_page.dart` connects the phone to a computer. The work happens in Rust, which keeps running when Android closes the UI. `DownloadService.kt` keeps the phone awake for it, and asks Rust for the progress directly through `rust/src/android.rs`. `ScanActivity.kt` reads the pairing code with CameraX and ZXing, without Google's services.
 

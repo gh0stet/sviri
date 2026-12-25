@@ -12,6 +12,7 @@ import 'package:music_app/src/library_model.dart';
 import 'package:music_app/src/lyrics_view.dart';
 import 'package:music_app/src/now_playing_page.dart';
 import 'package:music_app/src/phone_link.dart';
+import 'package:music_app/src/phone_player.dart';
 import 'package:music_app/src/player.dart';
 import 'package:music_app/src/rust/api/library.dart';
 import 'package:music_app/src/rust/api/player.dart' show Levelling;
@@ -29,7 +30,7 @@ void main() {
   late Directory dir;
   late MusicLibrary library;
   late LibraryModel model;
-  late AndroidPlayer player;
+  late PhonePlayer player;
   late List<MethodCall> calls;
   late MockStreamHandlerEventSink events;
 
@@ -87,11 +88,11 @@ void main() {
     );
     model = LibraryModel(library, dataDir: dir.path);
     final settings = Settings.load(dir.path);
-    player = AndroidPlayer(library, settings);
     final sync = (await tester.runAsync(
       () => PhoneSync.open(library_: library, dataDir: dir.path),
     ))!;
     final link = PhoneLink(sync, model);
+    player = PhonePlayer(AndroidPlayer(library, settings), sync, link);
     await tester.pumpWidget(
       MusicApp(
         settings: settings,

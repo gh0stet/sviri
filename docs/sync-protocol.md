@@ -57,6 +57,7 @@ Android apps must hold a `MulticastLock` while looking. iOS must use the system'
 | `PUT /v1/uploads/{id}?offset=` | A piece of the file, at most 1 MiB |
 | `POST /v1/uploads/{id}/finish` | The offer again. The desktop checks the file and takes it in. Answers `{"track"}` |
 | `POST /v1/user-changes` | The phone's changes to playlists, ratings and plays. The answer holds the desktop's |
+| `GET /v1/control`, `POST /v1/parts/{request}` | [Playback control](playback-control.md) |
 | `GET /v1/covers/{key}` | JPEG thumbnail. A key never changes its content |
 
 Errors are plain status codes: 404 for something not in the library, 503 for a track whose file cannot be read right now, such as one on an unplugged drive.
@@ -130,6 +131,8 @@ These change on both sides. Each device keeps a second change log for them, so e
 A version is `<size>-<modified ms>` in hex. It is only used to notice change. The hash proves the content.
 
 ## Streaming
+
+The phone app no longer offers this: songs that are only on the desktop [play there](playback-control.md). The code stays, because a TV will need it.
 
 Phone players do not know about pinned certificates, and teaching each platform's player is fragile. Instead the client listens on `127.0.0.1` and gives the player a plain URL with a random token in the path. It forwards byte ranges, so seeking works, and reconnects by itself in the middle of a song when Wi-Fi drops briefly.
 

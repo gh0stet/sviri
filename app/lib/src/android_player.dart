@@ -54,7 +54,9 @@ class AndroidPlayer extends Player {
   int trackChanges = 0;
   bool _recording = false;
 
-  Int64List? _queue;
+  /// The list that the queue was made of, and those of its songs that are in the queue.
+  Int64List? _list;
+  List<int> _queue = const [];
 
   @override
   Duration get position {
@@ -65,13 +67,24 @@ class AndroidPlayer extends Player {
   @override
   Future<void> playFrom(LibraryModel model, int index) async {
     error = null;
+    final list = model.ids;
     // The queue is only sent when the list changed. Otherwise a tap is just a jump.
-    if (identical(_queue, model.ids)) {
-      await _commands.invokeMethod<void>('jumpTo', index);
-      return;
+    if (identical(_list, list)) {
+      if (_queue.length == list.length) return _commands.invokeMethod('jumpTo', index);
+      // Not there if it was downloaded since. Twice if it is in a playlist twice.
+      final place = _queue.indexOf(list.inner[index]);
+      if (place >= 0 && _queue.lastIndexOf(list.inner[index]) == place) {
+        return _commands.invokeMethod('jumpTo', place);
+      }
     }
-    final ids = model.ids;
-    final items = await model.queueItems();
+    var (queue, start) = (list, index);
+    if (!model.showsTestLibrary) {
+      // Songs that are only on the computer play there, not here.
+      queue = await _library.playableOffline(ids: list);
+      final here = queue.inner.toSet();
+      start = list.inner.take(index).where(here.contains).length;
+    }
+    final items = await model.queueItems(queue);
     await _commands.invokeMethod<void>('setQueue', {
       // Test tracks have ids of another library.
       'ids': model.showsTestLibrary ? Int64List(0).inner : items.ids.inner,
@@ -82,10 +95,25 @@ class AndroidPlayer extends Player {
       'trackGains': items.trackGains,
       'albumGains': items.albumGains,
       'levelling': levelling.name,
-      'index': index,
+      'index': start,
     });
-    _queue = ids;
+    _list = list;
+    _queue = queue.inner;
   }
+
+  /// What plays and is up next, also from before this app was opened. Null if there is nothing
+  /// from the library.
+  Future<({Int64List ids, int index, int positionMs})?> queue() async {
+    final queue = await _commands.invokeMapMethod<String, Object>('queue');
+    if (queue == null) return null;
+    return (
+      ids: Int64List.fromList(queue['ids']! as List<int>),
+      index: queue['index']! as int,
+      positionMs: queue['positionMs']! as int,
+    );
+  }
+
+  Future<void> pause() => _commands.invokeMethod('pause');
 
   @override
   Future<void> toggle() => _commands.invokeMethod('toggle');

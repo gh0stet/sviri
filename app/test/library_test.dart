@@ -9,6 +9,7 @@ import 'package:music_app/src/library_model.dart';
 import 'package:music_app/src/android_player.dart';
 import 'package:music_app/src/home_page.dart';
 import 'package:music_app/src/phone_link.dart';
+import 'package:music_app/src/phone_player.dart';
 import 'package:music_app/src/rust/api/library.dart';
 import 'package:music_app/src/rust/api/sync.dart';
 import 'package:music_app/src/rust/frb_generated.dart';
@@ -73,7 +74,7 @@ void main() {
       MusicApp(
         home: HomePage(
           model: model,
-          player: AndroidPlayer(library, settings),
+          player: PhonePlayer(AndroidPlayer(library, settings), sync, link),
           link: link,
           settings: settings,
         ),
@@ -84,8 +85,11 @@ void main() {
 
   /// Rust answers on real threads, which the fake clock of a widget test does not wait for.
   Future<void> settle(WidgetTester tester) async {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await tester.pump();
+    // Twice, because one answer can lead to another question.
+    for (var i = 0; i < 2; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
   }
 
   testWidgets('scrolls from the first to the last track', (tester) async {

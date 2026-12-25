@@ -16,6 +16,7 @@ mod mpv;
 #[cfg(windows)]
 mod overlay;
 mod queue;
+mod stream;
 
 #[cfg(windows)]
 pub use awake::{Awake, on_battery, sleeps_despite_requests};
@@ -25,3 +26,4 @@ pub use gain::{GainMode, ReplayGain};
 #[cfg(windows)]
 pub use overlay::{Button, MediaOverlay, NowPlaying};
 pub use queue::{Item, ItemId, Repeat, Snapshot};
+pub use stream::{OpenStream, STREAM_PREFIX, SongStream};

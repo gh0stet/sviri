@@ -7,6 +7,7 @@
 
 mod client;
 mod connection;
+pub mod control;
 mod discovery;
 mod error;
 mod local;

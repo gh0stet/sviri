@@ -50,9 +50,23 @@ pub struct Property {
     pub data: *mut c_void,
 }
 
+/// `mpv_stream_cb_info`. The functions run on libmpv's own threads.
+#[repr(C)]
+pub struct StreamInfo {
+    pub cookie: *mut c_void,
+    pub read: Option<unsafe extern "C" fn(*mut c_void, *mut c_char, u64) -> i64>,
+    pub seek: Option<unsafe extern "C" fn(*mut c_void, i64) -> i64>,
+    pub size: Option<unsafe extern "C" fn(*mut c_void) -> i64>,
+    pub close: Option<unsafe extern "C" fn(*mut c_void)>,
+    pub cancel: Option<unsafe extern "C" fn(*mut c_void)>,
+}
+
+pub type OpenStream = unsafe extern "C" fn(*mut c_void, *mut c_char, *mut StreamInfo) -> c_int;
+
 pub const EVENT_NONE: c_int = 0;
 pub const EVENT_START_FILE: c_int = 6;
 pub const EVENT_END_FILE: c_int = 7;
+pub const EVENT_PLAYBACK_RESTART: c_int = 21;
 pub const EVENT_PROPERTY_CHANGE: c_int = 22;
 pub const EVENT_HOOK: c_int = 25;
 
@@ -62,7 +76,10 @@ pub const FORMAT_DOUBLE: c_int = 5;
 pub const END_EOF: c_int = 0;
 pub const END_ERROR: c_int = 4;
 
+pub const ERROR_LOADING_FAILED: c_int = -13;
 pub const ERROR_AO_INIT_FAILED: c_int = -14;
+pub const ERROR_UNSUPPORTED: c_int = -18;
+pub const ERROR_GENERIC: c_int = -20;
 
 macro_rules! api {
     ($($field:ident = $symbol:literal: fn($($arg:ty),*) $(-> $ret:ty)?;)*) => {
@@ -112,4 +129,5 @@ api! {
     set_wakeup_callback = b"mpv_set_wakeup_callback": fn(*mut Handle, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void);
     hook_add = b"mpv_hook_add": fn(*mut Handle, u64, *const c_char, c_int) -> c_int;
     hook_continue = b"mpv_hook_continue": fn(*mut Handle, u64) -> c_int;
+    stream_cb_add_ro = b"mpv_stream_cb_add_ro": fn(*mut Handle, *const c_char, *mut c_void, OpenStream) -> c_int;
 }

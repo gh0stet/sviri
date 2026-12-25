@@ -93,8 +93,8 @@ class DesktopPlayerBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall,
                 ),
-              if (player.track case final track?)
-                StarRating(stars: track.rating, size: 16, onRate: onRate),
+              if (player.trackId != null)
+                StarRating(stars: player.track!.rating, size: 16, onRate: onRate),
             ],
           ),
         ),

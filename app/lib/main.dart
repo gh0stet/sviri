@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show File;
+import 'dart:io' as io;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +13,7 @@ import 'src/desktop/updater.dart';
 import 'src/home_page.dart';
 import 'src/library_model.dart';
 import 'src/phone_link.dart';
+import 'src/phone_player.dart';
 import 'src/platform.dart';
 import 'src/rust/api/library.dart';
 import 'src/rust/api/player.dart' as rust;
@@ -54,18 +55,21 @@ Future<Widget> openHome(
   if (!Platform.isDesktop) {
     final model = LibraryModel(library, dataDir: dataDir);
     final sync = await PhoneSync.open(library_: library, dataDir: dataDir);
-    return HomePage(
-      model: model,
-      player: AndroidPlayer(library, settings),
-      link: PhoneLink(sync, model),
-      settings: settings,
-    );
+    final link = PhoneLink(sync, model);
+    final player = PhonePlayer(AndroidPlayer(library, settings), sync, link);
+    return HomePage(model: model, player: player, link: link, settings: settings);
   }
   final player = DesktopPlayer(
-    await rust.DesktopPlayer.open(library_: library, libmpv: libmpv, silent: silent),
+    await rust.DesktopPlayer.open(
+      library_: library,
+      dataDir: dataDir,
+      name: io.Platform.localHostname,
+      libmpv: libmpv,
+      silent: silent,
+    ),
     settings,
   );
-  if (file != null) unawaited(player.openFile(File(file).absolute.path));
+  if (file != null) unawaited(player.openFile(io.File(file).absolute.path));
   final model = LibraryModel(library, dataDir: dataDir);
   if (file != null || player.openedWithFile) {
     // Looking through the folders keeps an old disk busy, and the user is waiting for a song.
@@ -86,6 +90,7 @@ Future<Widget> openHome(
       library,
       settings,
       dataDir: dataDir,
+      player: player,
       onLibraryChanged: () => unawaited(showChanges()),
     ),
     settings: settings,

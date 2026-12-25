@@ -7,6 +7,7 @@ import '../rust/api/firewall.dart';
 import '../rust/api/library.dart';
 import '../rust/api/sync.dart';
 import '../settings.dart';
+import 'desktop_player.dart';
 import 'firewall.dart';
 
 const _share = Setting('shareWithPhones', false);
@@ -20,6 +21,7 @@ class DesktopSync extends ChangeNotifier {
     this._library,
     this._settings, {
     required this.dataDir,
+    this.player,
     this.onLibraryChanged,
     this.firewall = const Firewall(),
   }) {
@@ -29,6 +31,9 @@ class DesktopSync extends ChangeNotifier {
   final MusicLibrary _library;
   final Settings _settings;
   final String dataDir;
+
+  /// What phones control. Null in tests that do not play.
+  final DesktopPlayer? player;
 
   /// A phone brought changes to playlists, ratings or plays, or there is a new folder.
   final VoidCallback? onLibraryChanged;
@@ -75,6 +80,7 @@ class DesktopSync extends ChangeNotifier {
         phoneFolder: chosen.isEmpty ? null : chosen,
       );
       server.events().listen(_onEvent);
+      await player?.shareWith(server);
       _server = server;
       phones = server.phones();
       unawaited(refreshPhoneFolder());

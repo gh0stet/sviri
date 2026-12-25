@@ -14,6 +14,7 @@ use music_core::{CatalogChanges, Library, Lyrics, OwnFileCandidate, RemoteTrack,
 use tokio::runtime::Runtime;
 
 use crate::connection::{Desktop, Pairing, protocol, read};
+use crate::control::{Remote, run_link};
 use crate::local::LocalServer;
 use crate::pairing::Invitation;
 use crate::server::{Exchange, PairAnswer, PairRequest, is_cover_key};
@@ -176,6 +177,12 @@ impl Client {
                 result = work => result,
             }
         })
+    }
+
+    /// Keeps `remote` connected to the desktop's player. Returns when the connection breaks or is
+    /// not needed any more.
+    pub(crate) fn control(&self, remote: &Arc<Remote>) -> Result<()> {
+        self.run(&self.closed, run_link(remote, &self.desktop))
     }
 
     /// Ends everything this client is doing. It cannot be used afterwards.

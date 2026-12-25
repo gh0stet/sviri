@@ -119,7 +119,9 @@ class MainActivity : FlutterActivity() {
             }
             "setLevelling" -> service.levelling.mode = call.arguments as String
             "jumpTo" -> service.queue.jumpTo(call.arguments as Int)
+            "queue" -> return@withService result.success(service.queue.current())
             "toggle" -> service.toggle()
+            "pause" -> service.player.pause()
             "next" -> service.player.seekToNext()
             "previous" -> service.player.seekToPrevious()
             "playsRecorded" -> service.plays.recorded(call.arguments as Int)

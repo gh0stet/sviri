@@ -9,4 +9,5 @@ mod frb_generated;
 mod media_keys;
 mod open_file;
 mod session;
+mod stage;
 mod stay_awake;
