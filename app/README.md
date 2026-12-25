@@ -29,6 +29,8 @@ A scan never waits for a disk for longer than 30 seconds: it skips the file or f
 
 `side_panel.dart` shows the queue or the lyrics on the right, and `now_playing_view.dart` the current song to the left of it. `full_screen.dart` covers the whole screen, for which `windows/runner/flutter_window.cpp` takes the frame off the window. Its background is the main colour of the cover. The library only keeps small covers, so the large ones are read from the song.
 
+The app starts on `home_view.dart`, with the current song, what was played last and what is new. `folder_bar.dart` is for looking through the library folder by folder. `waveform.dart` draws how loud the current song is over time. A second, silent libmpv in `player/src/waveform.rs` reads the whole song for that, so it only happens while the start page shows it, and until then there is a plain line.
+
 `lib/src/theme.dart` has the colours of both apps, dark and light.
 
 F11 opens and closes the full screen. Esc closes it, and the queue too. Keys in the list of songs: Ctrl and Shift select several, Ctrl+A all. 1 to 5 rate, 0 removes the rating. Delete takes songs out of a playlist, Alt with an arrow key moves them in it.
