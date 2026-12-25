@@ -17,6 +17,7 @@ const _wide = 720.0;
 /// The columns, shared by the header and the rows so that they line up.
 class _Columns extends StatelessWidget {
   const _Columns({
+    this.padding = 28,
     required this.title,
     required this.artist,
     required this.album,
@@ -25,6 +26,8 @@ class _Columns extends StatelessWidget {
     required this.duration,
   });
 
+  /// On both sides.
+  final double padding;
   final Widget title;
   final Widget artist;
   final Widget album;
@@ -35,14 +38,14 @@ class _Columns extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (_, constraints) => Padding(
-      padding: const EdgeInsets.only(left: 16, right: 20),
+      padding: EdgeInsets.symmetric(horizontal: padding),
       child: Row(
         spacing: 16,
         children: [
           Expanded(flex: 5, child: title),
           Expanded(flex: 3, child: artist),
           Expanded(flex: 3, child: album),
-          if (constraints.maxWidth >= _wide) ...[
+          if (constraints.maxWidth + 2 * padding >= _wide) ...[
             SizedBox(width: 90, child: rating),
             SizedBox(
               width: 40,
@@ -95,7 +98,7 @@ class TrackTable extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       SizedBox(height: 36, child: _header()),
-      const Divider(height: 1),
+      const Divider(height: 1, indent: 18, endIndent: 18),
       Expanded(
         child: Scrollbar(
           controller: controller,
@@ -256,68 +259,85 @@ class _TrackRowState extends State<_TrackRow> {
     final secondary = theme.textTheme.bodyMedium!.copyWith(color: colors.onSurfaceVariant);
     Widget text(String value, TextStyle style) =>
         Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
-    return Material(
-      color: widget.selected ? colors.secondaryContainer : Colors.transparent,
-      child: InkWell(
-        canRequestFocus: false,
-        onTap: _click,
-        onSecondaryTapUp: (details) => widget.onMenu(details.globalPosition),
-        onHover: (hovered) => setState(() => _hovered = hovered),
-        child: _Dimmed(
-          dimmed: track.unavailable,
-          child: _Columns(
-            title: Row(
-              spacing: 12,
-              children: [
-                if (widget.dragIndex case final index?)
-                  ReorderableDragStartListener(
-                    index: index,
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.grab,
-                      child: Icon(Icons.drag_indicator, size: 18, color: colors.outline),
+    final artist = songBy(track);
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: widget.selected ? colors.secondaryContainer : null,
+        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          canRequestFocus: false,
+          onTap: _click,
+          onSecondaryTapUp: (details) => widget.onMenu(details.globalPosition),
+          onHover: (hovered) => setState(() => _hovered = hovered),
+          child: _Dimmed(
+            dimmed: track.unavailable,
+            child: _Columns(
+              padding: 10,
+              title: Row(
+                spacing: 12,
+                children: [
+                  if (widget.dragIndex case final index?)
+                    ReorderableDragStartListener(
+                      index: index,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.grab,
+                        child: Icon(Icons.drag_indicator, size: 18, color: colors.outline),
+                      ),
+                    ),
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Cover(path: track.cover, size: 36),
+                      if (_hovered)
+                        Tooltip(
+                          message: 'Play',
+                          child: InkWell(
+                            canRequestFocus: false,
+                            onTap: widget.onPlay,
+                            child: const _OnCover(Icons.play_arrow),
+                          ),
+                        )
+                      else if (widget.current)
+                        const _OnCover(Icons.graphic_eq),
+                    ],
+                  ),
+                  Expanded(
+                    child: text(
+                      track.title,
+                      widget.current
+                          ? theme.textTheme.bodyMedium!.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.bold,
+                            )
+                          : theme.textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w500),
                     ),
                   ),
-                Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Cover(path: track.cover, size: 36),
-                    if (_hovered)
-                      Tooltip(
-                        message: 'Play',
-                        child: InkWell(
-                          canRequestFocus: false,
-                          onTap: widget.onPlay,
-                          child: const _OnCover(Icons.play_arrow),
-                        ),
-                      )
-                    else if (widget.current)
-                      const _OnCover(Icons.graphic_eq),
-                  ],
-                ),
-                Expanded(
-                  child: text(
-                    track.title,
-                    widget.current
-                        ? theme.textTheme.bodyMedium!.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.bold,
-                          )
-                        : theme.textTheme.bodyMedium!,
-                  ),
-                ),
-              ],
-            ),
-            artist: text(track.artist, secondary),
-            album: text(track.album, secondary),
-            rating: StarRating(
-              stars: track.rating,
-              showEmpty: _hovered || widget.selected,
-              onRate: widget.onRate,
-            ),
-            plays: Text(track.playCount == 0 ? '' : '${track.playCount}', style: secondary),
-            duration: Text(
-              formatDuration(Duration(milliseconds: track.durationMs)),
-              style: secondary,
+                ],
+              ),
+              artist: track.artist.isNotEmpty || artist.isEmpty
+                  ? text(artist, secondary)
+                  : Row(
+                      spacing: 6,
+                      children: [
+                        Icon(Icons.folder_outlined, size: 15, color: secondary.color),
+                        Expanded(child: text(artist, secondary)),
+                      ],
+                    ),
+              album: text(track.album, secondary),
+              rating: StarRating(
+                stars: track.rating,
+                showEmpty: _hovered || widget.selected,
+                onRate: widget.onRate,
+              ),
+              plays: Text(track.playCount == 0 ? '' : '${track.playCount}', style: secondary),
+              duration: Text(
+                formatDuration(Duration(milliseconds: track.durationMs)),
+                style: secondary,
+              ),
             ),
           ),
         ),
@@ -352,8 +372,11 @@ class _OnCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: 36,
-    child: ColoredBox(
-      color: Colors.black54,
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.all(Radius.circular(6)),
+      ),
       child: Icon(icon, size: 22, color: Colors.white),
     ),
   );

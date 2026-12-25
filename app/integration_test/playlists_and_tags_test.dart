@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:music_app/main.dart';
 import 'package:music_app/src/desktop/desktop_page.dart';
 import 'package:music_app/src/desktop/desktop_player.dart';
-import 'package:music_app/src/desktop/lyrics_panel.dart';
+import 'package:music_app/src/desktop/side_panel.dart';
 import 'package:music_app/src/tag_editor.dart';
 import 'package:music_app/src/desktop/track_table.dart';
 import 'package:music_app/src/library_model.dart';

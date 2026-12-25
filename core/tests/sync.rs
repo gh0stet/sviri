@@ -656,6 +656,7 @@ fn the_phone_shows_the_folders_of_the_desktop() {
     let found = phone.library.find("TRI").unwrap();
     assert_eq!((found.folders.len(), found.folders[0].name.as_str()), (1, "Trips"));
     assert_eq!(phone.library.folder_of(phone.id("b9")).unwrap().unwrap().path, "music/Trips/2");
+    assert_eq!(phone.library.folder_on_desktop(phone.id("a")).unwrap().unwrap(), "Trips");
     phone.library.record_play(phone.id("a"), 5).unwrap();
     phone.library.record_play(phone.id("x"), 6).unwrap();
     phone.library.record_play(phone.id("a"), 4).unwrap();

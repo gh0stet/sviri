@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
+use rusqlite::OptionalExtension;
+
 use crate::folder::NaturalOrder;
 use crate::text::{fold, sort_key};
 use crate::{Album, Artist, Library, Playlist, Result};
@@ -148,6 +150,14 @@ impl Library {
         let files = self.files()?;
         let file = files.iter().find(|file| file.track == track);
         Ok(file.filter(|file| !file.folder().is_empty()).map(|f| folder(&files, f.place, f.folder())))
+    }
+
+    /// The name of the folder in which the desktop has a track. Fast enough for every row of a list.
+    pub fn folder_on_desktop(&self, track: i64) -> Result<Option<String>> {
+        let conn = self.reader();
+        let mut stmt = conn.prepare_cached("SELECT file FROM remote_tracks WHERE track_id = ?1")?;
+        let file: Option<String> = stmt.query_row([track], |r| r.get(0)).optional()?.flatten();
+        Ok(file.and_then(|file| Some(file.rsplit('/').nth(1)?.to_owned())))
     }
 
     /// Albums that were played last, newest first. For songs without an album, their folder.

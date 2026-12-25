@@ -294,7 +294,16 @@ const MIGRATIONS: &[&str] = &[
     -- Serial number of the disk that the folder is on. NULL where the system cannot tell.
     ALTER TABLE folders ADD COLUMN disk INTEGER;
     ",
-    // 7: the desktop's folders on the phone
+    // 7: autoplay
+    "
+    -- 1 for what autoplay has picked. These come after all others and are never shuffled.
+    ALTER TABLE queue_items ADD COLUMN autoplay INTEGER NOT NULL DEFAULT 0;
+    -- What the queue was started from, such as the name of an album.
+    ALTER TABLE queue_state ADD COLUMN source TEXT NOT NULL DEFAULT '';
+    -- 1 if it was started from a single song, which source then names.
+    ALTER TABLE queue_state ADD COLUMN mix INTEGER NOT NULL DEFAULT 0;
+    ",
+    // 8: the desktop's folders on the phone
     "
     -- Where the desktop has the file, from the library folder on. NULL from an older desktop.
     ALTER TABLE remote_tracks ADD COLUMN file TEXT;

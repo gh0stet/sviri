@@ -12,6 +12,7 @@ import 'about_group.dart';
 import 'appearance_group.dart';
 import 'folders_group.dart';
 import 'playback_group.dart';
+import 'settings_page.dart';
 import 'sharing_group.dart';
 import 'storage_group.dart';
 import 'updates_group.dart';
@@ -29,7 +30,10 @@ List<Widget> desktopSettings({
   FoldersGroup(model: model),
   PlaybackGroup(
     player: player,
-    more: [if (player.needsScreen) KeepScreenOnTile(player: player)],
+    more: [
+      AutoplayTiles(player: player),
+      if (player.needsScreen) KeepScreenOnTile(player: player),
+    ],
   ),
   if (tray != null) WindowGroup(tray: tray),
   SharingGroup(sync: sync),
@@ -43,6 +47,37 @@ List<Widget> desktopSettings({
         'There are no accounts and no statistics.',
   ),
 ];
+
+class AutoplayTiles extends StatelessWidget {
+  const AutoplayTiles({super.key, required this.player});
+
+  final DesktopPlayer player;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: player,
+    builder: (context, _) => Column(
+      children: [
+        SwitchListTile(
+          title: const Text('Autoplay'),
+          subtitle: const Text('When your queue ends, go on with similar songs from your library'),
+          value: player.autoplay,
+          onChanged: player.setAutoplay,
+        ),
+        if (player.autoplay)
+          ChoiceTile(
+            title: 'After a single song from Songs or a search',
+            value: player.afterSong,
+            choices: const {
+              AfterSong.mix: 'Play a mix of similar songs',
+              AfterSong.list: 'Play the rest of the list',
+            },
+            onChanged: player.setAfterSong,
+          ),
+      ],
+    ),
+  );
+}
 
 class KeepScreenOnTile extends StatelessWidget {
   const KeepScreenOnTile({super.key, required this.player});

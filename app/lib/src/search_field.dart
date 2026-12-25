@@ -1,10 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
 class SearchField extends StatelessWidget {
-  const SearchField({super.key, required this.controller, required this.onChanged, this.focusNode});
+  const SearchField({
+    super.key,
+    required this.controller,
+    required this.onChanged,
+    this.focusNode,
+    this.outlined = false,
+  });
 
   final TextEditingController controller;
   final FocusNode? focusNode;
+
+  /// With a line around it, for a field that does not fill its row.
+  final bool outlined;
 
   /// Also called when the clear button empties the field.
   final ValueChanged<String> onChanged;
@@ -19,7 +28,11 @@ class SearchField extends StatelessWidget {
     decoration: InputDecoration(
       hintText: 'Search',
       prefixIcon: const Icon(Icons.search),
-      border: InputBorder.none,
+      border: outlined
+          ? OutlineInputBorder(borderRadius: BorderRadius.circular(10))
+          : InputBorder.none,
+      filled: outlined,
+      isDense: outlined,
       // The default density puts the text below the middle of the icons on desktop.
       visualDensity: VisualDensity.standard,
       suffixIcon: ValueListenableBuilder(

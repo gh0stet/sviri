@@ -345,7 +345,7 @@ void main() {
       'the music there',
       () => desktop.title == 'Bravo' && desktop.position.inSeconds >= 20,
     );
-    expect(desktop.queue, hasLength(2));
+    expect(desktop.queueInfo.own, 2);
     expect(playerCalls.last.method, 'pause');
     expect(player.computer, isNotNull);
 

@@ -1,14 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../cover.dart';
-import '../rust/api/player.dart' show PlayerRepeat;
 import '../seek_bar.dart';
 import '../star_rating.dart';
 import 'desktop_player.dart';
+import 'side_panel.dart';
+import 'transport.dart';
 
-/// What is open to the right of the list.
-enum SidePanel { queue, lyrics }
-
+/// The current song and everything that controls it, below the whole window.
 class DesktopPlayerBar extends StatelessWidget {
   const DesktopPlayerBar({
     super.key,
@@ -16,6 +15,7 @@ class DesktopPlayerBar extends StatelessWidget {
     required this.onShowTrack,
     required this.panel,
     required this.onTogglePanel,
+    required this.onFullScreen,
     required this.onRate,
   });
 
@@ -23,39 +23,66 @@ class DesktopPlayerBar extends StatelessWidget {
 
   /// Scrolls the list to the current track.
   final VoidCallback onShowTrack;
-  final SidePanel? panel;
-  final ValueChanged<SidePanel> onTogglePanel;
+
+  /// What is open on the right.
+  final SidePanelTab? panel;
+  final ValueChanged<SidePanelTab> onTogglePanel;
+  final VoidCallback onFullScreen;
 
   /// Rates the current track.
   final ValueChanged<int> onRate;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surfaceContainer,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: ListenableBuilder(
-        listenable: player,
-        // Sliders are as high as they are allowed to be, which would be the whole window.
-        builder: (context, _) => IntrinsicHeight(
-          child: Row(
-            children: [
-              Expanded(flex: 3, child: _track(context)),
-              Expanded(flex: 4, child: _transport(context)),
-              Expanded(flex: 3, child: _volume(context)),
-            ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainer,
+      shape: Border(top: BorderSide(color: colors.outlineVariant)),
+      child: SizedBox(
+        height: 92,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: ListenableBuilder(
+            listenable: player,
+            builder: (context, _) => Row(
+              children: [
+                Expanded(flex: 3, child: _track(context)),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 5,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: 4,
+                    children: [
+                      Transport(player: player),
+                      SizedBox(height: 24, child: SeekBar(player: player, padding: 0)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(flex: 3, child: _right(context)),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _track(BuildContext context) {
     final theme = Theme.of(context);
     final error = player.error;
+    if (!player.hasTrack && error == null) return const SizedBox.shrink();
     return Row(
       children: [
-        Cover(path: player.cover, size: 56),
+        Tooltip(
+          message: 'Full screen',
+          child: InkWell(
+            canRequestFocus: false,
+            onTap: onFullScreen,
+            child: Cover(path: player.cover, size: 52),
+          ),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -72,7 +99,7 @@ class DesktopPlayerBar extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
+                      style: theme.textTheme.titleSmall!.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
@@ -86,15 +113,20 @@ class DesktopPlayerBar extends StatelessWidget {
                     style: theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.error),
                   ),
                 )
-              else
+              else if (player.artistOrFolder case final artist when artist.isNotEmpty)
                 Text(
-                  player.artist ?? '',
+                  artist,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
+                  style: theme.textTheme.bodySmall!.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               if (player.trackId != null)
-                StarRating(stars: player.track!.rating, size: 16, onRate: onRate),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: StarRating(stars: player.track!.rating, size: 15, onRate: onRate),
+                ),
             ],
           ),
         ),
@@ -102,88 +134,31 @@ class DesktopPlayerBar extends StatelessWidget {
     );
   }
 
-  Widget _transport(BuildContext context) {
-    final active = Theme.of(context).colorScheme.primary;
-    final repeats = player.repeat != PlayerRepeat.off;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: 4,
-          children: [
-            IconButton(
-              tooltip: player.shuffle ? 'Shuffle is on' : 'Shuffle is off',
-              iconSize: 20,
-              color: player.shuffle ? active : null,
-              onPressed: player.toggleShuffle,
-              icon: const Icon(Icons.shuffle),
-            ),
-            IconButton(
-              tooltip: 'Previous',
-              onPressed: player.hasTrack ? player.previous : null,
-              icon: const Icon(Icons.skip_previous),
-            ),
-            IconButton.filled(
-              tooltip: player.playing ? 'Pause' : 'Play',
-              onPressed: player.hasTrack ? player.toggle : null,
-              icon: Icon(player.playing ? Icons.pause : Icons.play_arrow),
-            ),
-            IconButton(
-              tooltip: 'Next',
-              onPressed: player.hasTrack ? player.next : null,
-              icon: const Icon(Icons.skip_next),
-            ),
-            IconButton(
-              tooltip: switch (player.repeat) {
-                PlayerRepeat.off => 'Repeat is off',
-                PlayerRepeat.all => 'Repeats the whole list',
-                PlayerRepeat.one => 'Repeats this song',
-              },
-              iconSize: 20,
-              color: repeats ? active : null,
-              onPressed: player.cycleRepeat,
-              icon: Icon(player.repeat == PlayerRepeat.one ? Icons.repeat_one : Icons.repeat),
-            ),
-          ],
-        ),
-        SeekBar(player: player),
-      ],
-    );
-  }
+  Widget _right(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.end,
+    children: [
+      _panelButton(context, SidePanelTab.lyrics, 'lyrics', Icons.lyrics_outlined),
+      _panelButton(context, SidePanelTab.queue, 'queue', Icons.queue_music),
+      Flexible(child: VolumeControl(player: player)),
+      IconButton(
+        tooltip: 'Full screen (F11)',
+        iconSize: 22,
+        onPressed: onFullScreen,
+        icon: const Icon(Icons.fullscreen),
+      ),
+    ],
+  );
 
-  Widget _volume(BuildContext context) {
-    final silent = player.muted || player.volume == 0;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        IconButton(
-          tooltip: player.muted ? 'Unmute' : 'Mute',
-          iconSize: 20,
-          onPressed: () => player.setMuted(!player.muted),
-          icon: Icon(silent ? Icons.volume_off : Icons.volume_up),
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 140),
-          child: Slider(
-            semanticFormatterCallback: (value) => 'Volume ${value.round()}%',
-            max: 100,
-            value: player.muted ? 0 : player.volume,
-            onChanged: player.setVolume,
-          ),
-        ),
-        _panelButton(context, SidePanel.lyrics, 'lyrics', Icons.lyrics_outlined),
-        _panelButton(context, SidePanel.queue, 'queue', Icons.queue_music),
-      ],
-    );
-  }
-
-  Widget _panelButton(BuildContext context, SidePanel which, String name, IconData icon) {
+  Widget _panelButton(BuildContext context, SidePanelTab which, String name, IconData icon) {
+    final colors = Theme.of(context).colorScheme;
     final shown = panel == which;
     return IconButton(
       tooltip: shown ? 'Hide the $name' : 'Show the $name',
       iconSize: 20,
-      color: shown ? Theme.of(context).colorScheme.primary : null,
+      style: IconButton.styleFrom(
+        backgroundColor: shown ? colors.surfaceContainerHighest : null,
+        foregroundColor: shown ? colors.primary : colors.onSurfaceVariant,
+      ),
       onPressed: () => onTogglePanel(which),
       icon: Icon(icon),
     );

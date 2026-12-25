@@ -3,6 +3,7 @@
 #[cfg(target_os = "android")]
 mod android;
 pub mod api;
+mod autoplay;
 #[cfg(windows)]
 mod firewall_command;
 mod frb_generated;

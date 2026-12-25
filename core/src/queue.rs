@@ -23,6 +23,12 @@ pub struct Queue {
     /// How far the current track has played.
     pub position_ms: i64,
     pub repeat: Repeat,
+    /// What autoplay has picked to follow `tracks`.
+    pub autoplay: Vec<i64>,
+    /// What the queue was started from, such as the name of an album. Can be empty.
+    pub source: String,
+    /// Whether it was started from a single song, which `source` then names.
+    pub mix: bool,
 }
 
 struct Entry {
@@ -30,6 +36,7 @@ struct Entry {
     track: i64,
     shuffle_position: Option<i64>,
     missing: bool,
+    autoplay: bool,
 }
 
 /// The queue as stored, with entries sorted by position.
@@ -38,6 +45,8 @@ struct Saved {
     current: i64,
     position_ms: i64,
     repeat: Repeat,
+    source: String,
+    mix: bool,
 }
 
 impl Library {
@@ -65,9 +74,15 @@ impl Library {
         tx.execute("DELETE FROM queue_items", [])?;
         tx.execute("DELETE FROM queue_state", [])?;
         if !queue.tracks.is_empty() {
-            let mut insert = tx.prepare_cached("INSERT INTO queue_items VALUES (?1, ?2, ?3)")?;
+            let mut insert = tx.prepare_cached(
+                "INSERT INTO queue_items (position, track_id, shuffle_position, autoplay)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
             for (i, (track, shuffle)) in queue.tracks.iter().zip(shuffle_positions).enumerate() {
-                insert.execute(params![i as i64, track, shuffle])?;
+                insert.execute(params![i as i64, track, shuffle, false])?;
+            }
+            for (i, track) in (queue.tracks.len()..).zip(&queue.autoplay) {
+                insert.execute(params![i as i64, track, None::<i64>, true])?;
             }
             let repeat = match queue.repeat {
                 Repeat::Off => 0,
@@ -75,8 +90,9 @@ impl Library {
                 Repeat::One => 2,
             };
             tx.execute(
-                "INSERT INTO queue_state (id, current, position_ms, repeat) VALUES (1, ?1, ?2, ?3)",
-                params![queue.current, queue.position_ms, repeat],
+                "INSERT INTO queue_state (id, current, position_ms, repeat, source, mix)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5)",
+                params![queue.current, queue.position_ms, repeat, queue.source, queue.mix],
             )?;
         }
         tx.commit()?;
@@ -97,9 +113,13 @@ impl Library {
     /// The saved queue without the tracks whose file is gone, or `None` if nothing is left to
     /// play. If the current track is gone, the next one that is left becomes current.
     pub fn load_queue(&self) -> Result<Option<Queue>> {
-        let Some(Saved { entries, current, position_ms, repeat }) = self.read_queue()? else {
+        let Some(Saved { entries, current, position_ms, repeat, source, mix }) = self.read_queue()? else {
             return Ok(None);
         };
+
+        let last = entries.last().map_or(0, |e| e.position);
+        let (autoplay, entries): (Vec<Entry>, Vec<Entry>) = entries.into_iter().partition(|e| e.autoplay);
+        let autoplay_kept: Vec<i64> = autoplay.iter().filter(|e| !e.missing).map(|e| e.track).collect();
 
         let mut play_order: Vec<&Entry> = entries.iter().collect();
         play_order.sort_by_key(|e| e.shuffle_position.unwrap_or(e.position));
@@ -122,9 +142,12 @@ impl Library {
             current: new_index(resume),
             position_ms: if resume.position == current { position_ms } else { 0 },
             repeat,
+            autoplay: autoplay_kept,
+            source,
+            mix,
         };
         // The indexes have shifted. Save them, so that save_queue_position keeps meaning the same.
-        if kept.len() < entries.len() || kept.last().is_some_and(|e| e.position >= kept.len() as i64) {
+        if last + 1 != (queue.tracks.len() + queue.autoplay.len()) as i64 {
             self.save_queue(&queue)?;
         }
         Ok(Some(queue))
@@ -135,20 +158,20 @@ impl Library {
         // Both queries must see the same save.
         let tx = conn.transaction()?;
         let state = tx
-            .query_row("SELECT current, position_ms, repeat FROM queue_state", [], |r| {
+            .query_row("SELECT current, position_ms, repeat, source, mix FROM queue_state", [], |r| {
                 let repeat = match r.get(2)? {
                     1 => Repeat::All,
                     2 => Repeat::One,
                     _ => Repeat::Off,
                 };
-                Ok((r.get(0)?, r.get(1)?, repeat))
+                Ok((r.get(0)?, r.get(1)?, repeat, r.get(3)?, r.get(4)?))
             })
             .optional()?;
-        let Some((current, position_ms, repeat)) = state else {
+        let Some((current, position_ms, repeat, source, mix)) = state else {
             return Ok(None);
         };
         let mut stmt = tx.prepare_cached(
-            "SELECT q.position, q.track_id, q.shuffle_position, t.missing
+            "SELECT q.position, q.track_id, q.shuffle_position, t.missing, q.autoplay
              FROM queue_items q JOIN tracks t ON t.id = q.track_id
              ORDER BY q.position",
         )?;
@@ -159,9 +182,10 @@ impl Library {
                     track: r.get(1)?,
                     shuffle_position: r.get(2)?,
                     missing: r.get(3)?,
+                    autoplay: r.get(4)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
-        Ok(Some(Saved { entries, current, position_ms, repeat }))
+        Ok(Some(Saved { entries, current, position_ms, repeat, source, mix }))
     }
 }

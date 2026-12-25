@@ -14,14 +14,16 @@ import '../settings/desktop_settings.dart';
 import '../settings/settings_page.dart';
 import '../star_rating.dart';
 import '../tag_editor.dart';
+import '../theme.dart';
 import 'desktop_player.dart';
 import 'desktop_player_bar.dart';
 import 'desktop_sync.dart';
+import 'full_screen.dart';
 import 'group_grid.dart';
-import 'lyrics_panel.dart';
+import 'now_playing_view.dart';
 import 'phones_dialog.dart';
 import 'playlist_menu.dart';
-import 'queue_panel.dart';
+import 'side_panel.dart';
 import 'sidebar.dart';
 import 'track_selection.dart';
 import 'track_table.dart';
@@ -62,7 +64,9 @@ class _DesktopPageState extends State<DesktopPage> {
   final _listFocus = FocusNode();
 
   final _selection = TrackSelection();
-  SidePanel? _panel;
+
+  /// What is open next to the current song, which then takes the place of the list.
+  SidePanelTab? _panel;
 
   /// See [DesktopPlayer.trackChanges].
   int _trackChanges = 0;
@@ -77,13 +81,17 @@ class _DesktopPageState extends State<DesktopPage> {
   void initState() {
     super.initState();
     model.addListener(_onModel);
-    player.addListener(_onPlayer);
+    player
+      ..addListener(_onPlayer)
+      ..onQueueReplaced = _offerQueue;
   }
 
   @override
   void dispose() {
     model.removeListener(_onModel);
-    player.removeListener(_onPlayer);
+    player
+      ..removeListener(_onPlayer)
+      ..onQueueReplaced = null;
     _scroll.dispose();
     _search.dispose();
     _searchFocus.dispose();
@@ -117,6 +125,30 @@ class _DesktopPageState extends State<DesktopPage> {
       model.view == LibraryView.songs ||
       model.view == LibraryView.playlist;
 
+  void _offerQueue() => notify(
+    context,
+    'Your queue was replaced',
+    undo: () => attempt(context, 'bring the queue back', player.undoPlay),
+  );
+
+  void _togglePanel(SidePanelTab? panel) {
+    setState(() => _panel = _panel == panel ? null : panel);
+    _listFocus.requestFocus();
+  }
+
+  void _closePanel() {
+    if (_panel != null) _togglePanel(null);
+  }
+
+  Future<void> _fullScreen() async {
+    await FullScreen.show(context, model: model, player: player, onRate: _rateCurrent);
+    _listFocus.requestFocus();
+  }
+
+  void _rateCurrent(int stars) {
+    if (player.trackId case final id?) _rate(Int64List.fromList([id]), stars);
+  }
+
   void _toTop() {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -130,6 +162,7 @@ class _DesktopPageState extends State<DesktopPage> {
   void _show(LibraryView view, {TrackOrder? order, Playlist? playlist}) {
     _search.clear();
     _selection.clear();
+    _closePanel();
     model.show(view, order: order, playlist: playlist);
     _toTop();
     _listFocus.requestFocus();
@@ -163,6 +196,11 @@ class _DesktopPageState extends State<DesktopPage> {
       menuItem('Play', onPlay),
       menuItem('Play next', () => player.playNext(ids)),
       menuItem('Add to queue', () => player.enqueue(ids)),
+      if (ids.length == 1)
+        menuItem('Start a mix', () {
+          final song = model.library.rows(ids: ids).firstOrNull;
+          if (song != null) player.startMix(song);
+        }),
       const PopupMenuDivider(),
       menuItem('Add to playlist', () => addToPlaylist(context, model, ids)),
       if (places != null) menuItem('Remove from this playlist', () => _removePlaces(places)),
@@ -249,6 +287,7 @@ class _DesktopPageState extends State<DesktopPage> {
     final id = player.trackId;
     if (id == null) return;
     final index = _showsSongs ? model.ids.inner.indexOf(id) : -1;
+    _closePanel();
     if (index >= 0) {
       _select(index);
     } else {
@@ -259,6 +298,10 @@ class _DesktopPageState extends State<DesktopPage> {
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.f11) {
+      if (event is KeyDownEvent) _fullScreen();
+      return KeyEventResult.handled;
+    }
     final action = HardwareKeyboard.instance.isControlPressed
         ? _controlKey(event.logicalKey)
         : _searchFocus.hasFocus
@@ -272,10 +315,10 @@ class _DesktopPageState extends State<DesktopPage> {
   }
 
   VoidCallback? _controlKey(LogicalKeyboardKey key) => switch (key) {
-    LogicalKeyboardKey.keyA when _listFocus.hasPrimaryFocus && _showsSongs => () => setState(
-      _selection.all,
-    ),
+    LogicalKeyboardKey.keyA when _listFocus.hasPrimaryFocus && _showsSongs && _panel == null =>
+      () => setState(_selection.all),
     LogicalKeyboardKey.keyF => () {
+      _closePanel();
       _searchFocus.requestFocus();
       _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
     },
@@ -300,6 +343,7 @@ class _DesktopPageState extends State<DesktopPage> {
 
   VoidCallback? _listKey(LogicalKeyboardKey key) {
     if (key == LogicalKeyboardKey.space) return player.toggle;
+    if (_panel != null) return key == LogicalKeyboardKey.escape ? _closePanel : null;
     // Albums and artists use the ordinary keys for moving between buttons.
     if (!_showsSongs) return null;
     final cursor = _selection.cursor;
@@ -359,8 +403,11 @@ class _DesktopPageState extends State<DesktopPage> {
         groups: model.groups,
         round: model.view == LibraryView.artists,
         onOpen: _open,
-        onMenu: (group, position) =>
-            _showMenu(group.ids, position, onPlay: () => player.playIds(group.ids)),
+        onMenu: (group, position) => _showMenu(
+          group.ids,
+          position,
+          onPlay: () => player.playIds(group.ids, from: group.title),
+        ),
       );
     }
     final list = model.length == 0
@@ -403,8 +450,7 @@ class _DesktopPageState extends State<DesktopPage> {
       return _ListHeader(
         title: opened.title,
         subtitle: opened.subtitle,
-        cover: Cover(path: opened.cover, size: 112),
-        onBack: () => _open(null),
+        cover: Cover(path: opened.cover, size: 144),
         onPlay: () => _play(0),
         onEnqueue: () => player.enqueue(opened.ids),
       );
@@ -436,7 +482,7 @@ class _DesktopPageState extends State<DesktopPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: 232,
+            width: 224,
             child: Sidebar(
               model: model,
               player: player,
@@ -458,51 +504,44 @@ class _DesktopPageState extends State<DesktopPage> {
             ),
           ),
           Expanded(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SearchField(
-                          controller: _search,
-                          focusNode: _searchFocus,
-                          onChanged: _setQuery,
-                        ),
-                      ),
-                      if (model.length > 0)
-                        Text(
-                          _selection.length > 1
-                              ? '${_selection.length} of ${countSongs(model.length)} selected'
-                              : countSongs(model.length),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: Focus(focusNode: _listFocus, autofocus: true, child: _content()),
-                ),
-              ],
-            ),
-          ),
-          if (_panel != null)
-            SizedBox(
-              width: 300,
-              child: _panel == SidePanel.queue
-                  ? QueuePanel(model: model, player: player)
-                  : LyricsPanel(
-                      model: model,
-                      player: player,
-                      onEdit: (track) => editTags(
-                        context,
-                        model,
-                        player,
-                        Int64List.fromList([track]),
-                        lyrics: true,
+            child: Focus(
+              focusNode: _listFocus,
+              autofocus: true,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Stays where it was scrolled to while the current song is in front of it.
+                  Offstage(
+                    offstage: _panel != null,
+                    child: ExcludeFocus(
+                      excluding: _panel != null,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _topRow(),
+                          Expanded(child: _content()),
+                        ],
                       ),
                     ),
+                  ),
+                  if (_panel != null)
+                    NowPlayingView(player: player, onFullScreen: _fullScreen, onRate: _rateCurrent),
+                ],
+              ),
+            ),
+          ),
+          if (_panel case final panel?)
+            SizedBox(
+              width: 340,
+              child: SidePanel(
+                model: model,
+                player: player,
+                tab: panel,
+                onTab: (tab) => setState(() => _panel = tab),
+                onClose: _closePanel,
+                onEditLyrics: (track) =>
+                    editTags(context, model, player, Int64List.fromList([track]), lyrics: true),
+              ),
             ),
         ],
       ),
@@ -511,13 +550,82 @@ class _DesktopPageState extends State<DesktopPage> {
         player: player,
         onShowTrack: _showCurrentTrack,
         panel: _panel,
-        onTogglePanel: (panel) => setState(() => _panel = _panel == panel ? null : panel),
-        onRate: (stars) {
-          if (player.trackId case final id?) _rate(Int64List.fromList([id]), stars);
-        },
+        onTogglePanel: _togglePanel,
+        onFullScreen: _fullScreen,
+        onRate: _rateCurrent,
       ),
     ),
   );
+
+  /// The name of the list, how long it is, and the search.
+  Widget _topRow() {
+    final theme = Theme.of(context);
+    // Albums, artists and playlists have a header of their own.
+    final title = model.query.isNotEmpty
+        ? 'Search'
+        : model.opened != null
+        ? null
+        : switch (model.view) {
+            LibraryView.songs when model.order == TrackOrder.recentlyAdded => 'Recently added',
+            LibraryView.songs => 'Songs',
+            LibraryView.albums => 'Albums',
+            LibraryView.artists => 'Artists',
+            LibraryView.playlist => null,
+          };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(28, 18, 28, 10),
+      child: Row(
+        spacing: 14,
+        children: [
+          if (model.opened != null && model.query.isEmpty)
+            IconButton(
+              tooltip: 'Back',
+              onPressed: () => _open(null),
+              icon: const Icon(Icons.arrow_back),
+            ),
+          if (title != null)
+            Flexible(
+              flex: 0,
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  style: theme.textTheme.headlineLarge!.copyWith(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: model.length == 0
+                ? const SizedBox.shrink()
+                : Text(
+                    _selection.length > 1
+                        ? '${_selection.length} of ${countSongs(model.length)} selected'
+                        : countSongs(model.length),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium!.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+          ),
+          SizedBox(
+            width: 280,
+            child: SearchField(
+              controller: _search,
+              focusNode: _searchFocus,
+              onChanged: _setQuery,
+              outlined: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// What is open, above its songs.
@@ -528,7 +636,6 @@ class _ListHeader extends StatelessWidget {
     required this.cover,
     required this.onPlay,
     required this.onEnqueue,
-    this.onBack,
     this.onEditRules,
     this.onMenu,
   });
@@ -538,7 +645,6 @@ class _ListHeader extends StatelessWidget {
   final Widget cover;
   final VoidCallback? onPlay;
   final VoidCallback? onEnqueue;
-  final VoidCallback? onBack;
   final VoidCallback? onEditRules;
 
   /// Called with the place of the button on the screen.
@@ -549,14 +655,11 @@ class _ListHeader extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final onMenu = this.onMenu;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 16, 12),
+      padding: const EdgeInsets.fromLTRB(28, 4, 28, 16),
       child: Row(
         children: [
-          if (onBack != null)
-            IconButton(tooltip: 'Back', onPressed: onBack, icon: const Icon(Icons.arrow_back)),
-          const SizedBox(width: 8),
           cover,
-          const SizedBox(width: 16),
+          const SizedBox(width: 24),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -565,9 +668,14 @@ class _ListHeader extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: text.headlineSmall,
+                  style: text.headlineLarge!.copyWith(fontWeight: FontWeight.w800),
                 ),
-                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
                 const SizedBox(height: 12),
                 Row(
                   spacing: 8,
@@ -609,15 +717,17 @@ class _PlaylistCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return SizedBox.square(
-      dimension: 112,
-      child: ColoredBox(
-        color: colors.secondaryContainer,
+      dimension: 144,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: SviriColors.burgundy,
+          borderRadius: BorderRadius.circular(14),
+        ),
         child: Icon(
-          smart ? Icons.auto_awesome : Icons.queue_music,
-          size: 48,
-          color: colors.onSecondaryContainer,
+          smart ? Icons.auto_awesome_outlined : Icons.queue_music,
+          size: 56,
+          color: SviriColors.peach,
         ),
       ),
     );

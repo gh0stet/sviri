@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 
 import '../library_model.dart';
@@ -14,6 +16,14 @@ import '../settings.dart';
 const _volume = Setting('volume', 100.0);
 const _keepScreenOn = Setting('keepScreenOn', false);
 const _shuffle = Setting('shuffle', false);
+
+/// Goes on with songs from the library when the queue is through.
+const _autoplay = Setting('autoplay', true);
+
+/// What follows a single song that is played from the whole library or from a search.
+enum AfterSong { mix, list }
+
+const _afterSong = Setting('afterSong', AfterSong.mix, AfterSong.values);
 const _repeat = Setting('repeat', rust.PlayerRepeat.off, rust.PlayerRepeat.values);
 
 /// Plays through the Rust player, which owns the queue.
@@ -24,7 +34,8 @@ class DesktopPlayer extends Player {
       ..setKeepScreenOn(keep: keepScreenOn)
       ..setVolume(volume: volume)
       ..setShuffle(shuffle: shuffle)
-      ..setRepeat(repeat: repeat);
+      ..setRepeat(repeat: repeat)
+      ..setAutoplay(on_: autoplay);
     _updates = _player.updates().listen(_onUpdate);
   }
 
@@ -41,6 +52,12 @@ class DesktopPlayer extends Player {
 
   /// Ids of the queue's items in the order they play.
   List<int> queue = const [];
+
+  /// Where the queue comes from, and which of its items are from autoplay.
+  late rust.QueueInfo queueInfo = _player.queueInfo();
+
+  /// Called when a queue was replaced that the user has worked on. [undoPlay] brings it back.
+  VoidCallback? onQueueReplaced;
 
   /// The item of [track] in the queue.
   int? queueItem;
@@ -70,6 +87,7 @@ class DesktopPlayer extends Player {
   String? get title => track?.title ?? _otherSong?.title;
   @override
   String? get artist => track?.artist ?? _otherSong?.artist;
+  String get artistOrFolder => track == null ? artist ?? '' : songBy(track!);
   @override
   String? get cover => track?.cover;
 
@@ -85,10 +103,43 @@ class DesktopPlayer extends Player {
   Duration get position => Duration(milliseconds: _player.position().positionMs);
 
   @override
-  Future<void> playFrom(LibraryModel model, int index) => playIds(model.ids, start: index);
+  Future<void> playFrom(LibraryModel model, int index) async {
+    final row = model.row(index);
+    if (row == null) return;
+    // An album or a playlist is meant as a whole. In the list of all songs only the one that was
+    // clicked is meant.
+    final whole =
+        model.query.isEmpty && (model.opened != null || model.view == LibraryView.playlist);
+    final repeatsQueue = repeat == rust.PlayerRepeat.all;
+    if (!whole && autoplay && !repeatsQueue && afterSong == AfterSong.mix) {
+      return _play(Int64List.fromList([row.id]), 0, row.title, mix: true);
+    }
+    final name = switch (model) {
+      LibraryModel(query: != '') => 'Search',
+      LibraryModel(:final opened?) => opened.title,
+      LibraryModel(view: LibraryView.playlist, :final playlist?) => playlist.name,
+      _ => 'Songs',
+    };
+    return _play(model.ids, index, name);
+  }
 
-  Future<void> playIds(Int64List ids, {int start = 0}) =>
-      _start(() => _player.play(ids: ids, start: start));
+  /// [from] is what the songs are, such as the name of an album.
+  Future<void> playIds(Int64List ids, {String from = ''}) => _play(ids, 0, from);
+
+  /// Plays a song, and then others like it, also if autoplay was off.
+  Future<void> startMix(TrackRow song) {
+    if (!autoplay) setAutoplay(true);
+    if (repeat != rust.PlayerRepeat.off) _setRepeat(rust.PlayerRepeat.off);
+    return _play(Int64List.fromList([song.id]), 0, song.title, mix: true);
+  }
+
+  Future<void> _play(Int64List ids, int start, String source, {bool mix = false}) =>
+      _start(() async {
+        final replaced = await _player.play(ids: ids, start: start, source: source, mix: mix);
+        if (replaced) onQueueReplaced?.call();
+      });
+
+  Future<void> undoPlay() => _player.undoPlay();
 
   /// Plays the songs in the folder of [file], starting with it. They need not be in the library.
   Future<void> openFile(String file) => _start(() => _player.openFile(file: file));
@@ -141,6 +192,47 @@ class DesktopPlayer extends Player {
   }
 
   void removeFromQueue(int item) => _player.removeFromQueue(item: item);
+
+  /// Makes a song that autoplay has picked one of the user's own.
+  void keepInQueue(int item) => _player.keepInQueue(item: item);
+
+  bool get autoplay => _settings.get(_autoplay);
+
+  void setAutoplay(bool on) {
+    _settings.set(_autoplay, on);
+    _player.setAutoplay(on_: on);
+    notifyListeners();
+    // Picks at once, and not only with the next song.
+    if (on) unawaited(setMixFilter(queueInfo.filter));
+  }
+
+  AfterSong get afterSong => _settings.get(_afterSong);
+
+  void setAfterSong(AfterSong value) {
+    _settings.set(_afterSong, value);
+    notifyListeners();
+  }
+
+  Future<void> setMixFilter(rust.MixFilter filter) async {
+    await _player.setMixFilter(filter: filter);
+    if (_disposed) return;
+    queueInfo = _player.queueInfo();
+    notifyListeners();
+  }
+
+  /// The current song's cover in its full size, still encoded. Null if there is none.
+  Future<Uint8List?> picture() {
+    final (item, small) = (queueItem, cover);
+    if (item == null || small == null || small.isEmpty) return Future.value();
+    if (_pictureOf != (item, small)) {
+      _pictureOf = (item, small);
+      _picture = _player.picture(item: item);
+    }
+    return _picture;
+  }
+
+  (int, String)? _pictureOf;
+  Future<Uint8List?> _picture = Future.value();
 
   void moveInQueue(int item, int index) {
     // Shown at once. Waiting for the player would let the row jump back for a moment.
@@ -221,11 +313,11 @@ class DesktopPlayer extends Player {
   }
 
   /// Off, then the whole queue, then one track.
-  void cycleRepeat() {
-    _settings.set(
-      _repeat,
-      rust.PlayerRepeat.values[(repeat.index + 1) % rust.PlayerRepeat.values.length],
-    );
+  void cycleRepeat() =>
+      _setRepeat(rust.PlayerRepeat.values[(repeat.index + 1) % rust.PlayerRepeat.values.length]);
+
+  void _setRepeat(rust.PlayerRepeat value) {
+    _settings.set(_repeat, value);
     _player.setRepeat(repeat: repeat);
     _keepSettings();
     notifyListeners();
@@ -257,8 +349,11 @@ class DesktopPlayer extends Player {
     error = null;
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _errorTimer?.cancel();
     _justSet?.cancel();
     unawaited(_updates.cancel());
@@ -276,6 +371,7 @@ class DesktopPlayer extends Player {
     _takeSettings();
     if (update.queueChanged) {
       queue = _player.queue().inner;
+      queueInfo = _player.queueInfo();
       _queueRows.clear();
     }
     if (update.tracksChanged) {
@@ -295,3 +391,6 @@ class DesktopPlayer extends Player {
     notifyListeners();
   }
 }
+
+/// Songs without tags are easier to tell apart by their folder than by an empty space.
+String songBy(TrackRow track) => track.artist.isEmpty ? track.folder : track.artist;

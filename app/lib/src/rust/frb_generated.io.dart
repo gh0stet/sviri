@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/discover.dart';
 import 'api/firewall.dart';
 import 'api/library.dart';
 import 'api/player.dart';
@@ -140,6 +141,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  Album dco_decode_box_autoadd_album(dynamic raw);
+
+  @protected
   ComputerPlayer dco_decode_box_autoadd_computer_player(dynamic raw);
 
   @protected
@@ -168,6 +172,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SmartRules dco_decode_box_autoadd_smart_rules(dynamic raw);
+
+  @protected
+  SongFolder dco_decode_box_autoadd_song_folder(dynamic raw);
 
   @protected
   SongLyrics dco_decode_box_autoadd_song_lyrics(dynamic raw);
@@ -204,6 +211,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FirewallAccess dco_decode_firewall_access(dynamic raw);
+
+  @protected
+  Found dco_decode_found(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -245,16 +255,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<Recent> dco_decode_list_recent(dynamic raw);
+
+  @protected
   List<RuleGroup> dco_decode_list_rule_group(dynamic raw);
 
   @protected
   List<SmartRule> dco_decode_list_smart_rule(dynamic raw);
 
   @protected
+  List<SongFolder> dco_decode_list_song_folder(dynamic raw);
+
+  @protected
   List<TrackRow> dco_decode_list_track_row(dynamic raw);
 
   @protected
+  MixFilter dco_decode_mix_filter(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  Album? dco_decode_opt_box_autoadd_album(dynamic raw);
 
   @protected
   ComputerPlayer? dco_decode_opt_box_autoadd_computer_player(dynamic raw);
@@ -285,6 +307,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SmartRules? dco_decode_opt_box_autoadd_smart_rules(dynamic raw);
+
+  @protected
+  SongFolder? dco_decode_opt_box_autoadd_song_folder(dynamic raw);
 
   @protected
   SongLyrics? dco_decode_opt_box_autoadd_song_lyrics(dynamic raw);
@@ -338,7 +363,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProblemKind dco_decode_problem_kind(dynamic raw);
 
   @protected
+  QueueInfo dco_decode_queue_info(dynamic raw);
+
+  @protected
   QueueItems dco_decode_queue_items(dynamic raw);
+
+  @protected
+  Recent dco_decode_recent(dynamic raw);
 
   @protected
   Release dco_decode_release(dynamic raw);
@@ -368,7 +399,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SmartSort dco_decode_smart_sort(dynamic raw);
 
   @protected
+  SongFolder dco_decode_song_folder(dynamic raw);
+
+  @protected
   SongLyrics dco_decode_song_lyrics(dynamic raw);
+
+  @protected
+  SongsInFolder dco_decode_songs_in_folder(dynamic raw);
 
   @protected
   SyncProblem dco_decode_sync_problem(dynamic raw);
@@ -510,6 +547,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  Album sse_decode_box_autoadd_album(SseDeserializer deserializer);
+
+  @protected
   ComputerPlayer sse_decode_box_autoadd_computer_player(SseDeserializer deserializer);
 
   @protected
@@ -538,6 +578,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SmartRules sse_decode_box_autoadd_smart_rules(SseDeserializer deserializer);
+
+  @protected
+  SongFolder sse_decode_box_autoadd_song_folder(SseDeserializer deserializer);
 
   @protected
   SongLyrics sse_decode_box_autoadd_song_lyrics(SseDeserializer deserializer);
@@ -574,6 +617,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FirewallAccess sse_decode_firewall_access(SseDeserializer deserializer);
+
+  @protected
+  Found sse_decode_found(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -615,16 +661,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<Recent> sse_decode_list_recent(SseDeserializer deserializer);
+
+  @protected
   List<RuleGroup> sse_decode_list_rule_group(SseDeserializer deserializer);
 
   @protected
   List<SmartRule> sse_decode_list_smart_rule(SseDeserializer deserializer);
 
   @protected
+  List<SongFolder> sse_decode_list_song_folder(SseDeserializer deserializer);
+
+  @protected
   List<TrackRow> sse_decode_list_track_row(SseDeserializer deserializer);
 
   @protected
+  MixFilter sse_decode_mix_filter(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  Album? sse_decode_opt_box_autoadd_album(SseDeserializer deserializer);
 
   @protected
   ComputerPlayer? sse_decode_opt_box_autoadd_computer_player(SseDeserializer deserializer);
@@ -655,6 +713,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SmartRules? sse_decode_opt_box_autoadd_smart_rules(SseDeserializer deserializer);
+
+  @protected
+  SongFolder? sse_decode_opt_box_autoadd_song_folder(SseDeserializer deserializer);
 
   @protected
   SongLyrics? sse_decode_opt_box_autoadd_song_lyrics(SseDeserializer deserializer);
@@ -708,7 +769,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProblemKind sse_decode_problem_kind(SseDeserializer deserializer);
 
   @protected
+  QueueInfo sse_decode_queue_info(SseDeserializer deserializer);
+
+  @protected
   QueueItems sse_decode_queue_items(SseDeserializer deserializer);
+
+  @protected
+  Recent sse_decode_recent(SseDeserializer deserializer);
 
   @protected
   Release sse_decode_release(SseDeserializer deserializer);
@@ -738,7 +805,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SmartSort sse_decode_smart_sort(SseDeserializer deserializer);
 
   @protected
+  SongFolder sse_decode_song_folder(SseDeserializer deserializer);
+
+  @protected
   SongLyrics sse_decode_song_lyrics(SseDeserializer deserializer);
+
+  @protected
+  SongsInFolder sse_decode_songs_in_folder(SseDeserializer deserializer);
 
   @protected
   SyncProblem sse_decode_sync_problem(SseDeserializer deserializer);
@@ -897,6 +970,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_album(Album self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_computer_player(ComputerPlayer self, SseSerializer serializer);
 
   @protected
@@ -925,6 +1001,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_smart_rules(SmartRules self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_song_folder(SongFolder self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_song_lyrics(SongLyrics self, SseSerializer serializer);
@@ -961,6 +1040,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_firewall_access(FirewallAccess self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_found(Found self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -1002,16 +1084,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_prim_u_8_strict(Uint8List self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_recent(List<Recent> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_rule_group(List<RuleGroup> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_smart_rule(List<SmartRule> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_song_folder(List<SongFolder> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_track_row(List<TrackRow> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_mix_filter(MixFilter self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_album(Album? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_computer_player(ComputerPlayer? self, SseSerializer serializer);
@@ -1042,6 +1136,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_smart_rules(SmartRules? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_song_folder(SongFolder? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_song_lyrics(SongLyrics? self, SseSerializer serializer);
@@ -1095,7 +1192,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_problem_kind(ProblemKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_queue_info(QueueInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_queue_items(QueueItems self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_recent(Recent self, SseSerializer serializer);
 
   @protected
   void sse_encode_release(Release self, SseSerializer serializer);
@@ -1125,7 +1228,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_smart_sort(SmartSort self, SseSerializer serializer);
 
   @protected
+  void sse_encode_song_folder(SongFolder self, SseSerializer serializer);
+
+  @protected
   void sse_encode_song_lyrics(SongLyrics self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_songs_in_folder(SongsInFolder self, SseSerializer serializer);
 
   @protected
   void sse_encode_sync_problem(SyncProblem self, SseSerializer serializer);

@@ -30,7 +30,7 @@ class GroupGrid extends StatelessWidget {
       );
     }
     return GridView.builder(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 184,
         // The cover, with room for two lines below it.
@@ -73,9 +73,10 @@ class _GroupTile extends StatelessWidget {
           crossAxisAlignment: round ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           children: [
             LayoutBuilder(
-              builder: (_, constraints) => ClipRRect(
-                borderRadius: BorderRadius.circular(round ? constraints.maxWidth / 2 : 4),
-                child: Cover(path: group.cover, size: constraints.maxWidth),
+              builder: (_, constraints) => Cover(
+                path: group.cover,
+                size: constraints.maxWidth,
+                radius: round ? constraints.maxWidth / 2 : 10,
               ),
             ),
             const SizedBox(height: 6),

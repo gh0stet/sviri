@@ -32,3 +32,11 @@ flutter:
   licenses:
     - licenses/rust.txt
     - licenses/android.txt
+    - licenses/onest.txt
+  assets:
+    - assets/logo.png
+  fonts:
+    # Variable, so this one file has every weight.
+    - family: Onest
+      fonts:
+        - asset: fonts/Onest.ttf

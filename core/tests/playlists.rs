@@ -6,8 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use lofty::config::WriteOptions;
 use lofty::tag::{ItemKey, Tag, TagExt, TagType};
 use music_core::{
-    DateField, DateOp, Error, Library, Match, NumberField, NumberOp, Queue, Repeat, Rule, RuleGroup,
-    SmartRules, SmartSort, SortOrder, TextField, TextOp, TrackStats, counts_as_play,
+    DateField, DateOp, Error, Library, Match, MixFilter, NumberField, NumberOp, Queue, Repeat, Rule,
+    RuleGroup, SmartRules, SmartSort, SortOrder, TextField, TextOp, TrackStats, counts_as_play,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -235,6 +235,9 @@ fn queue_survives_a_restart() {
         current: 3,
         position_ms: 1500,
         repeat: Repeat::All,
+        autoplay: vec![t[1], t[2]],
+        source: "Album".into(),
+        mix: true,
     };
     f.library.save_queue(&queue).unwrap();
     f.library.save_queue_position(1, 700).unwrap();
@@ -261,16 +264,16 @@ fn queue_skips_missing_tracks_in_play_order() {
         shuffle: Some(vec![3, 1, 0, 2]),
         current: 1,
         position_ms: 500,
-        repeat: Repeat::Off,
+        autoplay: vec![t[1], t[0]],
+        ..Default::default()
     };
     f.library.save_queue(&queue).unwrap();
     f.hide("B");
     let expected = Queue {
         tracks: vec![t[0], t[2], t[3]],
         shuffle: Some(vec![2, 0, 1]),
-        current: 0,
-        position_ms: 0,
-        repeat: Repeat::Off,
+        autoplay: vec![t[0]],
+        ..Default::default()
     };
     assert_eq!(f.library.load_queue().unwrap(), Some(expected.clone()));
     // Indexes from the loaded queue are valid from here on.
@@ -379,4 +382,66 @@ fn smart_playlist_stays_up_to_date() {
     f.raw().execute("UPDATE playlists SET rules = '{\"new\":1}' WHERE id = ?1", [p]).unwrap();
     assert_eq!(f.library.playlists().unwrap().len(), 2);
     assert!(matches!(f.library.playlist_tracks(p), Err(Error::UnsupportedRules)));
+}
+
+#[test]
+fn a_mix_prefers_what_fits_and_leaves_out_what_the_user_dislikes() {
+    let (f, _) = Fixture::new(&[]);
+    let folk = [(ItemKey::TrackArtist, "Nina"), (ItemKey::Genre, "Folk; Acoustic")];
+    let metal = [(ItemKey::TrackArtist, "Doom"), (ItemKey::Genre, "Metal")];
+    for i in 0..20 {
+        f.song(&format!("F{i:02}"), &folk);
+        f.song(&format!("M{i:02}"), &metal);
+    }
+    f.scan();
+    let ids = f.library.track_ids(SortOrder::Title).unwrap();
+    let (folk, metal) = ids.split_at(20);
+    f.library.set_rating(&folk[1..3], Some(2)).unwrap();
+    f.library.set_rating(&metal[..2], Some(5)).unwrap();
+    let excluded = [folk[0], folk[3]].into();
+    let mut fitting = 0;
+    for _ in 0..50 {
+        let mix = f.library.mix(&folk[..1], &excluded, MixFilter::All, 5).unwrap();
+        assert_eq!(mix.len(), 5);
+        assert!(mix.iter().all(|id| !folk[..4].contains(id)));
+        fitting += mix.iter().filter(|id| folk.contains(id)).count();
+    }
+    // Two in a row by the same artist are the most, so that some of the others come in between.
+    assert!((150..=220).contains(&fitting), "{fitting} of 250");
+
+    let mix = |filter| f.library.mix(&folk[..1], &excluded, filter, 100).unwrap();
+    let mut similar = mix(MixFilter::Similar);
+    similar.sort();
+    assert_eq!(similar, folk[4..]);
+    let mut favourites = mix(MixFilter::Favourites);
+    favourites.sort();
+    assert_eq!(favourites, metal[..2]);
+    assert_eq!(f.library.mix_topic(folk[0]).unwrap().as_deref(), Some("Folk"));
+}
+
+#[test]
+fn songs_without_tags_are_mixed_by_folder_and_playlist() {
+    let (f, _) = Fixture::new(&["A", "B", "C"]);
+    let other = f.dir.path().join("music/other");
+    fs::create_dir(&other).unwrap();
+    for i in 0..10 {
+        fs::copy(f.file("A"), other.join(format!("X{i}.wav"))).unwrap();
+    }
+    f.scan();
+    let id = |path: PathBuf| f.library.track_at(path.to_str().unwrap()).unwrap().unwrap().id;
+    let (a, b, c, x) = (id(f.file("A")), id(f.file("B")), id(f.file("C")), id(other.join("X3.wav")));
+    let first_two = |f: &Fixture| {
+        let mut counts = std::collections::HashMap::<i64, u32>::new();
+        for _ in 0..100 {
+            let mix = f.library.mix(&[a], &[a].into(), MixFilter::All, 2).unwrap();
+            mix.iter().for_each(|id| *counts.entry(*id).or_default() += 1);
+        }
+        counts
+    };
+    let counts = first_two(&f);
+    assert!(counts[&b] > 80 && counts[&c] > 80, "{counts:?}");
+    f.library.create_playlist("Mine", &[a, x]).unwrap();
+    assert!(first_two(&f)[&x] > 15);
+    assert_eq!(f.library.mix_topic(a).unwrap().as_deref(), Some("music"));
+    assert_eq!(f.library.mix(&[999], &[].into(), MixFilter::All, 2).unwrap(), [0i64; 0]);
 }
