@@ -157,13 +157,25 @@ def test(old, new):
     wait_for("the program folder to go", lambda: not PROGRAM.exists())
 
 
+def download(url, path):
+    for wait in (5, 20, 60, None):
+        try:
+            urllib.request.urlretrieve(url, path)
+            return
+        except OSError as e:  # GitHub is sometimes busy for a moment.
+            if wait is None:
+                raise
+            print(f"{url}: {e}, trying again", flush=True)
+            time.sleep(wait)
+
+
 def main():
     new, *olds = sys.argv[1:]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         for old in olds:
             if old.startswith("https://"):
                 path = Path(folder) / old.rsplit("/", 1)[1]
-                urllib.request.urlretrieve(old, path)
+                download(old, path)
                 old = path
             test(Path(old).resolve(), Path(new).resolve())
 
