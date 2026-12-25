@@ -23,10 +23,12 @@ pub fn restore(library: &Library, player: &Player, autoplay: &Autoplay) -> Resul
     };
     let shuffle = queue.shuffle.map(|order| order.into_iter().map(|index| index as usize).collect());
     let position = std::time::Duration::from_millis(queue.position_ms.max(0) as u64);
-    let items = player.restore(paths(&queue.tracks)?, shuffle, queue.current as usize, position)?;
-    player.add_autoplay(paths(&queue.autoplay)?)?;
-    autoplay.started(Source { name: queue.source, mix: queue.mix }, &items);
-    Ok(())
+    let (tracks, picked) = (paths(&queue.tracks)?, paths(&queue.autoplay)?);
+    autoplay.start(player, Source { name: queue.source, mix: queue.mix }, || {
+        let items = player.restore(tracks, shuffle, queue.current as usize, position)?;
+        player.add_autoplay(picked)?;
+        Ok(items)
+    })
 }
 
 #[derive(Default)]

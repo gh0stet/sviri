@@ -136,10 +136,21 @@ class DesktopPlayer extends Player {
   Future<void> _play(Int64List ids, int start, String source, {bool mix = false}) =>
       _start(() async {
         final replaced = await _player.play(ids: ids, start: start, source: source, mix: mix);
+        _readInfo();
         if (replaced) onQueueReplaced?.call();
       });
 
-  Future<void> undoPlay() => _player.undoPlay();
+  Future<void> undoPlay() async {
+    await _player.undoPlay();
+    _readInfo();
+  }
+
+  /// The new songs can be announced before it is known what they are.
+  void _readInfo() {
+    if (_disposed) return;
+    queueInfo = _player.queueInfo();
+    notifyListeners();
+  }
 
   /// Plays the songs in the folder of [file], starting with it. They need not be in the library.
   Future<void> openFile(String file) => _start(() => _player.openFile(file: file));
@@ -215,9 +226,7 @@ class DesktopPlayer extends Player {
 
   Future<void> setMixFilter(rust.MixFilter filter) async {
     await _player.setMixFilter(filter: filter);
-    if (_disposed) return;
-    queueInfo = _player.queueInfo();
-    notifyListeners();
+    _readInfo();
   }
 
   /// The current song's cover in its full size, still encoded. Null if there is none.
