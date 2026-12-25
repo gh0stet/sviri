@@ -11,6 +11,7 @@ import '../settings.dart';
 
 /// The runner reads this one from the file too, before Dart has started.
 const _volume = Setting('volume', 100.0);
+const _keepScreenOn = Setting('keepScreenOn', false);
 const _shuffle = Setting('shuffle', false);
 const _repeat = Setting('repeat', rust.PlayerRepeat.off, rust.PlayerRepeat.values);
 
@@ -19,6 +20,7 @@ class DesktopPlayer extends Player {
   DesktopPlayer(this._player, this._settings) {
     _player
       ..setLevelling(levelling: levelling)
+      ..setKeepScreenOn(keep: keepScreenOn)
       ..setVolume(volume: volume)
       ..setShuffle(shuffle: shuffle)
       ..setRepeat(repeat: repeat);
@@ -181,6 +183,18 @@ class DesktopPlayer extends Player {
   void setLevelling(rust.Levelling value) {
     _settings.set(levellingSetting, value);
     _player.setLevelling(levelling: value);
+    notifyListeners();
+  }
+
+  /// Whether this is a laptop that sleeps on battery while music plays, unless its screen stays on.
+  late final bool needsScreen = _player.needsScreen;
+
+  /// While music plays on battery.
+  bool get keepScreenOn => _settings.get(_keepScreenOn);
+
+  void setKeepScreenOn(bool value) {
+    _settings.set(_keepScreenOn, value);
+    _player.setKeepScreenOn(keep: value);
     notifyListeners();
   }
 

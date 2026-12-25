@@ -15,7 +15,7 @@ use crate::frb_generated::StreamSink;
 use crate::media_keys::MediaKeys;
 use crate::open_file::{self, OtherSongs, file_name};
 use crate::session::{self, Session};
-use crate::stay_awake::StayAwake;
+use crate::stay_awake::{self, StayAwake};
 
 /// How often the player's state is looked at when there are no events.
 const TICK: Duration = Duration::from_millis(500);
@@ -81,6 +81,7 @@ pub struct DesktopPlayer {
     library: Arc<Library>,
     events: Mutex<Option<Receiver<Event>>>,
     tags_edited: Arc<AtomicBool>,
+    keep_screen_on: Arc<AtomicBool>,
     opened_with_file: bool,
 }
 
@@ -106,6 +107,7 @@ impl DesktopPlayer {
             library: library.library.clone(),
             events: Mutex::new(Some(events)),
             tags_edited: Arc::default(),
+            keep_screen_on: Arc::default(),
             opened_with_file,
         })
     }
@@ -124,6 +126,7 @@ impl DesktopPlayer {
         let _ = updates.add(update(&self.library, &mut other_songs, self.player.status(), None));
         let library = self.library.clone();
         let tags_edited = self.tags_edited.clone();
+        let keep_screen_on = self.keep_screen_on.clone();
         // Weak, because the loop below ends when the player is dropped.
         let player = Arc::downgrade(&self.player);
         // Not on the bridge's own threads: there are only a few, and this one never finishes.
@@ -139,7 +142,7 @@ impl DesktopPlayer {
                 };
                 let Some(player) = player.upgrade() else { return };
                 let status = player.status();
-                awake.set(status.state == State::Playing);
+                awake.set(status.state == State::Playing, keep_screen_on.load(Ordering::Relaxed));
                 let counted = match &event {
                     Some(event) => session.on_event(&library, &status, event),
                     None => session.on_quiet(&library, &player, &status),
@@ -316,6 +319,19 @@ impl DesktopPlayer {
             Levelling::Album => GainMode::Album,
         };
         self.player.set_replay_gain(ReplayGain { mode, ..Default::default() });
+    }
+
+    /// Whether this is a laptop that goes to sleep on battery while music plays, unless its screen
+    /// stays on.
+    #[frb(sync, getter)]
+    pub fn needs_screen(&self) -> bool {
+        stay_awake::needs_screen()
+    }
+
+    /// Keeps the screen on while music plays on battery.
+    #[frb(sync)]
+    pub fn set_keep_screen_on(&self, keep: bool) {
+        self.keep_screen_on.store(keep, Ordering::Relaxed);
     }
 
     #[frb(sync)]

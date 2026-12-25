@@ -30,6 +30,10 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   /// Moves an item so that it ends up at `index`.
   void moveInQueue({required PlatformInt64 item, required int index});
 
+  /// Whether this is a laptop that goes to sleep on battery while music plays, unless its screen
+  /// stays on.
+  bool get needsScreen;
+
   void next();
 
   /// Starts with the queue of the last session, stopped where it was. If the app was started to
@@ -79,6 +83,9 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   void removeFromQueue({required PlatformInt64 item});
 
   void seek({required PlatformInt64 positionMs});
+
+  /// Keeps the screen on while music plays on battery.
+  void setKeepScreenOn({required bool keep});
 
   void setLevelling({required Levelling levelling});
 

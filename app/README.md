@@ -29,7 +29,7 @@ On Windows, `libmpv-2.dll` must be next to `music_app.exe`. The "App" workflow o
 
 Explorer starts `music_app.exe` with the path of a song, for the formats that `installer/music.iss` registers. `windows/runner/single_copy.cpp` hands the path to the copy that is already open. If there is none, the runner starts the player in `rust/src/open_file.rs` before Flutter, so that the song plays while the window is still being built, and `DesktopPlayer.open` takes that player over. The queue is then the folder of the song. Songs outside the library are not added to it, not saved with the queue, and have no ratings or play counts.
 
-While music plays, `player/src/awake.rs` asks Windows not to go to sleep on its own. `powercfg /requests` shows that. Windows ignores it when the user closes the lid or chooses Sleep, and laptops with Modern Standby on battery end it five minutes after their sleep timeout.
+While music plays, `player/src/awake.rs` asks Windows not to go to sleep on its own. `powercfg /requests` shows that. Windows ignores it when the user closes the lid or chooses Sleep, and laptops with Modern Standby on battery end it five minutes after their sleep timeout. Only on those, the settings offer to keep the screen on while music plays on battery, which Windows does not end.
 
 `desktop_sync.dart` runs the server for phones and `phones_dialog.dart` is its screen. The server is off until the user turns it on, and then starts with the app.
 

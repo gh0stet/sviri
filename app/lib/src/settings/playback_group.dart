@@ -5,9 +5,12 @@ import '../rust/api/player.dart' show Levelling;
 import 'settings_page.dart';
 
 class PlaybackGroup extends StatelessWidget {
-  const PlaybackGroup({super.key, required this.player});
+  const PlaybackGroup({super.key, required this.player, this.more = const []});
 
   final Player player;
+
+  /// What only some devices have.
+  final List<Widget> more;
 
   @override
   Widget build(BuildContext context) => SettingsGroup(
@@ -29,6 +32,7 @@ class PlaybackGroup extends StatelessWidget {
           onChanged: player.setLevelling,
         ),
       ),
+      ...more,
     ],
   );
 }

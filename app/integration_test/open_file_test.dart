@@ -9,6 +9,8 @@ import 'package:music_app/src/desktop/desktop_page.dart';
 import 'package:music_app/src/desktop/desktop_player.dart';
 import 'package:music_app/src/desktop/queue_panel.dart';
 import 'package:music_app/src/rust/frb_generated.dart';
+import 'package:music_app/src/settings/desktop_settings.dart';
+import 'package:music_app/src/settings/settings_page.dart';
 
 import 'support.dart';
 
@@ -52,6 +54,19 @@ void main() {
     final page = tester.widget<DesktopPage>(find.byType(DesktopPage));
     await player.playFrom(page.model, 0);
     await waitFor(tester, 'the library', () => player.title == 'Alpha' && player.playing);
+
+    // Only shown on laptops that need it, which a test computer is not.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsPage(groups: [KeepScreenOnTile(player: player)]),
+      ),
+    );
+    expect(player.keepScreenOn, isFalse);
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(player.keepScreenOn, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    await tester.pumpWidget(MusicApp(home: page));
 
     // While the app is open. The queue is saved a moment after it has changed.
     await tester.pump(const Duration(seconds: 2));

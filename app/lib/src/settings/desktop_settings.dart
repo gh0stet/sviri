@@ -27,7 +27,10 @@ List<Widget> desktopSettings({
   Tray? tray,
 }) => [
   FoldersGroup(model: model),
-  PlaybackGroup(player: player),
+  PlaybackGroup(
+    player: player,
+    more: [if (player.needsScreen) KeepScreenOnTile(player: player)],
+  ),
   if (tray != null) WindowGroup(tray: tray),
   SharingGroup(sync: sync),
   AppearanceGroup(settings: settings),
@@ -40,6 +43,27 @@ List<Widget> desktopSettings({
         'There are no accounts and no statistics.',
   ),
 ];
+
+class KeepScreenOnTile extends StatelessWidget {
+  const KeepScreenOnTile({super.key, required this.player});
+
+  final DesktopPlayer player;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: player,
+    builder: (context, _) => SwitchListTile(
+      title: const Text('Keep the screen on while playing on battery'),
+      subtitle: const Text(
+        'Without this, Windows puts this laptop to sleep a few minutes after its usual time, even '
+        'while music plays. It uses more battery. To let the screen turn off instead, set sleep '
+        'on battery to "Never" in the Windows settings.',
+      ),
+      value: player.keepScreenOn,
+      onChanged: player.setKeepScreenOn,
+    ),
+  );
+}
 
 Future<void> _openFolder(String path) => Process.start(
   switch (Platform.operatingSystem) {

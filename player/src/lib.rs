@@ -18,7 +18,7 @@ mod overlay;
 mod queue;
 
 #[cfg(windows)]
-pub use awake::Awake;
+pub use awake::{Awake, on_battery, sleeps_despite_requests};
 pub use engine::{Config, Device, Event, Output, Player, State, Status};
 pub use error::{Error, Result};
 pub use gain::{GainMode, ReplayGain};
