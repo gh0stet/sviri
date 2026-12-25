@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show AnyhowException, Int64List;
 
 import 'platform.dart';
+import 'rust/api/discover.dart';
 import 'rust/api/library.dart';
 import 'rust/api/playlists.dart';
 
@@ -19,7 +20,7 @@ String describeError(Object error) => switch (error) {
 };
 
 /// What the library is shown as when nothing is searched for.
-enum LibraryView { songs, albums, artists, playlist }
+enum LibraryView { songs, albums, artists, playlist, folder }
 
 /// An album or an artist, with its songs in order.
 class TrackGroup {
@@ -86,6 +87,12 @@ class LibraryModel extends ChangeNotifier {
 
   /// The playlist on screen when [view] says so.
   Playlist? playlist;
+
+  /// The folder on screen when [view] says so, as `SongFolder.path`. Desktop only.
+  String folder = '';
+
+  /// The folders right inside [folder].
+  List<SongFolder> subfolders = const [];
 
   /// For a playlist filled by hand, the id of each place in it, parallel to [ids]. Null for every
   /// other list.
@@ -178,9 +185,11 @@ class LibraryModel extends ChangeNotifier {
   }
 
   /// Leaves an open album, artist or playlist, and any search.
-  void show(LibraryView view, {TrackOrder? order, Playlist? playlist}) {
+  void show(LibraryView view, {TrackOrder? order, Playlist? playlist, String folder = ''}) {
     this.view = view;
     this.playlist = playlist;
+    this.folder = folder;
+    subfolders = const [];
     if (playlist != null) _library = _realLibrary; // Test tracks have no playlists.
     _drawn = null;
     _order = order ?? _order;
@@ -205,7 +214,7 @@ class LibraryModel extends ChangeNotifier {
   }
 
   Future<List<TrackGroup>> _groups(LibraryView view) async => switch (view) {
-    LibraryView.songs || LibraryView.playlist => const [],
+    LibraryView.songs || LibraryView.playlist || LibraryView.folder => const [],
     LibraryView.albums => [for (final a in await _library.albums()) TrackGroup.album(a)],
     LibraryView.artists => [for (final a in await _library.artists()) TrackGroup.artist(a)],
   };
@@ -513,10 +522,14 @@ class LibraryModel extends ChangeNotifier {
     };
     Int64List? items;
     Int64List ids;
+    var subfolders = const <SongFolder>[];
     if (_query.trim().isNotEmpty) {
       ids = await _library.search(text: _query);
     } else if (view == LibraryView.playlist) {
       (ids, items) = await _playlistRows();
+    } else if (view == LibraryView.folder) {
+      final inside = await _library.songsInFolder(onComputer: false, path: folder);
+      (ids, subfolders) = (inside.trackIds, inside.folders);
     } else {
       ids = opened?.ids ?? await _library.trackIds(order: _order);
     }
@@ -545,6 +558,7 @@ class LibraryModel extends ChangeNotifier {
     if (reload != _reloads) return;
     this.groups = groups;
     this.opened = opened;
+    this.subfolders = subfolders;
     _ids = ids;
     _items = items;
     _pages.clear();
