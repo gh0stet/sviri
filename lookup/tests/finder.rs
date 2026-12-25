@@ -252,7 +252,7 @@ fn doubtful_finds_are_marked() {
         "Signal - Kletva (Live).mp3",
         "Azis - Hop.mp3",
     ]);
-    let names = ["year).mp3", "/Kletva.mp3", "(Live).mp3", "Hop.mp3"];
+    let names = ["year).mp3", "Kletva.mp3", "(Live).mp3", "Hop.mp3"];
     let ids @ [subtitle, no_artist, live, other] = names.map(|name| f.track(name));
     for id in ids {
         f.look_up(id);
