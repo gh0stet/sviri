@@ -75,7 +75,7 @@ void main() {
       MusicApp(
         home: HomePage(
           model: model,
-          player: PhonePlayer(AndroidPlayer(library, settings), sync, link),
+          player: PhonePlayer(AndroidPlayer(library, settings), sync, link, settings),
           link: link,
           settings: settings,
         ),

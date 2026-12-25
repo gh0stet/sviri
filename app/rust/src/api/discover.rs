@@ -30,6 +30,12 @@ pub struct Recent {
     pub folder: Option<SongFolder>,
 }
 
+pub struct RecentSong {
+    pub track: i64,
+    /// Milliseconds since 1970.
+    pub played_at: i64,
+}
+
 pub struct Found {
     pub track_ids: Vec<i64>,
     pub albums: Vec<Album>,
@@ -65,6 +71,12 @@ impl MusicLibrary {
             music_core::Recent::Folder(f) => Recent { album: None, folder: Some(folder(f)) },
         });
         Ok(recent.collect())
+    }
+
+    /// Songs that were played last, newest first.
+    pub fn recent_songs(&self, limit: u32) -> Result<Vec<RecentSong>> {
+        let songs = self.library.recent_songs(limit as usize)?;
+        Ok(songs.into_iter().map(|(track, played_at)| RecentSong { track, played_at }).collect())
     }
 
     /// Searches songs, albums, artists, folders and playlists.

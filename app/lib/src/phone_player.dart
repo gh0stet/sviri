@@ -7,11 +7,14 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'android_player.dart';
 import 'library_model.dart';
 import 'phone_link.dart';
+import 'phone/recents.dart';
 import 'player.dart';
 import 'rust/api/player.dart' show Levelling, MixFilter, PlayerRepeat;
 import 'rust/api/library.dart' show TrackPlace, TrackRow;
+import 'rust/api/playlists.dart' show Playlist;
 import 'rust/api/sync.dart';
 import 'rust/api/tags.dart';
+import 'settings.dart';
 
 /// Why the music of the computer cannot go on here: this phone does not have the song.
 class OnlyThere {
@@ -32,7 +35,8 @@ class OnlyThere {
 /// What the phone app shows and controls: the player on the computer while the phone is its
 /// remote, and the phone's own player otherwise.
 class PhonePlayer extends Player {
-  PhonePlayer(this.here, this._sync, this._link) {
+  PhonePlayer(this.here, this._sync, this._link, Settings settings)
+    : playlistPlays = PlaylistPlays(settings) {
     here.addListener(_onHere);
     _link.addListener(_checkAwaited);
     _updates = _sync.computerUpdates().listen(_onComputer);
@@ -153,7 +157,24 @@ class PhonePlayer extends Player {
     return now > duration ? duration : now;
   }
 
+  final PlaylistPlays playlistPlays;
+
+  /// The playlist that was last played from here, with its name, and the song of it that was noticed.
+  ({int id, String name, int? song})? _playlist;
+
+  /// Remembers for each song that it came from the playlist, so that one that plays for hours stays
+  /// ahead of its own songs.
+  void _notePlaylist() {
+    final playlist = _playlist;
+    if (playlist == null || trackId == null || trackId == playlist.song) return;
+    // Something else was started, maybe on the computer.
+    if (source != playlist.name) return;
+    _playlist = (id: playlist.id, name: playlist.name, song: trackId);
+    playlistPlays.played(playlist.id);
+  }
+
   void _onHere() {
+    _notePlaylist();
     _sync.setPlayingHere(playing: here.playing);
     notifyListeners();
   }
@@ -166,6 +187,7 @@ class PhonePlayer extends Player {
       ..start();
     // The first state can still have a notice from before this screen was there.
     if (last != null && next.noticeNumber != last.noticeNumber) _tell(next.notice);
+    _notePlaylist();
     notifyListeners();
   }
 
@@ -189,6 +211,7 @@ class PhonePlayer extends Player {
       _sync.pickComputer(computer: false);
       return here.playFrom(model, index);
     }
+    _from(model.playlist);
     await _play(model.ids, index, model.playlist?.name ?? 'Library');
   });
 
@@ -218,24 +241,36 @@ class PhonePlayer extends Player {
 
   /// Plays [ids] from [index] on. [source] is where they are from, such as the name of an album.
   /// With [all], a first song that is out of reach is skipped.
-  Future<void> playSongs(Int64List ids, int index, {required String source, bool all = false}) =>
-      _attempt(() async {
-        if (all && !playsOnComputer && await _someHere(ids)) {
-          return here.playSongs(ids, index, source: source);
-        }
-        await _play(ids, index, source);
-      });
+  Future<void> playSongs(
+    Int64List ids,
+    int index, {
+    required String source,
+    bool all = false,
+    Playlist? playlist,
+  }) => _attempt(() async {
+    _from(playlist);
+    if (all && !playsOnComputer && await _someHere(ids)) {
+      return here.playSongs(ids, index, source: source);
+    }
+    await _play(ids, index, source);
+  });
+
+  void _from(Playlist? playlist) =>
+      _playlist = playlist == null ? null : (id: playlist.id, name: playlist.name, song: null);
 
   /// Plays all of [ids] in random order.
-  Future<void> shuffleSongs(Int64List ids, {required String source}) => _attempt(() async {
-    if (!playsOnComputer && await _someHere(ids)) {
-      return here.playSongs(ids, Random().nextInt(ids.length), source: source, shuffled: true);
-    }
-    await _play(Int64List.fromList([...ids.inner]..shuffle()), 0, source);
-  });
+  Future<void> shuffleSongs(Int64List ids, {required String source, Playlist? playlist}) =>
+      _attempt(() async {
+        _from(playlist);
+        if (!playsOnComputer && await _someHere(ids)) {
+          return here.playSongs(ids, Random().nextInt(ids.length), source: source, shuffled: true);
+        }
+        await _play(Int64List.fromList([...ids.inner]..shuffle()), 0, source);
+      });
 
   /// Plays a song, and then others like it.
   Future<void> startMix(TrackRow song) => _attempt(() async {
+    _from(null);
     if (playsOnComputer) {
       final ids = Int64List.fromList([song.id]);
       return _startOnComputer(ids, 0, source: song.title, mix: true);

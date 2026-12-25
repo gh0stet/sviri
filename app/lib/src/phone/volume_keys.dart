@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../computer_controls.dart';
+import '../motion.dart';
 import '../phone_player.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -40,7 +41,9 @@ class _VolumeKeysState extends State<VolumeKeys> {
   @override
   void dispose() {
     Platform.channel.setMethodCallHandler(null);
-    _hide();
+    _timer?.cancel();
+    _remove();
+    _shown.dispose();
     super.dispose();
   }
 
@@ -59,6 +62,7 @@ class _VolumeKeysState extends State<VolumeKeys> {
       // On top of every page.
       Overlay.of(context, rootOverlay: true).insert(_bar!);
     }
+    _shown.value = true;
     _timer?.cancel();
     _timer = Timer(_shownFor, _hide);
   }
@@ -66,10 +70,17 @@ class _VolumeKeysState extends State<VolumeKeys> {
   void _hide() {
     _wanted = null;
     _timer?.cancel();
+    _shown.value = false;
+  }
+
+  /// After it has faded out.
+  void _remove() {
     _bar?.remove();
     _bar?.dispose();
     _bar = null;
   }
+
+  final _shown = ValueNotifier(false);
 
   @override
   Widget build(BuildContext context) => widget.child;
@@ -86,7 +97,23 @@ class _VolumeKeysState extends State<VolumeKeys> {
       },
       onPointerUp: (_) => _show(),
       onPointerCancel: (_) => _show(),
-      child: ListenableBuilder(listenable: widget.player, builder: (context, _) => _content()),
+      child: ValueListenableBuilder(
+        valueListenable: _shown,
+        child: ListenableBuilder(listenable: widget.player, builder: (context, _) => _content()),
+        builder: (context, shown, child) => TweenAnimationBuilder(
+          tween: Tween(begin: 0.0, end: shown ? 1.0 : 0.0),
+          duration: Motion.medium,
+          curve: Motion.standard,
+          onEnd: () {
+            if (!_shown.value) _remove();
+          },
+          builder: (_, part, child) => Opacity(
+            opacity: part,
+            child: Transform.translate(offset: Offset(0, -24 * (1 - part)), child: child),
+          ),
+          child: child,
+        ),
+      ),
     ),
   );
 

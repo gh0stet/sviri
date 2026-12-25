@@ -78,6 +78,15 @@ class AndroidPlayer extends Player {
   /// Of all music on this phone, 0 to 100.
   double volume = 0;
 
+  /// What this phone can be heard from now.
+  List<PhoneOutput> outputs = const [];
+  PhoneOutput? get output => outputs.where((output) => output.used).firstOrNull;
+
+  Future<void> useOutput(PhoneOutput output) => _commands.invokeMethod('useOutput', output.id);
+
+  /// Android does not say when the user picks another one outside of this app.
+  Future<void> refreshOutputs() => _commands.invokeMethod('refreshOutputs');
+
   @override
   Duration get position {
     final now = _advancing ? _position + _sinceEvent.elapsed : _position;
@@ -326,6 +335,7 @@ class AndroidPlayer extends Player {
     cover = map['cover'] as String?;
     error = map['error'] as String?;
     duration = Duration(milliseconds: map['durationMs']! as int);
+    if (duration == Duration.zero && trackId != null) duration = _durationOf(trackId!);
     _position = Duration(milliseconds: map['positionMs']! as int);
     _sinceEvent
       ..reset()
@@ -334,10 +344,21 @@ class AndroidPlayer extends Player {
     source = map['source'] as String? ?? '';
     repeat = PlayerRepeat.values.asNameMap()[map['repeat']] ?? repeat;
     volume = map['volume'] as double? ?? volume;
+    if (map['outputs'] case final List<Object?> list) {
+      outputs = [
+        for (final output in list.cast<Map<Object?, Object?>>())
+          PhoneOutput(
+            id: output['id']! as int,
+            kind: PhoneOutputKind.values.byName(output['kind']! as String),
+            name: output['name'] as String?,
+            used: output['used']! as bool,
+          ),
+      ];
+    }
     if (map['queue'] case final int version when version != _queueVersion) {
       final first = _queueVersion == null;
       _queueVersion = version;
-      if (first) unawaited(_readQueue());
+      if (first) unawaited(title == null ? _restoreQueue() : _readQueue());
     }
     if (map['lock'] case final Map<Object?, Object?> lock) {
       lockReport = LockReport(
@@ -361,6 +382,47 @@ class AndroidPlayer extends Player {
     notifyListeners();
   }
 
+  /// Android does not know it before it opens the song.
+  Duration _durationOf(int track) {
+    if (track != _measured.$1) {
+      final row = library.rows(ids: Int64List.fromList([track])).firstOrNull;
+      _measured = (track, Duration(milliseconds: row?.durationMs ?? 0));
+    }
+    return _measured.$2;
+  }
+
+  (int?, Duration) _measured = (null, Duration.zero);
+
+  /// Shows what played when the app was closed, ready to go on.
+  Future<void> _restoreQueue() async {
+    final last = await _commands.invokeMapMethod<String, Object?>('lastQueue');
+    if (last == null || queueIds.isNotEmpty) return;
+    final ids = Int64List.fromList(last['ids']! as List<int>);
+    final index = last['index']! as int;
+    final here = (await library.playableOffline(ids: ids)).inner;
+    // Without the song that played, the rest would start somewhere the user has never been.
+    if (index >= ids.length || !here.contains(ids.inner[index]) || queueIds.isNotEmpty) return;
+    final known = here.toSet();
+    final items = await library.queueItems(ids: Int64List.fromList(here));
+    if (queueIds.isNotEmpty) return;
+    final unshuffled = (last['unshuffled'] as List<int>?)?.where(known.contains).toList();
+    source = last['source']! as String;
+    await _commands.invokeMethod<void>('setQueue', {
+      ..._fields(items),
+      'levelling': levelling.name,
+      'index': ids.inner.take(index).where(known.contains).length,
+      'source': source,
+      'positionMs': last['positionMs'],
+      'playing': false,
+      'ready': false,
+      'unshuffled': unshuffled == null ? null : Int64List.fromList(unshuffled).inner,
+    });
+    queueIds = items.ids.inner;
+    _unshuffled = unshuffled;
+    shuffle = unshuffled != null;
+    notifyListeners();
+  }
+
   /// Moves plays that the native side has counted to the library.
   Future<void> _record(List<int> plays) async {
     if (_recording) return;
@@ -381,6 +443,30 @@ class AndroidPlayer extends Player {
     trackChanges++;
     notifyListeners();
   }
+}
+
+enum PhoneOutputKind { speaker, bluetooth, wired, usb, hdmi }
+
+/// A speaker or headphones, of this phone or connected to it.
+class PhoneOutput {
+  const PhoneOutput({required this.id, required this.kind, required this.name, required this.used});
+
+  final int id;
+  final PhoneOutputKind kind;
+
+  /// What it calls itself. Null for what is built in or plugged in.
+  final String? name;
+
+  /// The music of this phone comes from it.
+  final bool used;
+
+  String get title => switch (kind) {
+    PhoneOutputKind.speaker => 'Phone speaker',
+    PhoneOutputKind.bluetooth => name ?? 'Bluetooth',
+    PhoneOutputKind.wired => 'Headphones',
+    PhoneOutputKind.usb => name ?? 'USB',
+    PhoneOutputKind.hdmi => 'HDMI',
+  };
 }
 
 class LockReport {

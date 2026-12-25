@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cover.dart';
 import '../feedback.dart';
+import '../motion.dart';
 import '../rust/api/discover.dart';
 import '../rust/api/library.dart';
+import '../rust/api/playlists.dart';
 import 'cards.dart';
 import 'parts.dart';
 import 'phone_app.dart';
@@ -78,7 +80,7 @@ abstract class LibraryPageState<W extends StatefulWidget, D> extends State<W> {
     child: SafeArea(
       bottom: false,
       child: switch (data) {
-        final D data? => page(context, data),
+        final D data? => FadeIn(child: page(context, data)),
         _ => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -94,10 +96,19 @@ abstract class LibraryPageState<W extends StatefulWidget, D> extends State<W> {
 
 /// The buttons to play [ids] and to download what is only on the computer.
 class SongsButtons extends StatelessWidget {
-  const SongsButtons({super.key, required this.ids, required this.source, required this.elsewhere});
+  const SongsButtons({
+    super.key,
+    required this.ids,
+    required this.source,
+    required this.elsewhere,
+    this.playlist,
+  });
 
   final Int64List ids;
   final String source;
+
+  /// The one that the songs are from.
+  final Playlist? playlist;
 
   /// Some of them are only on the computer.
   final bool elsewhere;
@@ -106,8 +117,12 @@ class SongsButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = PhoneApp.of(context);
     return PlayButtons(
-      onPlay: ids.isEmpty ? null : () => app.player.playSongs(ids, 0, source: source, all: true),
-      onShuffle: ids.isEmpty ? null : () => app.player.shuffleSongs(ids, source: source),
+      onPlay: ids.isEmpty
+          ? null
+          : () => app.player.playSongs(ids, 0, source: source, all: true, playlist: playlist),
+      onShuffle: ids.isEmpty
+          ? null
+          : () => app.player.shuffleSongs(ids, source: source, playlist: playlist),
       onDownload: elsewhere ? () => app.download(ids) : null,
     );
   }

@@ -1,3 +1,5 @@
+import '../motion.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'phone_app.dart';
@@ -228,10 +230,14 @@ class Choices<T> extends StatelessWidget {
             child: Semantics(
               selected: key == value,
               button: true,
-              child: Material(
+              child: ColorFade(
                 color: key == value ? context.chosen : context.choice,
-                borderRadius: BorderRadius.circular(12),
-                clipBehavior: Clip.antiAlias,
+                builder: (_, color, child) => Material(
+                  color: color,
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: child,
+                ),
                 child: InkWell(
                   onTap: () => onChanged(key),
                   child: Padding(
@@ -274,23 +280,25 @@ class LargeButton extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-    onPressed: onPressed,
-    style: FilledButton.styleFrom(
-      minimumSize: Size(48, height),
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      backgroundColor: quiet ? context.quietButton : null,
-      foregroundColor: quiet ? context.colors.primary : null,
-      textStyle: const TextStyle(fontFamily: 'Onest', fontSize: 16, fontWeight: FontWeight.w600),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      spacing: 9,
-      children: [
-        if (icon != null) Icon(icon, size: 21),
-        Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-      ],
+  Widget build(BuildContext context) => PressScale(
+    child: FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        minimumSize: Size(48, height),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        backgroundColor: quiet ? context.quietButton : null,
+        foregroundColor: quiet ? context.colors.primary : null,
+        textStyle: const TextStyle(fontFamily: 'Onest', fontSize: 16, fontWeight: FontWeight.w600),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 9,
+        children: [
+          if (icon != null) Icon(icon, size: 21),
+          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ],
+      ),
     ),
   );
 }

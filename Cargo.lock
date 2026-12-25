@@ -1216,6 +1216,7 @@ dependencies = [
  "anyhow",
  "flutter_rust_bridge",
  "jni",
+ "log",
  "music_core",
  "music_firewall",
  "music_player",

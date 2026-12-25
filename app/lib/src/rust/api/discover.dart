@@ -66,6 +66,26 @@ class Recent {
           folder == other.folder;
 }
 
+class RecentSong {
+  final PlatformInt64 track;
+
+  /// Milliseconds since 1970.
+  final PlatformInt64 playedAt;
+
+  const RecentSong({required this.track, required this.playedAt});
+
+  @override
+  int get hashCode => track.hashCode ^ playedAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecentSong &&
+          runtimeType == other.runtimeType &&
+          track == other.track &&
+          playedAt == other.playedAt;
+}
+
 /// A folder with songs in it, at any depth.
 class SongFolder {
   /// On the paired computer, and not on this device.

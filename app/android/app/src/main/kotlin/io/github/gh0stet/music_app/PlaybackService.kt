@@ -24,8 +24,8 @@ import androidx.media3.session.MediaSessionService
 import org.json.JSONObject
 
 /**
- * Owns the player and the queue, so music keeps going when the app is swiped away or the screen is
- * off. Media3 adds the notification, the lock-screen controls and the headset buttons. While the
+ * Owns the player and the queue, so music keeps going in the background and when the screen is off.
+ * It stops when the app is swiped away. Media3 adds the notification, the lock-screen controls and the headset buttons. While the
  * phone is the remote control of the computer, those are for the computer's player.
  */
 @OptIn(UnstableApi::class)
@@ -38,11 +38,14 @@ class PlaybackService : MediaSessionService() {
         private set
     lateinit var levelling: Levelling
         private set
+    lateinit var outputs: Outputs
+        private set
     private lateinit var session: MediaSession
     private lateinit var lockTest: LockTest
     private lateinit var remote: RemotePlayer
     private lateinit var stayAwake: StayAwake
     private val main = Handler(Looper.getMainLooper())
+    val lastQueue by lazy { LastQueue(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -78,6 +81,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         plays = Plays(this, player, ::publish)
         lockTest = LockTest(this, player, ::publish)
+        outputs = Outputs(this, player, onPick = { levelling.scale = 1f }, onChange = ::publish)
         instance = this
         remote = RemotePlayer(Looper.getMainLooper())
         stayAwake = StayAwake(this)
@@ -94,10 +98,10 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    /** Gives the lock screen, the notification and the keys to the player that the app shows. */
     /** Whether the controls on this phone are for the computer now. */
     val controlsComputer get() = session.player === remote
 
+    /** Gives the lock screen, the notification and the keys to the player that the app shows. */
     private fun onRemote(state: RemoteState) {
         stayAwake.set(state.awake)
         if (state.active) {
@@ -118,12 +122,23 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
+    /**
+     * The user swiped the app away. What the computer plays goes on there, but the controls for it go
+     * away as well.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        player.pause()
+        lastQueue.save(queue)
+        stopSelf()
+    }
+
     override fun onDestroy() {
         instance = null
         Remote.listen(null)
         unregisterReceiver(screenOn)
         unregisterReceiver(volumeChanged)
         stayAwake.set(false)
+        outputs.release()
         plays.release()
         lockTest.release()
         session.release()
@@ -163,17 +178,28 @@ class PlaybackService : MediaSessionService() {
     private val audio by lazy { getSystemService(AudioManager::class.java) }
 
     /** Of all music on this phone, 0 to 100. */
-    private fun volume() =
+    private fun volume() = if (outputs.hasOwnVolume) {
+        levelling.scale * 100.0
+    } else {
         audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100.0 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    }
 
     fun setVolume(volume: Double) {
+        if (outputs.hasOwnVolume) {
+            levelling.scale = (volume / 100).toFloat()
+            return publish()
+        }
         val steps = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(volume / 100 * steps).toInt(), 0)
     }
 
     /** The volume keys work without this app. */
     private val volumeChanged = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = publish()
+        override fun onReceive(context: Context, intent: Intent) {
+            // Each device has its own volume, so another one may be in use now.
+            outputs.refresh()
+            publish()
+        }
     }
 
     /** Sends the current state to the UI, if there is one. */
@@ -199,6 +225,7 @@ class PlaybackService : MediaSessionService() {
                     else -> "off"
                 },
                 "volume" to volume(),
+                "outputs" to outputs.list,
                 "error" to player.playerError?.let {
                     if (it.isUnreachable) "Your computer cannot be reached"
                     else "Can't play this file (${it.errorCodeName})"

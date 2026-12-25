@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../library_model.dart';
+import '../motion.dart';
+import '../platform.dart';
 import '../theme.dart';
 import 'parts.dart';
 import 'phone_app.dart';
@@ -12,8 +15,6 @@ class FirstStart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = PhoneApp.of(context);
-    final model = app.model;
-    final text = model.status ?? model.message;
     return Scaffold(
       backgroundColor: SviriColors.deep,
       body: Column(
@@ -57,34 +58,114 @@ class FirstStart extends StatelessWidget {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 12,
-                  children: [
-                    if (text != null) Text(text, style: const TextStyle(fontSize: 15)),
-                    if (model.busy) const LinearProgressIndicator(),
-                    LargeButton(
-                      label: 'Connect my computer',
-                      icon: Icons.laptop_rounded,
-                      onPressed: app.openSync,
-                    ),
-                    LargeButton(
-                      label: 'Find music on this phone',
-                      icon: Icons.smartphone_rounded,
-                      quiet: true,
-                      onPressed: model.busy ? null : model.scanPhone,
-                    ),
-                    Text(
-                      'No account. Both devices talk over your own Wi-Fi.',
-                      style: TextStyle(fontSize: 14, color: context.colors.onSurfaceVariant),
-                    ),
-                  ],
+                // This page is made once, so it has to look at the library itself.
+                child: ListenableBuilder(
+                  listenable: app.model,
+                  builder: (context, _) => _actions(context, app),
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _actions(BuildContext context, PhoneApp app) {
+    final model = app.model;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [
+        AnimatedSize(
+          duration: Motion.medium,
+          curve: Motion.standard,
+          alignment: Alignment.bottomCenter,
+          child: _Result(model: model),
+        ),
+        LargeButton(
+          label: 'Connect my computer',
+          icon: Icons.laptop_rounded,
+          onPressed: app.openSync,
+        ),
+        LargeButton(
+          label: model.busy
+              ? 'Looking for music'
+              : model.phoneScan == null
+              ? 'Find music on this phone'
+              : 'Look again on this phone',
+          icon: Icons.smartphone_rounded,
+          quiet: true,
+          onPressed: model.busy ? null : app.findMusic,
+        ),
+        Text(
+          'No account. Both devices talk over your own Wi-Fi.',
+          style: TextStyle(fontSize: 14, color: context.colors.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the search for songs on this phone does, or why it found none.
+class _Result extends StatelessWidget {
+  const _Result({required this.model});
+
+  final LibraryModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    if (model.status case final status?) {
+      return Semantics(
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Text(status, style: const TextStyle(fontSize: 15)),
+            const LinearProgressIndicator(),
+          ],
+        ),
+      );
+    }
+    final (title, text) = switch (model.phoneScan) {
+      null => (null, model.message),
+      PhoneScan.empty => (
+        'No songs on this phone',
+        'Sviri looked in the memory of the phone and on its memory card. It leaves out ringtones '
+            'and recordings.\n\n'
+            'Connect your computer to play or download the songs from there. Or copy songs into '
+            'the Music folder of this phone, and look again.',
+      ),
+      PhoneScan.refused => (
+        'Sviri may not see your songs',
+        'Allow "Music and audio" for Sviri in the Android settings, and look again.',
+      ),
+      PhoneScan.failed => ('Looking for music did not work', model.message),
+    };
+    if (text == null) return const SizedBox(width: double.infinity);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(color: context.notice, borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            if (title != null)
+              Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            Text(text, style: const TextStyle(fontSize: 15, height: 1.45)),
+            if (model.phoneScan == PhoneScan.refused)
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: Platform.openAppSettings,
+                child: const Text('Open the Android settings'),
+              ),
+          ],
+        ),
       ),
     );
   }

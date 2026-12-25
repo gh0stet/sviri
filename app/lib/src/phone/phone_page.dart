@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../settings/settings_page.dart';
 import 'parts.dart';
 import 'phone_theme.dart';
@@ -72,10 +73,14 @@ class SegmentedChoice<T> extends StatelessWidget {
             child: Semantics(
               selected: key == value,
               button: true,
-              child: Material(
-                color: key == value ? context.chosen : Colors.transparent,
-                borderRadius: BorderRadius.circular(11),
-                clipBehavior: Clip.antiAlias,
+              child: ColorFade(
+                color: key == value ? context.chosen : context.chosen.withValues(alpha: 0),
+                builder: (_, color, child) => Material(
+                  color: color,
+                  borderRadius: BorderRadius.circular(11),
+                  clipBehavior: Clip.antiAlias,
+                  child: child,
+                ),
                 child: InkWell(
                   onTap: () => onChanged(key),
                   child: ConstrainedBox(

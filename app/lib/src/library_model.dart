@@ -22,6 +22,9 @@ String describeError(Object error) => switch (error) {
 /// What the library is shown as when nothing is searched for.
 enum LibraryView { songs, albums, artists, playlist, folder }
 
+/// Why there is nothing to show after looking for songs on this phone.
+enum PhoneScan { empty, refused, failed }
+
 /// An album or an artist, with its songs in order.
 class TrackGroup {
   TrackGroup.album(Album this.album)
@@ -105,6 +108,9 @@ class LibraryModel extends ChangeNotifier {
   /// Text that describes a running scan, or null.
   String? status;
   String? message;
+
+  /// How the last search for songs on this phone ended, if it found none.
+  PhoneScan? phoneScan;
   bool loaded = false;
 
   /// There is not a single song, on this device or elsewhere.
@@ -353,23 +359,37 @@ class LibraryModel extends ChangeNotifier {
     await _reload();
   }
 
-  Future<void> scanPhone() async {
-    if (busy) return;
+  /// Looks for songs on this phone and returns how many there are. Null if that did not work, and
+  /// then [message] says why.
+  Future<int?> scanPhone() async {
+    if (busy) return null;
     _library = _realLibrary;
     message = null;
+    phoneScan = null;
+    // Often it is done at once, and then nobody would see that it has looked at all.
+    final seen = Future<void>.delayed(const Duration(milliseconds: 700));
     try {
+      _setStatus('Looking for music on this phone');
       if (!await Platform.requestAudioPermission()) {
+        phoneScan = PhoneScan.refused;
         message =
-            'Without access to audio files there is nothing to show. '
-            'You can allow it in the Android settings for this app.';
-        return;
+            'Sviri is not allowed to see the songs on this phone. You can change that in the '
+            'Android settings for Sviri.';
+        return null;
       }
-      _setStatus('Looking for music');
       final files = await Platform.audioFiles();
       await _follow(_realLibrary.scanFiles(paths: files), 'Reading songs');
-      if (files.isEmpty) message = 'Android found no music on this phone';
+      await seen;
+      if (files.isNotEmpty) return files.length;
+      phoneScan = PhoneScan.empty;
+      message =
+          'There are no songs on this phone. Download some from your computer, or copy them into '
+          'the Music folder of this phone.';
+      return 0;
     } on Object catch (e) {
-      message = 'The scan failed: $e';
+      phoneScan = PhoneScan.failed;
+      message = 'Looking for music did not work: ${describeError(e)}';
+      return null;
     } finally {
       _setStatus(null);
       await _reload();

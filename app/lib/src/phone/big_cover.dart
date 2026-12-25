@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
 import '../rust/api/library.dart';
 import '../theme.dart';
 
@@ -67,35 +68,40 @@ class _BigCoverState extends State<BigCover> {
       color: SviriColors.burgundy,
       child: Center(child: Icon(Icons.graphic_eq, size: 120, color: SviriColors.peach)),
     );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: SizedBox.square(
-        dimension: size,
-        child: small == null
-            ? empty
-            : Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image(
-                    image: small,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => empty,
-                  ),
-                  if (_picture case final picture?)
+    return Swap(
+      child: ClipRRect(
+        key: ValueKey((widget.track, small == null)),
+        borderRadius: BorderRadius.circular(18),
+        child: SizedBox.square(
+          dimension: size,
+          child: small == null
+              ? empty
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
                     Image(
-                      // Large enough to fill the square, also if the picture is not one.
-                      image: ResizeImage(
-                        MemoryImage(picture),
-                        width: pixels,
-                        height: pixels,
-                        policy: ResizeImagePolicy.fit,
-                      ),
+                      image: small,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => empty,
                     ),
-                ],
-              ),
+                    if (_picture case final picture?)
+                      FadeIn(
+                        child: Image(
+                          // Large enough to fill the square, also if the picture is not one.
+                          image: ResizeImage(
+                            MemoryImage(picture),
+                            width: pixels,
+                            height: pixels,
+                            policy: ResizeImagePolicy.fit,
+                          ),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
       ),
     );
   }

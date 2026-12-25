@@ -1,8 +1,15 @@
+import 'dart:async';
+import 'dart:io' show File;
+
+import 'android_player.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'computer_controls.dart';
 import 'cover.dart';
+import 'motion.dart';
 import 'phone/phone_theme.dart';
+import 'phone/player_route.dart';
 import 'phone/position.dart';
 import 'phone_player.dart';
 import 'player.dart';
@@ -21,85 +28,132 @@ class PlayerBar extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: player,
     builder: (context, _) {
-      if (!player.hasTrack) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-        child: Material(
-          color: SviriColors.burgundy,
-          borderRadius: BorderRadius.circular(16),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: [
-              SizedBox(
-                height: 64,
-                child: Row(
-                  children: [
-                    Expanded(child: _song()),
-                    if (player.paired) _OutputPill(player: player),
-                    IconButton(
-                      tooltip: player.playing ? 'Pause' : 'Play',
-                      onPressed: player.toggle,
-                      style: IconButton.styleFrom(
-                        foregroundColor: SviriColors.peach,
-                        minimumSize: const Size(52, 64),
-                      ),
-                      icon: Icon(
-                        player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        size: 32,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                ),
-              ),
-              Positioned(left: 0, right: 0, bottom: 0, child: ProgressLine(player: player)),
-            ],
-          ),
-        ),
+      if (player.cover case final cover? when cover.isNotEmpty) {
+        // Ready for its way to the large player, see [flyingCover].
+        unawaited(precacheImage(FileImage(File(cover)), context, onError: (_, _) {}));
+      }
+      return AnimatedSize(
+        duration: Motion.long,
+        curve: Motion.travel,
+        alignment: Alignment.topCenter,
+        child: player.hasTrack ? _bar() : const SizedBox(width: double.infinity),
       );
     },
   );
 
-  Widget _song() => InkWell(
-    onTap: onOpen,
-    child: Semantics(
-      button: true,
-      hint: 'Show the player',
-      child: Padding(
-        padding: const EdgeInsets.only(left: 10),
-        child: Row(
-          children: [
-            Cover(path: player.cover, size: 44, radius: 8),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    player.title!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: onBurgundy,
-                    ),
+  Widget _bar() => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+    child: Material(
+      color: SviriColors.burgundy,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          SizedBox(
+            height: 64,
+            child: Row(
+              children: [
+                Expanded(child: _song()),
+                if (player.paired || player.here.output?.kind == PhoneOutputKind.bluetooth)
+                  _OutputPill(player: player),
+                IconButton(
+                  tooltip: player.playing ? 'Pause' : 'Play',
+                  onPressed: player.toggle,
+                  style: IconButton.styleFrom(
+                    foregroundColor: SviriColors.peach,
+                    minimumSize: const Size(52, 64),
                   ),
-                  if (player.error ?? player.artist case final text? when text.isNotEmpty)
-                    Text(
-                      text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13.5, color: onBurgundyMuted),
-                    ),
-                ],
-              ),
+                  icon: PlayIcon(playing: player.playing, size: 32),
+                ),
+                const SizedBox(width: 4),
+              ],
             ),
-            const SizedBox(width: 8),
-          ],
+          ),
+          Positioned(left: 0, right: 0, bottom: 0, child: ProgressLine(player: player)),
+        ],
+      ),
+    ),
+  );
+
+  Widget _song() => GestureDetector(
+    onVerticalDragEnd: (drag) {
+      if ((drag.primaryVelocity ?? 0) < -200) onOpen();
+    },
+    child: InkWell(
+      onTap: onOpen,
+      child: Semantics(
+        button: true,
+        hint: 'Show the player',
+        child: Padding(
+          padding: const EdgeInsets.only(left: 10),
+          child: Row(
+            children: [
+              Hero(
+                tag: coverTag,
+                createRectTween: coverWay,
+                flightShuttleBuilder: coverFlight(player.cover),
+                child: Swap(
+                  child: Cover(
+                    key: ValueKey(player.cover),
+                    path: player.cover,
+                    size: 44,
+                    radius: 8,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Swap(
+                  alignment: Alignment.centerLeft,
+                  child: Column(
+                    key: ValueKey((player.title, player.artist, player.error)),
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        player.title!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: onBurgundy,
+                        ),
+                      ),
+                      if (player.error ?? player.artist case final text? when text.isNotEmpty)
+                        Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13.5, color: onBurgundyMuted),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
         ),
       ),
+    ),
+  );
+}
+
+/// Play or pause, one turning into the other.
+class PlayIcon extends StatelessWidget {
+  const PlayIcon({super.key, required this.playing, required this.size});
+
+  final bool playing;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Swap(
+    grow: true,
+    child: Icon(
+      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      key: ValueKey(playing),
+      size: size,
     ),
   );
 }
@@ -129,7 +183,7 @@ class _OutputPill extends StatelessWidget {
               spacing: 8,
               children: [
                 Icon(
-                  there ? Icons.laptop_rounded : Icons.smartphone_rounded,
+                  there ? Icons.laptop_rounded : outputIcon(player.here.output),
                   size: 18,
                   color: SviriColors.peach,
                 ),
@@ -186,17 +240,20 @@ class PlayerButtons extends StatelessWidget {
             onPressed: player.previous,
             icon: const Icon(Icons.skip_previous_rounded),
           ),
-          IconButton(
-            tooltip: player.playing ? 'Pause' : 'Play',
-            style: IconButton.styleFrom(
-              backgroundColor: SviriColors.peach,
-              foregroundColor: SviriColors.deep,
-              fixedSize: Size.square(size),
-              padding: EdgeInsets.zero,
+          PressScale(
+            scale: 0.9,
+            child: IconButton(
+              tooltip: player.playing ? 'Pause' : 'Play',
+              style: IconButton.styleFrom(
+                backgroundColor: SviriColors.peach,
+                foregroundColor: SviriColors.deep,
+                fixedSize: Size.square(size),
+                padding: EdgeInsets.zero,
+              ),
+              iconSize: size * 0.58,
+              onPressed: player.toggle,
+              icon: PlayIcon(playing: player.playing, size: size * 0.58),
             ),
-            iconSize: size * 0.58,
-            onPressed: player.toggle,
-            icon: Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
           ),
           IconButton(
             tooltip: 'Next',

@@ -19,6 +19,7 @@ import '../sync_page.dart';
 import '../tag_editor.dart';
 import '../track_sheet.dart';
 import 'phone_page.dart';
+import 'player_route.dart';
 import 'search_page.dart';
 import 'songs_page.dart';
 
@@ -143,28 +144,28 @@ class PhoneApp {
           player: player,
           link: link,
           onSync: openSync,
+          onFindMusic: findMusic,
           onScrollTest: onScrollTest,
         ),
       ),
     ),
   );
 
+  /// Looks for songs on this phone. If there are none, the library says so.
+  Future<void> findMusic() async {
+    final found = await model.scanPhone();
+    if (found == null || found == 0 || !context.mounted) return;
+    notify(context, 'Found ${countSongs(found)} on this phone');
+  }
+
   void openSync({String? code}) => unawaited(_openOver(SyncPage(link: link, code: code)));
 
   void openPlayer() => unawaited(
     Navigator.of(context, rootNavigator: true).push(
-      PageRouteBuilder<void>(
-        settings: const RouteSettings(name: 'player'),
-        pageBuilder: (_, _, _) => PhoneScope(
+      PlayerRoute(
+        builder: (_) => PhoneScope(
           app: this,
           child: NowPlayingPage(model: model, player: player),
-        ),
-        transitionsBuilder: (_, animation, _, child) => SlideTransition(
-          position: Tween(
-            begin: const Offset(0, 1),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-          child: child,
         ),
       ),
     ),

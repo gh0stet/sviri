@@ -193,6 +193,18 @@ impl Library {
         Ok(recent)
     }
 
+    /// Songs that were played last, newest first, with when that was in milliseconds since 1970.
+    pub fn recent_songs(&self, limit: usize) -> Result<Vec<(i64, i64)>> {
+        let conn = self.reader();
+        let mut stmt = conn.prepare_cached(
+            "SELECT s.track_id, s.last_played_at FROM track_stats s JOIN tracks t ON t.id = s.track_id
+             WHERE s.last_played_at IS NOT NULL AND NOT t.missing
+             ORDER BY s.last_played_at DESC LIMIT ?1",
+        )?;
+        let songs = stmt.query_map([limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(songs.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Searches songs and everything they are grouped by. An empty search finds nothing.
     pub fn find(&self, text: &str) -> Result<Found> {
         let typed = words(text);

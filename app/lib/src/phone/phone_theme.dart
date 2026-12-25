@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
@@ -13,6 +14,10 @@ ThemeData phoneTheme(Brightness brightness) {
     borderSide: BorderSide(color: color, width: width),
   );
   return base.copyWith(
+    // Pages come from the right and push the one before a little aside.
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {TargetPlatform.android: CupertinoPageTransitionsBuilder()},
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: colors.surface,
       scrolledUnderElevation: 0,

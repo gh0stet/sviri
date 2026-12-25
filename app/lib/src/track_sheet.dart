@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'cover.dart';
+import 'motion.dart';
 import 'phone/phone_theme.dart';
 import 'rust/api/library.dart';
 import 'star_rating.dart';
@@ -17,6 +18,7 @@ Future<void> showTrackSheet(
   required List<SheetAction> actions,
   String? note,
 }) => showModalBottomSheet<void>(
+  sheetAnimationStyle: Motion.sheet,
   context: context,
   useRootNavigator: true,
   showDragHandle: true,

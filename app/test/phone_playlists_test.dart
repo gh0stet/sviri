@@ -14,6 +14,7 @@ import 'package:music_app/src/home_page.dart';
 import 'package:music_app/src/library_model.dart';
 import 'package:music_app/src/lyrics_view.dart';
 import 'package:music_app/src/now_playing_page.dart';
+import 'package:music_app/src/phone/cards.dart';
 import 'package:music_app/src/phone_link.dart';
 import 'package:music_app/src/phone_player.dart';
 import 'package:music_app/src/player.dart';
@@ -55,6 +56,8 @@ void main() {
 
   /// What the user answers when Android asks whether songs may be changed.
   late bool mayWrite;
+  bool mayRead = true;
+  List<String> audioFiles = [];
   late MockStreamHandlerEventSink events;
 
   setUpAll(() async {
@@ -79,6 +82,7 @@ void main() {
     WidgetTester tester, {
     Future<void> Function()? prepare,
     bool library_ = true,
+    bool songs = true,
   }) async {
     tester.view
       ..physicalSize = const Size(1080, 2400)
@@ -94,7 +98,7 @@ void main() {
       File('${dir.path}/Alpha.lrc')
           .writeAsStringSync('[00:01.00]First line\n[00:05.00]Second line');
       library = await MusicLibrary.open(dir: '${dir.path}/library');
-      await library.scanFiles(paths: paths).drain<void>();
+      if (songs) await library.scanFiles(paths: paths).drain<void>();
       await prepare?.call();
     });
     calls = [];
@@ -109,6 +113,8 @@ void main() {
       platformCalls.add(call);
       return switch (call.method) {
         'requestWriteAccess' => mayWrite,
+        'requestAudioPermission' => mayRead,
+        'audioFiles' => audioFiles,
         'openSong' => openFile(call.arguments as String),
         _ => null,
       };
@@ -127,7 +133,7 @@ void main() {
       () => PhoneSync.open(library_: library, dataDir: dir.path),
     ))!;
     final link = PhoneLink(sync, model);
-    player = PhonePlayer(AndroidPlayer(library, settings), sync, link);
+    player = PhonePlayer(AndroidPlayer(library, settings), sync, link, settings);
     await tester.pumpWidget(
       MusicApp(
         settings: settings,
@@ -176,7 +182,15 @@ void main() {
   List<String> titles() => [for (var i = 0; i < model.length; i++) model.row(i)!.title];
   int idOf(String title) => model.ids.inner[titles().indexOf(title)];
 
-  void playing(String title, {int position = 0, List<int> plays = const []}) => events.success({
+  void playing(
+    String title, {
+    int position = 0,
+    List<int> plays = const [],
+    String source = '',
+    List<Map<String, Object?>>? outputs,
+  }) => events.success({
+    'source': source,
+    'outputs': outputs,
     'playing': true,
     'advancing': false,
     'trackId': idOf(title),
@@ -205,6 +219,28 @@ void main() {
     expect(find.text('3 for Road trip'), findsOneWidget);
     await tap(tester, find.text('Add 3 songs to Road trip'));
   }
+
+  testWidgets('looking for songs says what comes of it', (tester) async {
+    mayRead = false;
+    audioFiles = [];
+    await start(tester, library_: false, songs: false);
+    final button = find.text('Find music on this phone');
+    await tap(tester, button);
+    expect(find.text('Sviri may not see your songs'), findsOneWidget);
+    await tap(tester, find.text('Open the Android settings'));
+    expect(platformCalls.last.method, 'openAppSettings');
+    mayRead = true;
+    await tester.tap(find.text('Look again on this phone'));
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await settle(tester);
+    expect(find.text('No songs on this phone'), findsOneWidget);
+    audioFiles = ['${dir.path}/Alpha.wav'];
+    await tester.tap(find.text('Look again on this phone'));
+    await settle(tester, until: () => model.length == 1 && !model.busy);
+    expect(find.text('Found 1 song on this phone'), findsOneWidget);
+    expect(find.text('Home'), findsWidgets);
+  });
 
   testWidgets('a playlist is made, filled, rearranged and emptied by touch', (tester) async {
     await start(tester);
@@ -312,6 +348,67 @@ void main() {
     playing('Bravo');
     await tap(tester, find.text('Lyrics'));
     expect(find.text('This song has no lyrics'), findsOneWidget);
+  });
+
+  testWidgets('Home shows what was played, and all playlists', (tester) async {
+    await start(tester);
+    await makePlaylist(tester);
+    await tap(tester, find.text('Bravo'));
+    playing('Bravo', source: 'Road trip');
+    await settle(tester);
+    playing(
+      'Bravo',
+      source: 'Road trip',
+      plays: [idOf('Bravo'), DateTime.now().millisecondsSinceEpoch - 60000],
+    );
+    await settle(tester);
+    await tap(tester, find.text('Home'));
+    await settle(tester, until: () => find.text('Recently played').evaluate().isNotEmpty);
+    final cards = tester.widgetList<CoverCard>(find.byType(CoverCard));
+    expect(
+      [for (final card in cards) card.title],
+      ['Road trip', 'Bravo', 'Road trip', 'New playlist'],
+    );
+    await tap(tester, find.widgetWithText(CoverCard, 'Bravo'));
+    expect((calls.last.arguments as Map)['source'], 'Recently played');
+    await tap(tester, find.widgetWithText(CoverCard, 'Road trip').last);
+    expect(find.text('Playlists'), findsWidgets);
+    expect(model.playlist?.name, 'Road trip');
+  });
+
+  testWidgets('the music goes to another speaker', (tester) async {
+    await start(tester);
+    Map<String, Object?> output(int id, String kind, String? name, {bool used = false}) => {
+      'id': id,
+      'kind': kind,
+      'name': name,
+      'used': used,
+    };
+    playing(
+      'Alpha',
+      outputs: [output(1, 'speaker', null), output(2, 'bluetooth', 'Box', used: true)],
+    );
+    await settle(tester);
+    await tap(tester, find.text('Alpha').last);
+    await tap(tester, find.text('Box'));
+    expect(calls.last.method, 'refreshOutputs');
+    await tap(tester, find.text('Phone speaker'));
+    expect(calls.where((call) => call.method == 'useOutput').single.arguments, 1);
+    await tap(tester, find.text('Connect a Bluetooth speaker'));
+    expect(platformCalls.last.method, 'openBluetooth');
+  });
+
+  testWidgets('a finger pulls the player down', (tester) async {
+    await start(tester);
+    playing('Alpha');
+    await settle(tester);
+    await tap(tester, find.text('Alpha').last);
+    await tester.dragFrom(const Offset(200, 200), const Offset(0, 100));
+    await settle(tester);
+    expect(find.byType(NowPlayingPage), findsOneWidget);
+    await tester.dragFrom(const Offset(200, 200), const Offset(0, 500));
+    await settle(tester);
+    expect(find.byType(NowPlayingPage), findsNothing);
   });
 
   testWidgets('plays counted by Android are recorded once', (tester) async {
