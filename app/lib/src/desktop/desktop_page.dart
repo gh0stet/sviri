@@ -622,7 +622,17 @@ class _Empty extends StatelessWidget {
       );
     }
     if (model.folders.isNotEmpty) {
-      return const Center(child: Text('There is no music in your folders'));
+      final missing = model.folders.where(model.unavailableFolders.contains);
+      return Center(
+        child: Text(
+          missing.isNotEmpty
+              ? 'Not connected: ${missing.join(', ')}'
+              : model.scanStopped || model.unreadable.isNotEmpty
+              ? model.message ?? ''
+              : 'There is no music in your folders',
+          textAlign: TextAlign.center,
+        ),
+      );
     }
     return Center(
       child: Column(

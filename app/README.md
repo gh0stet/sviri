@@ -15,6 +15,8 @@ flutter build windows --release
 
 `lib/src/desktop/` is the desktop UI. It plays through `player/`, follows folders through `Library::watch`, and keeps its data in `%LOCALAPPDATA%\Music App` on Windows and `~/.local/share/Music App` on Linux.
 
+A scan never waits for a disk for longer than 30 seconds: it skips the file or folder and says so. What scans did is in `library/scan.log` in the data folder ("Show the scan log" in the menu next to "Folders"). Folders remember the serial number of their disk, so a USB stick can come back with another drive letter. Removable disks are not watched, because Windows would then refuse to eject them. The library looks at their free space instead, every ten seconds.
+
 `rust/src/session.rs` runs next to the player. It saves the queue, and every five seconds the position in it, and it counts plays. Tags are written through `DesktopPlayer.editTags`, not through the library: Windows may refuse to replace a song while it plays, and then the player lets go of the file for a moment.
 
 Keys in the list of songs: Ctrl and Shift select several, Ctrl+A all. 1 to 5 rate, 0 removes the rating. Delete takes songs out of a playlist, Alt with an arrow key moves them in it.

@@ -8,8 +8,10 @@ mod audio;
 mod browse;
 mod catalog;
 mod db;
+mod disks;
 mod edit;
 mod error;
+mod folders;
 mod index;
 mod lyrics;
 mod m3u;
@@ -17,10 +19,12 @@ mod merge;
 mod model;
 mod native;
 mod own_files;
+mod patience;
 mod playlist;
 mod query;
 mod queue;
 mod remote;
+mod scan_log;
 mod smart;
 mod sound;
 mod stats;
@@ -33,13 +37,15 @@ mod uploads;
 mod watch;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 
 pub use browse::{Album, Artist};
 pub use catalog::{CatalogChanges, CatalogTrack, file_version, version_on_disk};
+pub use disks::{Disk, Disks, SystemDisks};
 pub use edit::{CommonTags, SongTags, TagEdit};
 pub use error::{Error, Result};
 pub use index::{ScanProgress, ScanReport};
@@ -68,22 +74,50 @@ pub struct Library {
     reader: Mutex<Connection>,
     /// Held for a whole scan, so two scans never run at once.
     scanning: Mutex<()>,
-    art: art::ArtStore,
+    /// See [`Library::stop_scan`].
+    stopped: AtomicBool,
+    broken_files: Mutex<index::BrokenFiles>,
+    /// Folders that could not be reached when the library last looked.
+    unavailable: Mutex<Vec<String>>,
+    disks: Arc<dyn Disks>,
+    unanswered: patience::Unanswered,
+    log: scan_log::ScanLog,
+    art: Arc<art::ArtStore>,
 }
 
 impl Library {
     /// Opens the library stored in `dir`, creating it if needed.
     pub fn open(dir: &Path) -> Result<Self> {
+        Self::open_with_disks(dir, Arc::new(SystemDisks))
+    }
+
+    /// For tests that plug disks in and out.
+    pub fn open_with_disks(dir: &Path, disks: Arc<dyn Disks>) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
         let file = dir.join("library.db");
         let writer = db::open_writer(&file)?;
         let reader = db::open_reader(&file)?;
-        Ok(Self {
+        let library = Self {
             writer: Mutex::new(writer),
             reader: Mutex::new(reader),
             scanning: Mutex::new(()),
-            art: art::ArtStore::new(dir.join("covers")),
-        })
+            stopped: AtomicBool::new(false),
+            broken_files: Mutex::default(),
+            unavailable: Mutex::default(),
+            disks,
+            unanswered: patience::Unanswered::default(),
+            log: scan_log::ScanLog::new(dir.join("scan.log")),
+            art: Arc::new(art::ArtStore::new(dir.join("covers"))),
+        };
+        // The first scan does this too, but the queue of the last session is loaded before it.
+        let folders = library.find_folders(Duration::from_secs(2))?;
+        library.set_unavailable(folders.into_iter().filter(|f| !f.connected).map(|f| f.path).collect());
+        Ok(library)
+    }
+
+    /// The file that says what the last scans did.
+    pub fn scan_log(&self) -> &Path {
+        self.log.path()
     }
 
     /// Path of the square cover thumbnail for a [`Track::art_key`].

@@ -23,6 +23,15 @@ pub fn is_audio(path: &Path) -> bool {
         .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
 }
 
+/// Whether [`folder_cover`] may pick this file.
+#[cfg(feature = "watch")]
+pub fn is_cover(path: &Path) -> bool {
+    let is_one_of = |part: Option<&std::ffi::OsStr>, options: &[&str]| {
+        part.and_then(|s| s.to_str()).is_some_and(|s| options.iter().any(|o| o.eq_ignore_ascii_case(s)))
+    };
+    is_one_of(path.file_stem(), COVER_FILES) && is_one_of(path.extension(), COVER_EXTENSIONS)
+}
+
 #[derive(Debug, Default)]
 pub struct Tags {
     pub title: String,

@@ -263,64 +263,84 @@ class _TrackRowState extends State<_TrackRow> {
         onTap: _click,
         onSecondaryTapUp: (details) => widget.onMenu(details.globalPosition),
         onHover: (hovered) => setState(() => _hovered = hovered),
-        child: _Columns(
-          title: Row(
-            spacing: 12,
-            children: [
-              if (widget.dragIndex case final index?)
-                ReorderableDragStartListener(
-                  index: index,
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.grab,
-                    child: Icon(Icons.drag_indicator, size: 18, color: colors.outline),
+        child: _Dimmed(
+          dimmed: track.unavailable,
+          child: _Columns(
+            title: Row(
+              spacing: 12,
+              children: [
+                if (widget.dragIndex case final index?)
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.grab,
+                      child: Icon(Icons.drag_indicator, size: 18, color: colors.outline),
+                    ),
+                  ),
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Cover(path: track.cover, size: 36),
+                    if (_hovered)
+                      Tooltip(
+                        message: 'Play',
+                        child: InkWell(
+                          canRequestFocus: false,
+                          onTap: widget.onPlay,
+                          child: const _OnCover(Icons.play_arrow),
+                        ),
+                      )
+                    else if (widget.current)
+                      const _OnCover(Icons.graphic_eq),
+                  ],
+                ),
+                Expanded(
+                  child: text(
+                    track.title,
+                    widget.current
+                        ? theme.textTheme.bodyMedium!.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.bold,
+                          )
+                        : theme.textTheme.bodyMedium!,
                   ),
                 ),
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  Cover(path: track.cover, size: 36),
-                  if (_hovered)
-                    Tooltip(
-                      message: 'Play',
-                      child: InkWell(
-                        canRequestFocus: false,
-                        onTap: widget.onPlay,
-                        child: const _OnCover(Icons.play_arrow),
-                      ),
-                    )
-                  else if (widget.current)
-                    const _OnCover(Icons.graphic_eq),
-                ],
-              ),
-              Expanded(
-                child: text(
-                  track.title,
-                  widget.current
-                      ? theme.textTheme.bodyMedium!.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.bold,
-                        )
-                      : theme.textTheme.bodyMedium!,
-                ),
-              ),
-            ],
-          ),
-          artist: text(track.artist, secondary),
-          album: text(track.album, secondary),
-          rating: StarRating(
-            stars: track.rating,
-            showEmpty: _hovered || widget.selected,
-            onRate: widget.onRate,
-          ),
-          plays: Text(track.playCount == 0 ? '' : '${track.playCount}', style: secondary),
-          duration: Text(
-            formatDuration(Duration(milliseconds: track.durationMs)),
-            style: secondary,
+              ],
+            ),
+            artist: text(track.artist, secondary),
+            album: text(track.album, secondary),
+            rating: StarRating(
+              stars: track.rating,
+              showEmpty: _hovered || widget.selected,
+              onRate: widget.onRate,
+            ),
+            plays: Text(track.playCount == 0 ? '' : '${track.playCount}', style: secondary),
+            duration: Text(
+              formatDuration(Duration(milliseconds: track.durationMs)),
+              style: secondary,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A song whose disk is unplugged.
+class _Dimmed extends StatelessWidget {
+  const _Dimmed({required this.dimmed, required this.child});
+
+  final bool dimmed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => dimmed
+      ? Tooltip(
+          message: 'The drive with this song is not connected',
+          waitDuration: const Duration(milliseconds: 500),
+          child: Opacity(opacity: 0.45, child: child),
+        )
+      : child;
 }
 
 /// An icon on top of a row's cover, readable on any picture.

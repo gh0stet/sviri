@@ -46,6 +46,8 @@ pub struct TrackRow {
     pub duration_ms: i32,
     pub cover: Option<String>,
     pub place: TrackPlace,
+    /// Its disk is unplugged.
+    pub unavailable: bool,
     /// 1 to 5 stars, or 0 when not rated.
     pub rating: u8,
     pub play_count: u32,
@@ -81,6 +83,10 @@ pub struct QueueItems {
 }
 
 pub struct ScanUpdate {
+    /// The folder that is being searched. Missing once all songs are found and are being read.
+    pub folder: Option<String>,
+    /// Songs found so far, new or not.
+    pub found: u32,
     pub done: u32,
     pub total: u32,
     /// Set on the last update.
@@ -96,6 +102,9 @@ pub struct ScanSummary {
     pub failed: Vec<String>,
     /// Folders that could not be reached, such as an unplugged drive.
     pub unavailable: Vec<String>,
+    /// Folders that are there but could not be read, each with the reason.
+    pub unreadable: Vec<String>,
+    pub cancelled: bool,
 }
 
 #[frb(opaque)]
@@ -234,9 +243,18 @@ impl MusicLibrary {
         Ok(())
     }
 
+    /// Keeps what was read so far. Changes in the folders do not start another scan until the next
+    /// call of [`MusicLibrary::scan`].
     #[frb(sync)]
     pub fn cancel_scan(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+        self.library.stop_scan();
+    }
+
+    /// The file that says what the last scans did.
+    #[frb(sync)]
+    pub fn scan_log(&self) -> String {
+        self.library.scan_log().to_string_lossy().into_owned()
     }
 }
 
@@ -274,6 +292,7 @@ pub(crate) fn row(library: &Library, track: Track, stats: TrackStats) -> TrackRo
         duration_ms: track.duration_ms.try_into().unwrap_or(i32::MAX),
         cover,
         place,
+        unavailable: library.is_unavailable(&track.path),
         rating: stats.rating.unwrap_or(0),
         play_count: stats.play_count.try_into().unwrap_or(0),
     }
@@ -285,7 +304,13 @@ fn cover(library: &Library, key: Option<String>) -> Option<String> {
 
 fn send(updates: &StreamSink<ScanUpdate>, p: ScanProgress) {
     // Fails only when the UI stopped listening, which must not stop the scan.
-    let _ = updates.add(ScanUpdate { done: p.done as u32, total: p.total as u32, summary: None });
+    let _ = updates.add(ScanUpdate {
+        folder: p.folder,
+        found: p.found as u32,
+        done: p.done as u32,
+        total: p.total as u32,
+        summary: None,
+    });
 }
 
 fn send_summary(updates: &StreamSink<ScanUpdate>, report: ScanReport) {
@@ -294,8 +319,14 @@ fn send_summary(updates: &StreamSink<ScanUpdate>, report: ScanReport) {
         updated: report.updated as u32,
         unchanged: report.unchanged as u32,
         missing: report.missing as u32,
-        failed: report.failed.into_iter().map(|(path, reason)| format!("{path}: {reason}")).collect(),
+        failed: with_reasons(report.failed),
         unavailable: report.unavailable,
+        unreadable: with_reasons(report.unreadable),
+        cancelled: report.cancelled,
     };
-    let _ = updates.add(ScanUpdate { done: 0, total: 0, summary: Some(summary) });
+    let _ = updates.add(ScanUpdate { folder: None, found: 0, done: 0, total: 0, summary: Some(summary) });
+}
+
+fn with_reasons(paths: Vec<(String, String)>) -> Vec<String> {
+    paths.into_iter().map(|(path, reason)| format!("{path}: {reason}")).collect()
 }
