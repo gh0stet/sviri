@@ -104,9 +104,11 @@ Assert (-not (Get-Item "$classes\.mp3").GetValue('')) 'but it has not made itsel
 New-NetFirewallRule -DisplayName 'Music test' -Direction Inbound -Program "$program\music_app.exe" | Out-Null
 # As if the user had turned on "Start with Windows".
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+# Some computers do not have this key until a program needs it.
+if (-not (Test-Path $run)) { New-Item $run | Out-Null }
 Set-ItemProperty $run Music "`"$program\music_app.exe`" --tray"
 Assert ((Run "$program\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES') -eq 0) 'uninstalls'
-Assert (-not (Get-ItemProperty $run).PSObject.Properties['Music']) 'Windows no longer starts it'
+Assert (-not (Get-Item $run).GetValue('Music')) 'Windows no longer starts it'
 Assert (-not (Get-NetFirewallRule -DisplayName 'Music test' -ErrorAction SilentlyContinue)) 'the firewall rule is gone'
 # The uninstaller deletes itself a moment after it ends.
 Assert (WaitFor { -not (Test-Path $program) }) 'the program folder is gone'

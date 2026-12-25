@@ -826,7 +826,7 @@ fn app_waits_for_a_desktop_that_goes_away() {
     let status = wait_for(&phone_app, "the problem", |s| s.download_problem == Some(Problem::Unreachable));
     assert!(status.download.is_some(), "it must keep trying");
     desktop.start();
-    let status = wait_for(&phone_app, "the download", |s| s.offline.downloaded == 1);
+    let status = wait_for(&phone_app, "the download", |s| s.offline.downloaded == 1 && s.download.is_none());
     assert_eq!(status.download_problem, None);
 }
 
