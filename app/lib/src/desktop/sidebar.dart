@@ -39,6 +39,7 @@ class Sidebar extends StatelessWidget {
     required this.model,
     required this.player,
     required this.home,
+    required this.settings,
     required this.onHome,
     required this.onShow,
     required this.onPhones,
@@ -52,6 +53,9 @@ class Sidebar extends StatelessWidget {
 
   /// Whether the start page is on screen, and not a list.
   final bool home;
+
+  /// Whether the settings are.
+  final bool settings;
   final VoidCallback onHome;
   final VoidCallback onPhones;
   final VoidCallback onSettings;
@@ -99,7 +103,7 @@ class Sidebar extends StatelessWidget {
   }
 
   Widget _content(BuildContext context) {
-    final view = home ? null : model.view;
+    final view = home || settings ? null : model.view;
     final songs = view == LibraryView.songs;
     final recent = model.order == TrackOrder.recentlyAdded;
     Widget entry(
@@ -227,7 +231,7 @@ class Sidebar extends StatelessWidget {
               onTap: onPhones,
             ),
           ),
-          entry(Icons.settings_outlined, 'Settings', onTap: onSettings),
+          entry(Icons.settings_outlined, 'Settings', selected: settings, onTap: onSettings),
           if (updater case final updater?)
             ListenableBuilder(
               listenable: updater,

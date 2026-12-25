@@ -138,6 +138,12 @@ class DesktopPlayer extends Player {
   /// [from] is what the songs are, such as the name of an album.
   Future<void> playIds(Int64List ids, {String from = ''}) => _play(ids, 0, from);
 
+  /// Turns shuffle on, and starts with any of the songs.
+  Future<void> playShuffled(Int64List ids, {String from = ''}) {
+    if (!shuffle) toggleShuffle();
+    return _play(ids, math.Random().nextInt(ids.length), from);
+  }
+
   /// Plays a song, and then others like it, also if autoplay was off.
   Future<void> startMix(TrackRow song) {
     if (!autoplay) setAutoplay(true);

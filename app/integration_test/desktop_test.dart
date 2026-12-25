@@ -119,7 +119,7 @@ void main() {
     await waitFor(tester, 'the albums', () => inGrid('One') && inGrid('Two'));
     expect(queue, findsNothing);
     await tester.tap(find.text('One'));
-    await waitFor(tester, 'the album', () => shows('Add to queue') && shows('1 song'));
+    await waitFor(tester, 'the album', () => shows('Add to queue') && shows('Shuffle'));
     await tester.tap(find.text('Add to queue'));
     await waitFor(tester, 'the longer queue', () => player.queue.length == 4);
     expect(queued(), ['Alpha', 'Bravo', 'Émigré', 'Alpha']);
