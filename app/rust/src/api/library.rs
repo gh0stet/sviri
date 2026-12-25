@@ -14,6 +14,8 @@ use crate::frb_generated::StreamSink;
 #[frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
+    // The line above lets everything through, and on Android the jni crate logs every single call.
+    log::set_max_level(log::LevelFilter::Info);
 }
 
 pub enum TrackOrder {

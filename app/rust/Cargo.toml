@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 anyhow = "1"
 flutter_rust_bridge = "=2.13.0"
+log = "0.4"
 music_core = { path = "../../core", features = ["stress", "watch"] }
 music_firewall = { path = "../../firewall" }
 music_player = { path = "../../player" }
