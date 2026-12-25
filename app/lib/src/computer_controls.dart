@@ -121,7 +121,9 @@ class OutputChoice extends StatelessWidget {
               const SizedBox(height: 10),
               for (final output in player.here.outputs)
                 _Output(
-                  icon: outputIcon(output),
+                  icon: output.kind == PhoneOutputKind.speaker
+                      ? Icons.volume_down_rounded
+                      : outputIcon(output),
                   title: output.title,
                   used: output.used,
                   inPicked: !onComputer,

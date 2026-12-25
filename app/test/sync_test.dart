@@ -261,7 +261,10 @@ void main() {
     await pressVolumeUp();
     await waitFor(tester, 'the louder volume', () => desktop.volume == 80);
     expect(shows('Volume of '), isTrue);
-    await tester.pump(const Duration(seconds: 3));
+    // It is gone after it has faded out.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
     expect(shows('Volume of '), isFalse);
 
     // The lyrics are only on the computer too.
