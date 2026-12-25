@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:ffi' hide Size;
+import 'dart:ffi' as ffi show Size;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -21,8 +24,24 @@ import 'package:music_app/src/rust/frb_generated.dart';
 import 'package:music_app/src/settings.dart';
 import 'package:music_app/src/settings/appearance_group.dart';
 import 'package:music_app/src/star_rating.dart';
+import 'package:music_app/src/tag_editor.dart';
 
 import '../integration_test/support.dart' show tone;
+
+/// Opens a file for reading and writing, as Android does for a song. Returns its descriptor.
+int openFile(String path) {
+  final libc = DynamicLibrary.process();
+  final malloc = libc
+      .lookupFunction<Pointer<Uint8> Function(ffi.Size), Pointer<Uint8> Function(int)>('malloc');
+  final open = libc
+      .lookupFunction<Int32 Function(Pointer<Uint8>, Int32), int Function(Pointer<Uint8>, int)>(
+        'open',
+      );
+  final bytes = [...utf8.encode(path), 0];
+  final name = malloc(bytes.length);
+  name.asTypedList(bytes.length).setAll(0, bytes);
+  return open(name, 2);
+}
 
 /// Playlists, ratings and lyrics of the phone app, on the real Rust library. Only the Android side
 /// is faked.
@@ -32,6 +51,10 @@ void main() {
   late LibraryModel model;
   late PhonePlayer player;
   late List<MethodCall> calls;
+  late List<MethodCall> platformCalls;
+
+  /// What the user answers when Android asks whether songs may be changed.
+  late bool mayWrite;
   late MockStreamHandlerEventSink events;
 
   setUpAll(() async {
@@ -51,7 +74,7 @@ void main() {
     }
   }
 
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(WidgetTester tester, {Future<void> Function()? prepare}) async {
     tester.view
       ..physicalSize = const Size(1080, 2400)
       ..devicePixelRatio = 2.75;
@@ -67,17 +90,24 @@ void main() {
           .writeAsStringSync('[00:01.00]First line\n[00:05.00]Second line');
       library = await MusicLibrary.open(dir: '${dir.path}/library');
       await library.scanFiles(paths: paths).drain<void>();
+      await prepare?.call();
     });
     calls = [];
+    platformCalls = [];
+    mayWrite = true;
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(const MethodChannel('music_app/player'), (call) async {
       calls.add(call);
       return null;
     });
-    messenger.setMockMethodCallHandler(
-      const MethodChannel('music_app/platform'),
-      (_) async => null,
-    );
+    messenger.setMockMethodCallHandler(const MethodChannel('music_app/platform'), (call) async {
+      platformCalls.add(call);
+      return switch (call.method) {
+        'requestWriteAccess' => mayWrite,
+        'openSong' => openFile(call.arguments as String),
+        _ => null,
+      };
+    });
     messenger.setMockStreamHandler(
       const EventChannel('music_app/player_events'),
       MockStreamHandler.inline(
@@ -110,6 +140,14 @@ void main() {
         // Windows refuses while a file is open. It is a temporary folder.
       }
     });
+  }
+
+  /// Saving goes back and forth between Rust and Android many times.
+  Future<void> settleUntil(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 25 && !done(); i++) {
+      await settle(tester);
+    }
+    await settle(tester);
   }
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
@@ -299,4 +337,104 @@ void main() {
     expect(queue['levelling'], 'off');
     expect(queue['trackGains'], hasLength(4));
   });
+
+  Future<void> openEditor(WidgetTester tester, String title) async {
+    await tester.longPress(find.text(title));
+    await settle(tester);
+    await tap(tester, find.text('Edit tags'));
+  }
+
+  Finder field(String label) => find.widgetWithText(TextField, label);
+  File file(String name) => File('${dir.path}/$name.wav');
+
+  testWidgets('a song on the phone is edited after Android allowed it', (tester) async {
+    await start(tester);
+    final before = file('Bravo').readAsBytesSync();
+    await openEditor(tester, 'Bravo');
+    await tester.enterText(field('Title'), 'Zulu');
+    await tester.pump();
+
+    mayWrite = false;
+    await tap(tester, find.text('Save'));
+    expect(find.textContaining('Nothing was saved'), findsOneWidget);
+    expect(find.text('Zulu'), findsOneWidget, reason: 'the text is not lost');
+    expect(platformCalls.last.method, 'requestWriteAccess');
+    expect(file('Bravo').readAsBytesSync(), before);
+
+    mayWrite = true;
+    await tap(tester, find.text('Save'));
+    await settleUntil(tester, () => titles().contains('Zulu'));
+    expect(find.byType(TagEditor), findsNothing);
+    expect(titles(), ['Alpha', 'Charlie', 'Delta', 'Zulu']);
+    expect(platformCalls.last.method, 'closeSong');
+    expect(calls.last.method, 'updateTracks');
+    expect((calls.last.arguments as Map)['titles'], ['Zulu']);
+    expect(file('Bravo').readAsBytesSync(), isNot(before));
+  }, skip: Platform.isWindows);
+
+  testWidgets('several songs are edited together, and a bad one is named', (tester) async {
+    await start(tester);
+    await tester.longPress(find.text('Alpha'));
+    await settle(tester);
+    await tap(tester, find.text('Select several songs'));
+    await tap(tester, find.text('Bravo'));
+    await tap(tester, find.byTooltip('More'));
+    await tap(tester, find.text('Edit tags'));
+    expect(find.text('2 songs'), findsOneWidget);
+    expect(field('Title'), findsNothing);
+    await tester.enterText(field('Album'), 'Together');
+    await tester.pump();
+    file('Bravo').deleteSync();
+    await tap(tester, find.text('Save'));
+    await settleUntil(tester, () => find.textContaining('could not').evaluate().isNotEmpty);
+    expect(find.textContaining('1 of 2 songs could not be saved. They were left'), findsOneWidget);
+    expect(find.textContaining('Bravo: '), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(model.row(titles().indexOf('Alpha'))!.album, 'Together');
+  }, skip: Platform.isWindows);
+
+  testWidgets('going back asks before it throws away what was typed', (tester) async {
+    await start(tester);
+    await openEditor(tester, 'Bravo');
+    await tester.enterText(field('Title'), 'Zulu');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tap(tester, find.text('Keep editing'));
+    expect(find.text('Zulu'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tap(tester, find.text('Discard'));
+    expect(find.byType(TagEditor), findsNothing);
+    expect(titles(), contains('Bravo'));
+  });
+
+  testWidgets('an edit that was cut short is offered for repair', (tester) async {
+    late Uint8List before;
+    await start(
+      tester,
+      prepare: () {
+        final id = library.search(text: 'Bravo');
+        return id.then((ids) {
+          before = file('Bravo').readAsBytesSync();
+          final backup = Directory('${dir.path}/library/edits/${ids.inner.single}')
+            ..createSync(recursive: true);
+          final edited = [...before]..fillRange(before.length ~/ 2, before.length, 7);
+          File('${backup.path}/old').writeAsBytesSync(before);
+          File('${backup.path}/new').writeAsBytesSync(edited);
+          final half = [...edited]
+            ..setRange(before.length - 9, before.length, before.skip(before.length - 9));
+          file('Bravo').writeAsBytesSync(half);
+        });
+      },
+    );
+    expect(find.text('Repair your music?'), findsOneWidget);
+    expect(find.textContaining('the tags of Bravo'), findsOneWidget);
+    await tap(tester, find.text('Repair'));
+    await settleUntil(tester, () => find.text('Your music is repaired').evaluate().isNotEmpty);
+    expect(find.text('Your music is repaired'), findsOneWidget);
+    expect(file('Bravo').readAsBytesSync(), before);
+    expect((await tester.runAsync(library.interruptedEdits))!.inner, isEmpty);
+  }, skip: Platform.isWindows);
 }

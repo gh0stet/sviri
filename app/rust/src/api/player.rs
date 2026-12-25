@@ -16,8 +16,8 @@ use crate::frb_generated::StreamSink;
 use crate::media_keys::MediaKeys;
 use crate::open_file::{self, OtherSongs, file_name};
 use crate::session::{self, Session};
-use crate::stay_awake::{self, StayAwake};
 use crate::stage::{self, Controlled};
+use crate::stay_awake::{self, StayAwake};
 
 /// How often the player's state is looked at when there are no events.
 const TICK: Duration = Duration::from_millis(500);

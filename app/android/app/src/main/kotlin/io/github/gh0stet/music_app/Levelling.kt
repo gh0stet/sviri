@@ -5,7 +5,7 @@ import androidx.media3.common.Player
 import kotlin.math.pow
 
 /** What the ReplayGain tags of a file say, in dB. NaN when it has none. */
-class Gain(val track: Double, val album: Double)
+data class Gain(val track: Double, val album: Double)
 
 /**
  * Makes songs with ReplayGain tags equally loud. It turns loud ones down and does not turn quiet

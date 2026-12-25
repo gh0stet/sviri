@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../android_player.dart';
 import '../format.dart';
 import '../library_model.dart';
 import '../phone_link.dart';
+import '../phone_player.dart';
 import '../settings.dart';
 import '../sync_page.dart';
 import 'about_group.dart';
@@ -17,18 +17,18 @@ import 'tests_group.dart';
 List<Widget> phoneSettings({
   required Settings settings,
   required LibraryModel model,
-  required AndroidPlayer player,
+  required PhonePlayer player,
   required PhoneLink link,
   required Future<void> Function() onScrollTest,
 }) => [
-  _MusicGroup(model: model, link: link),
-  PlaybackGroup(player: player),
+  _MusicGroup(model: model, player: player, link: link),
+  PlaybackGroup(player: player.here),
   AppearanceGroup(settings: settings),
   StorageGroup(
     dataDir: model.dataDir,
-    children: [_DownloadsTile(link: link)],
+    children: [_DownloadsTile(player: player, link: link)],
   ),
-  TestsGroup(model: model, player: player, onScrollTest: onScrollTest),
+  TestsGroup(model: model, player: player.here, onScrollTest: onScrollTest),
   const AboutGroup(
     privacy:
         'Nothing goes to the internet. If you connect this phone to your computer, the two talk '
@@ -38,9 +38,10 @@ List<Widget> phoneSettings({
 
 /// Where the songs come from.
 class _MusicGroup extends StatelessWidget {
-  const _MusicGroup({required this.model, required this.link});
+  const _MusicGroup({required this.model, required this.player, required this.link});
 
   final LibraryModel model;
+  final PhonePlayer player;
   final PhoneLink link;
 
   @override
@@ -61,7 +62,7 @@ class _MusicGroup extends StatelessWidget {
           leading: const Icon(Icons.computer),
           title: const Text('My computer'),
           subtitle: Text(link.state?.computer ?? 'Not connected'),
-          onTap: () => _openSync(context, link),
+          onTap: () => _openSync(context, link, player),
         ),
       ],
     ),
@@ -69,8 +70,9 @@ class _MusicGroup extends StatelessWidget {
 }
 
 class _DownloadsTile extends StatelessWidget {
-  const _DownloadsTile({required this.link});
+  const _DownloadsTile({required this.player, required this.link});
 
+  final PhonePlayer player;
   final PhoneLink link;
 
   @override
@@ -79,10 +81,14 @@ class _DownloadsTile extends StatelessWidget {
     builder: (context, _) => ListTile(
       title: const Text('Songs from my computer'),
       subtitle: Text(formatBytes(link.state?.downloadedBytes ?? 0)),
-      onTap: () => _openSync(context, link),
+      onTap: () => _openSync(context, link, player),
     ),
   );
 }
 
-void _openSync(BuildContext context, PhoneLink link) =>
-    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SyncPage(link: link)));
+void _openSync(BuildContext context, PhoneLink link, PhonePlayer player) => Navigator.push(
+  context,
+  MaterialPageRoute<void>(
+    builder: (_) => SyncPage(link: link, player: player),
+  ),
+);

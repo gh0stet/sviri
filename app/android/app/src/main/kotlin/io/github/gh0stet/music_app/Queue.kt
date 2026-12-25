@@ -32,6 +32,23 @@ class Tracks(
             .build()
     }
 
+    /** The same list with the titles, artists and covers of [changed]. */
+    fun updated(changed: Tracks): Tracks {
+        val rows = changed.ids.withIndex().associate { (row, id) -> id to row }
+        fun merge(old: List<String>, new: List<String>) = old.mapIndexed { i, value ->
+            ids.getOrNull(i)?.let(rows::get)?.let(new::get) ?: value
+        }
+        return Tracks(
+            ids,
+            paths,
+            merge(titles, changed.titles),
+            merge(artists, changed.artists),
+            merge(covers, changed.covers),
+            trackGains,
+            albumGains,
+        )
+    }
+
     /** Songs that are streamed have a URL instead of a path. */
     private fun uri(path: String) =
         if (path.startsWith("http://")) Uri.parse(path) else Uri.fromFile(File(path))
@@ -59,6 +76,23 @@ class Queue(private val player: Player) : Player.Listener {
     fun play(tracks: Tracks, index: Int) {
         this.tracks = tracks
         load(index)
+    }
+
+    /** Shows edited tags. Does not interrupt the music. */
+    fun update(changed: Tracks) {
+        tracks = tracks.updated(changed)
+        tracks.items(start..<start + player.mediaItemCount).forEachIndexed { i, item ->
+            if (item != player.getMediaItemAt(i)) player.replaceMediaItem(i, item)
+        }
+    }
+
+    /** Whether the player may have the file at [path] open: it loads the next songs early. */
+    fun isReading(path: String): Boolean {
+        val uri = Uri.fromFile(File(path))
+        val current = player.currentMediaItemIndex
+        return (current..current + LOADED_EARLY).any {
+            it < player.mediaItemCount && player.getMediaItemAt(it).localConfiguration?.uri == uri
+        }
     }
 
     fun jumpTo(index: Int) {
@@ -118,5 +152,8 @@ class Queue(private val player: Player) : Player.Listener {
             LongArray(0), emptyList(), emptyList(), emptyList(), emptyList(), DoubleArray(0), DoubleArray(0),
         )
         const val AHEAD = 50
+
+        /** More than fit in the five minutes that the player loads ahead, unless they are tiny. */
+        const val LOADED_EARLY = 10
     }
 }

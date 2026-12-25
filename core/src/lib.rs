@@ -13,6 +13,7 @@ mod edit;
 mod error;
 mod folder;
 mod folders;
+mod in_place;
 mod index;
 mod lyrics;
 mod m3u;
@@ -85,6 +86,8 @@ pub struct Library {
     unanswered: patience::Unanswered,
     log: scan_log::ScanLog,
     art: Arc<art::ArtStore>,
+    /// Backups of songs that are being edited in place.
+    edits: PathBuf,
 }
 
 impl Library {
@@ -110,6 +113,7 @@ impl Library {
             unanswered: patience::Unanswered::default(),
             log: scan_log::ScanLog::new(dir.join("scan.log")),
             art: Arc::new(art::ArtStore::new(dir.join("covers"))),
+            edits: dir.join("edits"),
         };
         // The first scan does this too, but the queue of the last session is loaded before it.
         let folders = library.find_folders(Duration::from_secs(2))?;

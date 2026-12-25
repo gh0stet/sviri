@@ -39,6 +39,21 @@ abstract class MusicLibrary implements RustOpaqueInterface {
 
   Future<void> deletePlaylist({required PlatformInt64 playlist});
 
+  /// Writes tags into the song that is open as `descriptor`, for reading and writing.
+  /// Editing on Android. It gives out songs as file descriptors, which stay open here: the Android side
+  /// closes them.
+  Future<void> editOpenSong({
+    required PlatformInt64 track,
+    required int descriptor,
+    required TagChanges changes,
+  });
+
+  /// Those of `tracks` that can be edited on this device. The others are on the computer, or on
+  /// their way there, and are edited there.
+  /// Editing on Android. It gives out songs as file descriptors, which stay open here: the Android side
+  /// closes them.
+  Future<Int64List> editableHere({required Int64List tracks});
+
   Future<void> exportPlaylist({required PlatformInt64 playlist, required String file});
 
   /// Fills this library with synthetic tracks, to test scrolling.
@@ -47,6 +62,11 @@ abstract class MusicLibrary implements RustOpaqueInterface {
   Future<List<String>> folders();
 
   Future<PlaylistImport> importPlaylist({required String file});
+
+  /// Songs that may be damaged, because the app was stopped while it edited them.
+  /// Editing on Android. It gives out songs as file descriptors, which stay open here: the Android side
+  /// closes them.
+  Future<Int64List> interruptedEdits();
 
   /// Asks the paired computer if the song is only there, which can take seconds.
   Future<SongLyrics?> lyrics({required PlatformInt64 track});
@@ -87,6 +107,11 @@ abstract class MusicLibrary implements RustOpaqueInterface {
   Future<void> removePlaylistItems({required Int64List items});
 
   Future<void> renamePlaylist({required PlatformInt64 playlist, required String name});
+
+  /// Undoes an interrupted edit of the song that is open as `descriptor`.
+  /// Editing on Android. It gives out songs as file descriptors, which stay open here: the Android side
+  /// closes them.
+  Future<void> repairOpenSong({required PlatformInt64 track, required int descriptor});
 
   Future<void> restorePlaylist({required PlatformInt64 playlist});
 

@@ -12,6 +12,7 @@ class SelectionBar extends StatelessWidget {
     required this.onAdd,
     required this.onSelectAll,
     this.onRate,
+    this.onEdit,
     this.onRemove,
     this.onCopy,
     this.onDownload,
@@ -22,6 +23,7 @@ class SelectionBar extends StatelessWidget {
   final VoidCallback onAdd;
   final VoidCallback onSelectAll;
   final ValueChanged<int>? onRate;
+  final VoidCallback? onEdit;
   final VoidCallback? onRemove;
 
   /// To the computer.
@@ -94,12 +96,14 @@ class SelectionBar extends StatelessWidget {
                 icon: const Icon(Icons.playlist_remove),
                 onPressed: none ? null : onRemove,
               ),
-            if (onCopy != null || onDownload != null)
+            if (onEdit != null || onCopy != null || onDownload != null)
               PopupMenuButton<VoidCallback>(
-                tooltip: 'Copy',
+                tooltip: 'More',
                 enabled: !none,
                 onSelected: (action) => action(),
                 itemBuilder: (_) => [
+                  if (onEdit case final edit?)
+                    PopupMenuItem(value: edit, child: const Text('Edit tags')),
                   if (onCopy case final copy?)
                     PopupMenuItem(value: copy, child: const Text('Copy to my computer')),
                   if (onDownload case final download?)

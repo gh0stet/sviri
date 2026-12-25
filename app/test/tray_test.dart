@@ -7,6 +7,7 @@ import 'package:music_app/src/desktop/tray.dart';
 import 'package:music_app/src/library_model.dart';
 import 'package:music_app/src/player.dart';
 import 'package:music_app/src/rust/api/player.dart' show Levelling;
+import 'package:music_app/src/rust/api/tags.dart';
 import 'package:music_app/src/settings.dart';
 import 'package:music_app/src/settings/settings_page.dart';
 import 'package:music_app/src/settings/window_group.dart';
@@ -41,6 +42,8 @@ class _Player extends Player {
   Future<void> playFrom(LibraryModel model, int index) async {}
   @override
   Future<void> toggle() async => done.add('toggle');
+  @override
+  Future<void> editTags(int track, TagChanges changes) async {}
   @override
   Future<void> next() async => done.add('next');
   @override

@@ -1,7 +1,7 @@
 use std::fs::{self, File};
 use std::io::{BufReader, Cursor};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use lofty::file::{FileType, TaggedFile, TaggedFileExt};
 use lofty::picture::{MimeType, Picture, PictureType};
@@ -16,6 +16,10 @@ const SEPARATOR: &str = "; ";
 
 /// One edit at a time, so that two edits of the same song cannot undo each other.
 static EDITING: Mutex<()> = Mutex::new(());
+
+pub(crate) fn one_at_a_time() -> MutexGuard<'static, ()> {
+    EDITING.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// The tags stored in a song, for a tag editor. Empty text means the song does not have the tag.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -133,7 +137,7 @@ impl Library {
     ///
     /// To edit an album, call this for each track.
     pub fn edit_tags(&self, id: i64, edit: &TagEdit) -> Result<()> {
-        let _guard = EDITING.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = one_at_a_time();
         let path = self.track_path(id)?;
         if rewrite(Path::new(&path), edit)? {
             self.reindex(&path)?;
@@ -146,9 +150,14 @@ impl Library {
     }
 
     pub(crate) fn reindex(&self, path: &str) -> Result<()> {
+        self.reindex_from(path, &File::open(path)?)
+    }
+
+    /// `file` is the open song at `path`.
+    pub(crate) fn reindex_from(&self, path: &str, file: &File) -> Result<()> {
         // Read the time first. If the file changes again meanwhile, the next scan will notice.
-        let meta = fs::metadata(path)?;
-        let mut tags = tags::read(Path::new(path))?;
+        let meta = file.metadata()?;
+        let mut tags = tags::read_from(BufReader::new(file), Path::new(path))?;
         let art_key = tags.cover.take().and_then(|c| self.art.add(&c).ok()).or_else(|| {
             let cover = tags::folder_cover(Path::new(path).parent()?)?;
             self.art.add(&cover).ok()
@@ -158,7 +167,7 @@ impl Library {
     }
 }
 
-fn read(path: &Path, kind: FileType) -> Result<SongTags> {
+pub(crate) fn read(path: &Path, kind: FileType) -> Result<SongTags> {
     let file = tags::open(BufReader::new(File::open(path)?), kind)?;
     let number = |key| {
         let number = tags::text(&file, key).and_then(|s| tags::leading_number(&s));
@@ -197,7 +206,7 @@ fn split(text: &str) -> Vec<&str> {
 
 impl SongTags {
     /// The tags as they should be after `edit`.
-    fn with(&self, edit: &TagEdit) -> Result<SongTags> {
+    pub(crate) fn with(&self, edit: &TagEdit) -> Result<SongTags> {
         let text = |new: &Option<String>, old: &str| {
             new.as_deref().map_or(old.to_owned(), |s| s.replace('\0', " ").trim().to_owned())
         };
@@ -246,21 +255,7 @@ fn rewrite(path: &Path, edit: &TagEdit) -> Result<bool> {
     }
 
     let copy = TempCopy::new(&song)?;
-    let mut file = File::options().read(true).write(true).open(&copy.0)?;
-    let sound = audio::fingerprint(BufReader::new(&file), kind)?;
-    let mut tags = NativeTags::read(&mut BufReader::new(&file), kind)?;
-    apply(&mut tags, &old, &new)?;
-    tags.write(&mut file)?;
-
-    if audio::fingerprint(BufReader::new(&file), kind)? != sound {
-        return Err(Error::Edit("the audio would have been damaged".into()));
-    }
-    if let Some(tag) = first_difference(&read(&copy.0, kind)?, &new) {
-        return Err(Error::Edit(format!("the file cannot hold this {tag}")));
-    }
-    file.sync_all()?;
-    // Windows does not replace a file with one that is still open.
-    drop(file);
+    change(&copy.0, kind, &old, &new)?;
     let now = fs::metadata(&song)?;
     if (now.len(), now.modified()?) != (before.len(), before.modified()?) {
         return Err(Error::Edit("another program changed the song at the same time".into()));
@@ -272,6 +267,24 @@ fn rewrite(path: &Path, edit: &TagEdit) -> Result<bool> {
         let _ = dir.sync_all();
     }
     Ok(true)
+}
+
+/// Writes the `new` tags into a copy of a song that has the `old` ones. The copy is good to use only
+/// if this succeeds: it then has the new tags and exactly the same audio, and is safely on the disk.
+pub(crate) fn change(copy: &Path, kind: FileType, old: &SongTags, new: &SongTags) -> Result<()> {
+    let mut file = File::options().read(true).write(true).open(copy)?;
+    let sound = audio::fingerprint(BufReader::new(&file), kind)?;
+    let mut tags = NativeTags::read(&mut BufReader::new(&file), kind)?;
+    apply(&mut tags, old, new)?;
+    tags.write(&mut file)?;
+
+    if audio::fingerprint(BufReader::new(&file), kind)? != sound {
+        return Err(Error::Edit("the audio would have been damaged".into()));
+    }
+    if let Some(tag) = first_difference(&read(copy, kind)?, new) {
+        return Err(Error::Edit(format!("the file cannot hold this {tag}")));
+    }
+    Ok(file.sync_all()?)
 }
 
 #[cfg(not(windows))]

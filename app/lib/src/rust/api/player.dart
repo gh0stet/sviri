@@ -11,8 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'tags.dart';
 
 // These functions are ignored because they are not marked as `pub`: `item_id`, `paths`, `track_at`, `update`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `drop`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopPlayer>>
 abstract class DesktopPlayer implements RustOpaqueInterface {
@@ -80,7 +79,6 @@ abstract class DesktopPlayer implements RustOpaqueInterface {
   /// The name of the file of a queue item, for those that are not in the library.
   String? queueFileName({required PlatformInt64 item});
 
-  /// The track of a queue item, if both still exist.
   /// The track of a queue item, if both still exist. Its id is 0 if it is only on a phone.
   TrackRow? queueRow({required PlatformInt64 item});
 
@@ -168,8 +166,8 @@ enum PlayerRepeat { off, all, one }
 class PlayerUpdate {
   final PlayState state;
 
-  /// The selected track, also while stopped. Missing if it is not in the library.
-  /// The selected track, also while stopped. Its id is 0 if it is only on a phone.
+  /// The selected track, also while stopped. Missing if it is not in the library, and its id is 0
+  /// if it is only on a phone.
   final TrackRow? track;
 
   /// The selected song if it is not in the library.

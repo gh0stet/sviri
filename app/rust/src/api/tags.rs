@@ -68,6 +68,50 @@ impl MusicLibrary {
     }
 }
 
+/// Editing on Android. It gives out songs as file descriptors, which stay open here: the Android side
+/// closes them.
+impl MusicLibrary {
+    /// Those of `tracks` that can be edited on this device. The others are on the computer, or on
+    /// their way there, and are edited there.
+    pub fn editable_here(&self, tracks: Vec<i64>) -> Result<Vec<i64>> {
+        let mut own = Vec::new();
+        for id in tracks {
+            if self.library.availability(id)? == music_core::Availability::Own {
+                own.push(id);
+            }
+        }
+        Ok(own)
+    }
+
+    /// Writes tags into the song that is open as `descriptor`, for reading and writing.
+    pub fn edit_open_song(&self, track: i64, descriptor: i32, changes: TagChanges) -> Result<()> {
+        Ok(self.library.edit_tags_in_place(track, &changes.into_core(), &open_song(descriptor)?)?)
+    }
+
+    /// Songs that may be damaged, because the app was stopped while it edited them.
+    pub fn interrupted_edits(&self) -> Result<Vec<i64>> {
+        Ok(self.library.interrupted_edits()?)
+    }
+
+    /// Undoes an interrupted edit of the song that is open as `descriptor`.
+    pub fn repair_open_song(&self, track: i64, descriptor: i32) -> Result<()> {
+        Ok(self.library.repair_edit(track, &open_song(descriptor)?)?)
+    }
+}
+
+#[cfg(unix)]
+fn open_song(descriptor: i32) -> Result<std::fs::File> {
+    anyhow::ensure!(descriptor >= 0, "the song is not open");
+    // SAFETY: `SongFiles.kt` keeps it open until this call has returned.
+    let song = unsafe { std::os::fd::BorrowedFd::borrow_raw(descriptor) };
+    Ok(song.try_clone_to_owned()?.into())
+}
+
+#[cfg(not(unix))]
+fn open_song(_: i32) -> Result<std::fs::File> {
+    anyhow::bail!("only for Android")
+}
+
 impl TagChanges {
     pub(crate) fn into_core(self) -> music_core::TagEdit {
         music_core::TagEdit {

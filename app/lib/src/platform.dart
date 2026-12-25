@@ -29,6 +29,18 @@ abstract final class Platform {
   static Future<List<String>> audioFiles() async =>
       (await channel.invokeListMethod<String>('audioFiles'))!;
 
+  /// Asks if the songs at [paths] may be changed. Returns false if the user refused. Android only.
+  static Future<bool> requestWriteAccess(List<String> paths) async =>
+      (await channel.invokeMethod<bool>('requestWriteAccess', paths))!;
+
+  /// Opens a song to change it and returns its file descriptor, which is good until the next song
+  /// is opened. The player lets go of the song until [closeSong]. Android only.
+  static Future<int> openSong(String path) async =>
+      (await channel.invokeMethod<int>('openSong', path))!;
+
+  /// Call this after the last song. Android only.
+  static Future<void> closeSong() => channel.invokeMethod('closeSong');
+
   /// What the user calls this phone. Android only.
   static Future<String> deviceName() async => (await channel.invokeMethod<String>('deviceName'))!;
 

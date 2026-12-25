@@ -131,7 +131,7 @@ class DesktopPlayer extends Player {
   /// The tracks in the queue, in the order they play.
   Future<Int64List> queueTracks() => _player.queueTracks();
 
-  /// Writes tags into the file of a track. If this fails, the song is as it was.
+  @override
   Future<void> editTags(int track, TagChanges changes) =>
       _player.editTags(track: track, changes: changes);
 

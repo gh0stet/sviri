@@ -4,15 +4,19 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show AnyhowException, Int64List;
 
 import 'platform.dart';
 import 'rust/api/library.dart';
 import 'rust/api/playlists.dart';
 
-/// What went wrong, in the words of the library and without the stack trace.
-String describeError(Object error) =>
-    error is AnyhowException ? error.message.split('\n').first : '$error';
+/// What went wrong, in the words of the library or of Android, and without the stack trace.
+String describeError(Object error) => switch (error) {
+  AnyhowException(:final message) => message.split('\n').first,
+  PlatformException(:final message?) => message,
+  _ => '$error',
+};
 
 /// What the library is shown as when nothing is searched for.
 enum LibraryView { songs, albums, artists, playlist }

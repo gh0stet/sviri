@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 
 import 'library_model.dart';
+import 'platform.dart';
 import 'player.dart';
 import 'rust/api/library.dart';
 import 'rust/api/player.dart' show Levelling;
+import 'rust/api/tags.dart';
 import 'settings.dart';
 
 /// Mirror of the native player in `PlaybackService.kt`. The native side owns the queue and keeps
@@ -86,14 +88,9 @@ class AndroidPlayer extends Player {
     }
     final items = await model.queueItems(queue);
     await _commands.invokeMethod<void>('setQueue', {
+      ..._fields(items),
       // Test tracks have ids of another library.
-      'ids': model.showsTestLibrary ? Int64List(0).inner : items.ids.inner,
-      'paths': items.paths,
-      'titles': items.titles,
-      'artists': items.artists,
-      'covers': items.covers,
-      'trackGains': items.trackGains,
-      'albumGains': items.albumGains,
+      if (model.showsTestLibrary) 'ids': Int64List(0).inner,
       'levelling': levelling.name,
       'index': start,
     });
@@ -114,6 +111,44 @@ class AndroidPlayer extends Player {
   }
 
   Future<void> pause() => _commands.invokeMethod('pause');
+
+  static Map<String, Object> _fields(QueueItems items) => {
+    'ids': items.ids.inner,
+    'paths': items.paths,
+    'titles': items.titles,
+    'artists': items.artists,
+    'covers': items.covers,
+    'trackGains': items.trackGains,
+    'albumGains': items.albumGains,
+  };
+
+  @override
+  Future<bool> prepareEdits(Int64List tracks) async =>
+      Platform.requestWriteAccess((await _library.queueItems(ids: tracks)).paths);
+
+  @override
+  Future<void> editTags(int track, TagChanges changes) async =>
+      _library.editOpenSong(track: track, descriptor: await _open(track), changes: changes);
+
+  /// Undoes an edit that was cut short.
+  Future<void> repair(int track) async =>
+      _library.repairOpenSong(track: track, descriptor: await _open(track));
+
+  Future<int> _open(int track) async {
+    final song = await _library.queueItems(ids: Int64List.fromList([track]));
+    return Platform.openSong(song.paths.single);
+  }
+
+  @override
+  Future<void> finishEdits(Int64List tracks) async {
+    await Platform.closeSong();
+    await _commands.invokeMethod<void>(
+      'updateTracks',
+      _fields(await _library.queueItems(ids: tracks)),
+    );
+    trackChanges++;
+    notifyListeners();
+  }
 
   @override
   Future<void> toggle() => _commands.invokeMethod('toggle');

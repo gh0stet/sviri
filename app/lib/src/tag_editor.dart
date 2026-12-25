@@ -5,14 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:material_ui/material_ui.dart';
 
-import '../feedback.dart';
-import '../library_model.dart';
-import '../rust/api/tags.dart';
-import 'desktop_player.dart';
+import 'feedback.dart';
+import 'library_model.dart';
+import 'player.dart';
+import 'rust/api/tags.dart';
 
 const _pictures = XTypeGroup(
   label: 'Pictures',
   extensions: ['jpg', 'jpeg', 'png'],
+  mimeTypes: ['image/jpeg', 'image/png'],
   uniformTypeIdentifiers: ['public.jpeg', 'public.png'],
 );
 
@@ -20,15 +21,31 @@ const _pictures = XTypeGroup(
 Future<void> editTags(
   BuildContext context,
   LibraryModel model,
-  DesktopPlayer player,
+  Player player,
   Int64List tracks, {
   bool lyrics = false,
-}) => showDialog<void>(
-  context: context,
-  // A stray click must not throw away what was typed.
-  barrierDismissible: false,
-  builder: (_) => TagEditor(model: model, player: player, tracks: tracks, startOnLyrics: lyrics),
-);
+}) {
+  final fullScreen = MediaQuery.sizeOf(context).shortestSide < 600;
+  final editor = TagEditor(
+    model: model,
+    player: player,
+    tracks: tracks,
+    startOnLyrics: lyrics,
+    fullScreen: fullScreen,
+  );
+  if (fullScreen) {
+    return Navigator.push(
+      context,
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => editor),
+    );
+  }
+  return showDialog(
+    context: context,
+    // A stray click must not throw away what was typed.
+    barrierDismissible: false,
+    builder: (_) => editor,
+  );
+}
 
 /// A tag in the editor. Only what the user changes is written to the songs.
 class _Field {
@@ -58,12 +75,16 @@ class TagEditor extends StatefulWidget {
     required this.player,
     required this.tracks,
     this.startOnLyrics = false,
+    this.fullScreen = false,
   });
 
   final LibraryModel model;
-  final DesktopPlayer player;
+  final Player player;
   final Int64List tracks;
   final bool startOnLyrics;
+
+  /// A page for a phone, and not a dialog.
+  final bool fullScreen;
 
   @override
   State<TagEditor> createState() => _TagEditorState();
@@ -91,6 +112,9 @@ class _TagEditorState extends State<TagEditor> {
   int? _saved;
   bool _stop = false;
   List<String> _failed = const [];
+
+  /// Writing to a song was cut short, and it waits for its repair.
+  bool _damaged = false;
 
   bool get _single => widget.tracks.length == 1;
   bool get _saving => _saved != null;
@@ -154,6 +178,18 @@ class _TagEditorState extends State<TagEditor> {
   }
 
   Future<void> _save() async {
+    setState(() => _saved = 0);
+    try {
+      if (widget.model.busy) throw 'wait until all songs are read';
+      if (!await widget.player.prepareEdits(widget.tracks)) {
+        throw 'the app may not change ${_single ? 'this song' : 'these songs'}';
+      }
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _saved = null);
+      return notify(context, 'Nothing was saved: ${describeError(e)}');
+    }
+    if (!mounted) return;
     final changes = TagChanges(
       title: _title.result,
       artist: _artist.result,
@@ -177,9 +213,16 @@ class _TagEditorState extends State<TagEditor> {
         failed.add('${row?.title ?? 'A song'}: ${describeError(e)}');
       }
       // The window can only be closed by its own buttons, or by closing the app.
-      if (!mounted) return;
+      if (!mounted) break;
+    }
+    try {
+      await widget.player.finishEdits(widget.tracks);
+      _damaged = (await widget.model.library.interruptedEdits()).isNotEmpty;
+    } on Object catch (e) {
+      failed.add(describeError(e));
     }
     unawaited(widget.model.reload());
+    if (!mounted) return;
     if (failed.isEmpty) {
       Navigator.pop(context);
     } else {
@@ -190,31 +233,86 @@ class _TagEditorState extends State<TagEditor> {
     }
   }
 
+  bool get _finished => _failed.isNotEmpty || _error != null;
+
+  /// Going back is one careless swipe on a phone.
+  Future<void> _confirmDiscard() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard your changes?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Discard')),
+        ],
+      ),
+    );
+    if ((discard ?? false) && mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_saving,
-    child: AlertDialog(
-      title: Text(_single ? 'Edit tags' : 'Edit tags of ${countSongs(widget.tracks.length)}'),
-      content: SizedBox(width: 680, height: 440, child: _content()),
-      actions: _failed.isNotEmpty || _error != null
-          ? [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))]
-          : [
-              if (_saving && !_single)
-                Text(_stop ? 'Stopping' : 'Saving ${_saved! + 1} of ${widget.tracks.length}'),
-              TextButton(
-                onPressed: !_saving
-                    ? () => Navigator.pop(context)
-                    : _single || _stop
-                    ? null
-                    : () => setState(() => _stop = true),
-                child: Text(_saving && !_single ? 'Stop' : 'Cancel'),
-              ),
-              FilledButton(
-                onPressed: _loaded && !_saving && _changed && _yearError == null ? _save : null,
-                child: Text(_single ? 'Save' : 'Save to ${countSongs(widget.tracks.length)}'),
-              ),
-            ],
+    canPop: !_saving && (!widget.fullScreen || _finished || !_changed),
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped && !_saving) unawaited(_confirmDiscard());
+    },
+    child: widget.fullScreen ? _page() : _dialog(),
+  );
+
+  Widget _page() => Scaffold(
+    appBar: AppBar(
+      title: Text(_single ? 'Edit tags' : countSongs(widget.tracks.length)),
+      actions: [
+        if (!_finished) ...[
+          if (_saving && !_single) ...[_progress(), _stopButton()] else _saveButton('Save'),
+          const SizedBox(width: 16),
+        ],
+      ],
     ),
+    body: SafeArea(
+      child: Column(
+        children: [
+          if (_saving) const LinearProgressIndicator(),
+          Expanded(
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _content()),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _dialog() => AlertDialog(
+    title: Text(_single ? 'Edit tags' : 'Edit tags of ${countSongs(widget.tracks.length)}'),
+    content: SizedBox(width: 680, height: 440, child: _content()),
+    actions: _finished
+        ? [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))]
+        : [
+            if (_saving && !_single) ...[
+              _progress(),
+              _stopButton(),
+            ] else
+              TextButton(
+                onPressed: _saving ? null : () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+            _saveButton(_single ? 'Save' : 'Save to ${countSongs(widget.tracks.length)}'),
+          ],
+  );
+
+  Widget _progress() =>
+      Text(_stop ? 'Stopping' : 'Saving ${_saved! + 1} of ${widget.tracks.length}');
+
+  Widget _stopButton() => TextButton(
+    onPressed: _stop ? null : () => setState(() => _stop = true),
+    child: const Text('Stop'),
+  );
+
+  Widget _saveButton(String label) => FilledButton(
+    onPressed: _loaded && !_saving && _changed && _yearError == null ? _save : null,
+    child: Text(label),
   );
 
   Widget _content() {
@@ -223,7 +321,9 @@ class _TagEditorState extends State<TagEditor> {
         child: Text('The tags could not be read.\n$error', textAlign: TextAlign.center),
       );
     }
-    if (_failed.isNotEmpty) return _Failures(failed: _failed, total: widget.tracks.length);
+    if (_failed.isNotEmpty) {
+      return _Failures(failed: _failed, total: widget.tracks.length, damaged: _damaged);
+    }
     if (!_loaded) return const Center(child: CircularProgressIndicator());
     // Keeps the fields from being changed while they are being saved.
     return AbsorbPointer(
@@ -248,39 +348,46 @@ class _TagEditorState extends State<TagEditor> {
     );
   }
 
-  Widget _tags() => Padding(
-    padding: const EdgeInsets.only(top: 16),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 24,
-      children: [
-        _cover(),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(top: 8),
-            child: Column(
-              spacing: 14,
-              children: [
-                if (_single) _input('Title', _title),
-                _input('Artist', _artist, hint: 'Separate several with ;'),
-                _input('Album', _album),
-                _input('Album artist', _albumArtist),
-                _input('Genre', _genre, hint: 'Separate several with ;'),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 12,
-                  children: [
-                    Expanded(child: _input('Year', _year, digits: 4, error: _yearError)),
-                    if (_single) Expanded(child: _input('Track', _trackNo, digits: 4)),
-                    Expanded(child: _input('Disc', _discNo, digits: 3)),
-                  ],
+  Widget _tags() => widget.fullScreen
+      ? SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(spacing: 16, children: [_cover(), _inputs()]),
+        )
+      : Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 24,
+            children: [
+              _cover(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _inputs(),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-      ],
-    ),
+        );
+
+  Widget _inputs() => Column(
+    spacing: 14,
+    children: [
+      if (_single) _input('Title', _title),
+      _input('Artist', _artist, hint: 'Separate several with ;'),
+      _input('Album', _album),
+      _input('Album artist', _albumArtist),
+      _input('Genre', _genre, hint: 'Separate several with ;'),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Expanded(child: _input('Year', _year, digits: 4, error: _yearError)),
+          if (_single) Expanded(child: _input('Track', _trackNo, digits: 4)),
+          Expanded(child: _input('Disc', _discNo, digits: 3)),
+        ],
+      ),
+    ],
   );
 
   Widget _input(String label, _Field field, {String? hint, int? digits, String? error}) {
@@ -379,10 +486,11 @@ class _TagEditorState extends State<TagEditor> {
 }
 
 class _Failures extends StatelessWidget {
-  const _Failures({required this.failed, required this.total});
+  const _Failures({required this.failed, required this.total, required this.damaged});
 
   final List<String> failed;
   final int total;
+  final bool damaged;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -390,9 +498,15 @@ class _Failures extends StatelessWidget {
     spacing: 12,
     children: [
       Text(
-        total == 1
-            ? 'The song could not be saved. It was left as it was.'
-            : '${failed.length} of ${countSongs(total)} could not be saved. They were left as they were.',
+        [
+          total == 1
+              ? 'The song could not be saved.'
+              : '${failed.length} of ${countSongs(total)} could not be saved.',
+          if (damaged)
+            'Restart the app to repair what was only partly written.'
+          else
+            total == 1 ? 'It was left as it was.' : 'They were left as they were.',
+        ].join(' '),
       ),
       Expanded(
         child: SelectionArea(child: ListView(children: [for (final line in failed) Text(line)])),

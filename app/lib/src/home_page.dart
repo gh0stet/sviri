@@ -1,9 +1,9 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:material_ui/material_ui.dart';
 
-import 'android_player.dart' show LockReport;
 import 'feedback.dart';
 import 'library_model.dart';
 import 'now_playing_page.dart';
@@ -23,6 +23,7 @@ import 'settings/phone_settings.dart';
 import 'settings/settings_page.dart';
 import 'song_selection.dart';
 import 'sync_page.dart';
+import 'tag_editor.dart';
 import 'track_list.dart';
 import 'track_sheet.dart';
 
@@ -67,6 +68,7 @@ class _HomePageState extends State<HomePage> {
     _notices = widget.player.notices.listen(_showNotice);
     unawaited(model.loadPlaylists());
     unawaited(_finishScan());
+    unawaited(_finishEdits());
     model.addListener(_onModel);
   }
 
@@ -96,6 +98,58 @@ class _HomePageState extends State<HomePage> {
     final code = await Platform.missedCode();
     if (code != null && mounted) _openSync(code: code);
   }
+
+  /// Repairs songs whose edit was cut short because the app was closed or the phone died.
+  Future<void> _finishEdits() async {
+    final library = model.library;
+    final songs = await library.queueItems(ids: await library.interruptedEdits());
+    final broken = [
+      for (final (i, id) in songs.ids.inner.indexed)
+        // It may be on a memory card that is not there now.
+        if (await File(songs.paths[i]).exists()) (id, songs.titles[i]),
+    ];
+    if (broken.isEmpty || !mounted) return;
+    final repair = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Repair your music?'),
+        content: Text(
+          'The app was stopped while it saved the tags of '
+          '${broken.map((song) => song.$2).join(', ')}. This can stop the music from playing. '
+          'There is a backup from before the edit.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Repair')),
+        ],
+      ),
+    );
+    if (!(repair ?? false) || !mounted) return;
+    await attempt(context, 'repair the music', () async {
+      final tracks = Int64List.fromList([for (final (id, _) in broken) id]);
+      if (!await widget.player.prepareEdits(tracks)) return;
+      try {
+        for (final (id, _) in broken) {
+          await widget.player.here.repair(id);
+        }
+      } finally {
+        await widget.player.finishEdits(tracks);
+        await model.reload();
+      }
+      if (mounted) notify(context, 'Your music is repaired');
+    });
+  }
+
+  /// Songs that are on the computer too, or only there, are edited there.
+  Future<void> _editTags(Int64List tracks) => attempt(context, 'edit the tags', () async {
+    final here = await model.library.editableHere(tracks: tracks);
+    if (!mounted) return;
+    final others = tracks.length - here.length;
+    if (others > 0) {
+      notify(context, 'Left out ${countSongs(others)}. Edit what is on your computer there.');
+    }
+    if (here.isNotEmpty) await editTags(context, model, widget.player, here);
+  });
 
   Playlist? _shown;
 
@@ -187,6 +241,8 @@ class _HomePageState extends State<HomePage> {
           title: 'Add to playlist',
           run: () => addToPlaylist(context, model, id),
         ),
+        if (track.place == TrackPlace.here)
+          (icon: Icons.edit_outlined, title: 'Edit tags', run: () => _editTags(id)),
         if (model.arrangeable)
           (
             icon: Icons.playlist_remove,
@@ -271,6 +327,10 @@ class _HomePageState extends State<HomePage> {
                 onSelectAll: () => _selection.addAll(model.keys),
                 onRate: (stars) async {
                   await _rate(_selection.tracks(model), stars);
+                  _selection.end();
+                },
+                onEdit: () async {
+                  await _editTags(_selection.tracks(model));
                   _selection.end();
                 },
                 onRemove: model.arrangeable
@@ -405,7 +465,7 @@ class _HomePageState extends State<HomePage> {
           phoneSettings(
             settings: widget.settings,
             model: model,
-            player: widget.player.here,
+            player: widget.player,
             link: widget.link,
             onScrollTest: _scrollTest,
           ),

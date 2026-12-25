@@ -9,6 +9,7 @@ import 'phone_link.dart';
 import 'player.dart';
 import 'rust/api/player.dart' show Levelling, PlayerRepeat;
 import 'rust/api/sync.dart';
+import 'rust/api/tags.dart';
 
 /// What the phone app shows and controls: the player on the computer while the phone is its
 /// remote, and the phone's own player otherwise.
@@ -185,6 +186,14 @@ class PhonePlayer extends Player {
   Levelling get levelling => here.levelling;
   @override
   void setLevelling(Levelling value) => here.setLevelling(value);
+
+  // Only songs that are on this phone alone are edited here, whatever plays on the computer.
+  @override
+  Future<bool> prepareEdits(Int64List tracks) => here.prepareEdits(tracks);
+  @override
+  Future<void> editTags(int track, TagChanges changes) => here.editTags(track, changes);
+  @override
+  Future<void> finishEdits(Int64List tracks) => here.finishEdits(tracks);
 
   /// 0 to 100. Only for the computer: the phone has its own volume keys.
   Future<void> setVolume(double volume) => _attempt(() => _sync.computerVolume(volume: volume));
