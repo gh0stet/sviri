@@ -79,7 +79,7 @@ class FirstStart extends StatelessWidget {
       spacing: 12,
       children: [
         AnimatedSize(
-          duration: context.motion(Motion.medium),
+          duration: Motion.medium,
           curve: Motion.standard,
           alignment: Alignment.bottomCenter,
           child: _Result(model: model),

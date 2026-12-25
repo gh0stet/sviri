@@ -18,7 +18,7 @@ Future<void> showTrackSheet(
   required List<SheetAction> actions,
   String? note,
 }) => showModalBottomSheet<void>(
-  sheetAnimationStyle: context.sheetMotion,
+  sheetAnimationStyle: Motion.sheet,
   context: context,
   useRootNavigator: true,
   showDragHandle: true,

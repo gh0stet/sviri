@@ -16,7 +16,7 @@ Future<void> showOutputSheet(BuildContext context, PhonePlayer player) {
   unawaited(player.here.refreshOutputs());
   return showModalBottomSheet<void>(
     context: context,
-    sheetAnimationStyle: context.sheetMotion,
+    sheetAnimationStyle: Motion.sheet,
     useRootNavigator: true,
     showDragHandle: true,
     isScrollControlled: true,

@@ -10,7 +10,7 @@ import 'phone_theme.dart';
 /// Says that a song cannot play on this phone because only the computer has it, and offers ways out.
 Future<void> showOnlyThere(BuildContext context, PhonePlayer player, OnlyThere song) =>
     showModalBottomSheet<void>(
-      sheetAnimationStyle: context.sheetMotion,
+      sheetAnimationStyle: Motion.sheet,
       context: context,
       useRootNavigator: true,
       showDragHandle: true,

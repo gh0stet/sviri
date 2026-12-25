@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cover.dart';
 import '../feedback.dart';
+import '../motion.dart';
 import '../rust/api/discover.dart';
 import '../rust/api/library.dart';
 import '../rust/api/playlists.dart';
@@ -79,7 +80,7 @@ abstract class LibraryPageState<W extends StatefulWidget, D> extends State<W> {
     child: SafeArea(
       bottom: false,
       child: switch (data) {
-        final D data? => page(context, data),
+        final D data? => FadeIn(child: page(context, data)),
         _ => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -9,9 +9,11 @@ import 'computer_controls.dart';
 import 'cover.dart';
 import 'library_model.dart';
 import 'lyrics_view.dart';
+import 'motion.dart';
 import 'phone/big_cover.dart';
 import 'phone/phone_app.dart';
 import 'phone/phone_theme.dart';
+import 'phone/player_route.dart';
 import 'phone/position.dart';
 import 'phone/up_next.dart';
 import 'phone_player.dart';
@@ -43,8 +45,53 @@ class NowPlayingPage extends StatefulWidget {
   State<NowPlayingPage> createState() => _NowPlayingPageState();
 }
 
-class _NowPlayingPageState extends State<NowPlayingPage> {
+class _NowPlayingPageState extends State<NowPlayingPage> with SingleTickerProviderStateMixin {
   _Panel? _panel;
+
+  /// Runs when the page changes between the large cover and a panel. The cover flies to its new place,
+  /// and the rest fades in.
+  late final _change = AnimationController(vsync: this, duration: Motion.long, value: 1);
+  late final _changed = CurvedAnimation(parent: _change, curve: Motion.travel);
+  final _page = GlobalKey();
+  final _cover = GlobalKey();
+
+  /// Where the cover flies from and to. The second one is known after a frame.
+  Rect? _from;
+  Rect? _to;
+
+  Rect? _coverPlace() {
+    final page = _page.currentContext?.findRenderObject() as RenderBox?;
+    final cover = _cover.currentContext?.findRenderObject() as RenderBox?;
+    if (page == null || cover == null || !cover.hasSize) return null;
+    // Its corners, because it may be drawn smaller than it is.
+    return Rect.fromPoints(
+      cover.localToGlobal(Offset.zero, ancestor: page),
+      cover.localToGlobal(cover.size.bottomRight(Offset.zero), ancestor: page),
+    );
+  }
+
+  void _show(_Panel? panel) {
+    if ((panel == null) == (_panel == null)) return setState(() => _panel = panel);
+    final from = _coverPlace();
+    setState(() {
+      _panel = panel;
+      _from = from;
+      _to = null;
+      _change.value = 0;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _to = _coverPlace());
+      _change.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _changed.dispose();
+    _change.dispose();
+    super.dispose();
+  }
 
   late final PhoneApp app = PhoneApp.of(context);
   PhonePlayer get player => widget.player;
@@ -56,7 +103,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final id => model.library.rows(ids: Int64List.fromList([id])).firstOrNull,
   };
 
-  void _close() => _panel == null ? Navigator.pop(context) : setState(() => _panel = null);
+  void _close() => _panel == null ? Navigator.pop(context) : _show(null);
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -78,11 +125,62 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           bottom: false,
           child: ListenableBuilder(
             listenable: Listenable.merge([model, player]),
-            builder: (context, _) => _panel == null ? _whole(context) : _small(context, _panel!),
+            builder: (context, _) => Stack(
+              key: _page,
+              fit: StackFit.expand,
+              children: [
+                if (_panel case final panel?) _small(context, panel) else _whole(context),
+                _flying(),
+              ],
+            ),
           ),
         ),
       ),
     ),
+  );
+
+  /// The cover while it is on its way. The one in its place is not drawn then.
+  Widget _flying() => AnimatedBuilder(
+    animation: _changed,
+    builder: (context, _) {
+      final (from, to) = (_from, _to ?? _from);
+      if (_change.isCompleted || from == null || to == null) return const SizedBox.shrink();
+      final place = Rect.lerp(from, to, _changed.value)!;
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: place,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular((place.width / 18).clamp(10, 18)),
+              child: flyingCover(player.cover),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _inPlace(Widget cover) => AnimatedBuilder(
+    animation: _change,
+    builder: (_, child) =>
+        Opacity(opacity: _change.isCompleted || _from == null ? 1 : 0, child: child),
+    child: Hero(
+      tag: coverTag,
+      createRectTween: coverWay,
+      flightShuttleBuilder: coverFlight(player.cover),
+      child: KeyedSubtree(key: _cover, child: cover),
+    ),
+  );
+
+  /// What is not the cover, and comes in while that flies.
+  Widget _arrive(Widget child, {double from = 0}) => FadeTransition(
+    opacity: _changed,
+    child: from == 0
+        ? child
+        : SlideTransition(
+            position: Tween(begin: Offset(0, from), end: Offset.zero).animate(_changed),
+            child: child,
+          ),
   );
 
   Widget _down() => IconButton(
@@ -113,20 +211,23 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         ),
       ),
       Expanded(
-        child: GestureDetector(
-          onVerticalDragEnd: (drag) {
-            if ((drag.primaryVelocity ?? 0) > 300) _close();
-          },
-          child: LayoutBuilder(
-            builder: (context, space) => Center(
-              child: BigCover(
-                library: model.library,
-                track: player.trackId,
-                small: switch (player.cover) {
-                  null || '' => null,
-                  final path => FileImage(File(path)),
-                },
-                size: max(0, min(space.maxWidth - 56, space.maxHeight - 8)),
+        child: LayoutBuilder(
+          builder: (context, space) => Center(
+            // A little smaller while nothing plays.
+            child: AnimatedScale(
+              scale: player.playing ? 1 : 0.88,
+              duration: Motion.long,
+              curve: Motion.travel,
+              child: _inPlace(
+                BigCover(
+                  library: model.library,
+                  track: player.trackId,
+                  small: switch (player.cover) {
+                    null || '' => null,
+                    final path => FileImage(File(path)),
+                  },
+                  size: max(0, min(space.maxWidth - 56, space.maxHeight - 8)),
+                ),
               ),
             ),
           ),
@@ -134,17 +235,19 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-        child: Row(
-          spacing: 12,
-          children: [
-            Expanded(child: _names(large: true)),
-            if (_row case final row?) _RatingPill(row: row, app: app),
-          ],
+        child: _arrive(
+          Row(
+            spacing: 12,
+            children: [
+              Expanded(child: _names(large: true)),
+              if (_row case final row?) _RatingPill(row: row, app: app),
+            ],
+          ),
         ),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
-        child: PhoneSeekBar(player: player),
+        child: _arrive(PhoneSeekBar(player: player)),
       ),
       Container(
         width: double.infinity,
@@ -219,31 +322,35 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: large ? 17 : 14, color: SviriColors.peach),
     );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        title,
-        if (text.isNotEmpty)
-          if (large && row != null && player.error == null)
-            InkWell(
-              onTap: () => artist.isEmpty ? app.openFolderOf(row.id) : app.openArtistOf(row.id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    if (artist.isEmpty)
-                      const Icon(Icons.folder_outlined, size: 18, color: SviriColors.peach),
-                    Flexible(child: second),
-                  ],
+    return Swap(
+      alignment: Alignment.centerLeft,
+      child: Column(
+        key: ValueKey((player.title, text)),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (text.isNotEmpty)
+            if (large && row != null && player.error == null)
+              InkWell(
+                onTap: () => artist.isEmpty ? app.openFolderOf(row.id) : app.openArtistOf(row.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [
+                      if (artist.isEmpty)
+                        const Icon(Icons.folder_outlined, size: 18, color: SviriColors.peach),
+                      Flexible(child: second),
+                    ],
+                  ),
                 ),
-              ),
-            )
-          else
-            second,
-      ],
+              )
+            else
+              second,
+        ],
+      ),
     );
   }
 
@@ -287,7 +394,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           child: Semantics(
             selected: panel == _panel,
             child: TextButton.icon(
-              onPressed: () => setState(() => _panel = panel == _panel ? null : panel),
+              onPressed: () => _show(panel == _panel ? null : panel),
               style: TextButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
                 backgroundColor: panel == _panel ? context.chosen : null,
@@ -314,10 +421,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           children: [
             const SizedBox(width: 6),
             _down(),
-            Cover(path: player.cover, size: 52, radius: 10),
+            _inPlace(Cover(path: player.cover, size: 52, radius: 10)),
             const SizedBox(width: 12),
-            Expanded(child: _names(large: false)),
-            PlayerButtons(player: player),
+            Expanded(child: _arrive(_names(large: false))),
+            _arrive(PlayerButtons(player: player)),
             const SizedBox(width: 6),
           ],
         ),
@@ -333,26 +440,29 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         ),
       ),
       Expanded(
-        child: Material(
-          color: context.playerPanel,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          clipBehavior: Clip.antiAlias,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 6), child: _tabs(context)),
-                Expanded(
-                  child: switch (panel) {
-                    _Panel.upNext => const UpNext(),
-                    _Panel.lyrics => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: LyricsView(model: model, player: player, large: true),
-                    ),
-                  },
-                ),
-              ],
+        child: _arrive(
+          from: 0.12,
+          Material(
+            color: context.playerPanel,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              top: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 6), child: _tabs(context)),
+                  Expanded(
+                    child: switch (panel) {
+                      _Panel.upNext => const UpNext(),
+                      _Panel.lyrics => Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: LyricsView(model: model, player: player, large: true),
+                      ),
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'feedback.dart';
 import 'library_model.dart';
+import 'motion.dart';
 import 'phone/first_start.dart';
 import 'phone/folders_tab.dart';
 import 'phone/home_tab.dart';
@@ -195,25 +196,28 @@ class _HomePageState extends State<HomePage> {
   );
 
   Widget _tabs(BuildContext context) => Scaffold(
-    body: IndexedStack(
-      index: _app.tab.value.index,
-      children: [
-        for (final tab in PhoneTab.values)
-          if (!_seen.contains(tab))
-            const SizedBox.shrink()
-          else
-            Navigator(
-              key: _app.navigators[tab],
-              onGenerateRoute: (_) => MaterialPageRoute<void>(
-                builder: (_) => switch (tab) {
-                  PhoneTab.home => const HomeTab(),
-                  PhoneTab.library => LibraryTab(controller: _scroll),
-                  PhoneTab.folders => const FoldersTab(),
-                  PhoneTab.playlists => const PlaylistsTab(),
-                },
+    body: _TabFade(
+      tab: _app.tab.value,
+      child: IndexedStack(
+        index: _app.tab.value.index,
+        children: [
+          for (final tab in PhoneTab.values)
+            if (!_seen.contains(tab))
+              const SizedBox.shrink()
+            else
+              Navigator(
+                key: _app.navigators[tab],
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (_) => switch (tab) {
+                    PhoneTab.home => const HomeTab(),
+                    PhoneTab.library => LibraryTab(controller: _scroll),
+                    PhoneTab.folders => const FoldersTab(),
+                    PhoneTab.playlists => const PlaylistsTab(),
+                  },
+                ),
               ),
-            ),
-      ],
+        ],
+      ),
     ),
     bottomNavigationBar: SafeArea(
       child: Column(
@@ -287,6 +291,44 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
+/// Fades to another tab.
+class _TabFade extends StatefulWidget {
+  const _TabFade({required this.tab, required this.child});
+
+  final PhoneTab tab;
+  final Widget child;
+
+  @override
+  State<_TabFade> createState() => _TabFadeState();
+}
+
+class _TabFadeState extends State<_TabFade> with SingleTickerProviderStateMixin {
+  late final _motion = AnimationController(vsync: this, duration: Motion.medium, value: 1);
+  late final _shown = CurvedAnimation(parent: _motion, curve: Motion.standard);
+
+  @override
+  void didUpdateWidget(_TabFade old) {
+    super.didUpdateWidget(old);
+    if (old.tab != widget.tab) _motion.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _shown.dispose();
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _shown,
+    child: ScaleTransition(
+      scale: Tween(begin: 0.985, end: 1.0).animate(_shown),
+      child: widget.child,
+    ),
+  );
+}
+
 class _TabBar extends StatelessWidget {
   const _TabBar({required this.app});
 
@@ -295,10 +337,32 @@ class _TabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-    child: Row(
+    child: Stack(
       children: [
-        for (final tab in PhoneTab.values)
-          Expanded(child: _tab(context, tab, chosen: tab == app.tab.value)),
+        // Slides to the tab that is shown.
+        Positioned.fill(
+          child: AnimatedAlign(
+            duration: Motion.medium,
+            curve: Motion.standard,
+            alignment: Alignment(app.tab.value.index * 2 / (PhoneTab.values.length - 1) - 1, 0),
+            child: FractionallySizedBox(
+              widthFactor: 1 / PhoneTab.values.length,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.chosen,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+        Row(
+          children: [
+            for (final tab in PhoneTab.values)
+              Expanded(child: _tab(context, tab, chosen: tab == app.tab.value)),
+          ],
+        ),
       ],
     ),
   );
@@ -309,29 +373,31 @@ class _TabBar extends StatelessWidget {
       selected: chosen,
       button: true,
       child: Material(
-        color: chosen ? context.chosen : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
+        type: MaterialType.transparency,
         child: InkWell(
+          borderRadius: BorderRadius.circular(14),
           onTap: () => app.showTab(tab),
-          child: SizedBox(
-            height: 56,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              spacing: 4,
-              children: [
-                Icon(tab.icon, size: 22, color: color),
-                Text(
-                  tab.label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.15,
-                    fontWeight: chosen ? FontWeight.w700 : FontWeight.w500,
-                    color: color,
+          child: ColorFade(
+            color: color,
+            builder: (_, color, _) => SizedBox(
+              height: 56,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 4,
+                children: [
+                  Icon(tab.icon, size: 22, color: color),
+                  Text(
+                    tab.label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.15,
+                      fontWeight: chosen ? FontWeight.w700 : FontWeight.w500,
+                      color: color,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -349,7 +415,15 @@ class _StatusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = model.status ?? model.message;
-    if (text == null) return const SizedBox.shrink();
+    return AnimatedSize(
+      duration: Motion.medium,
+      curve: Motion.standard,
+      alignment: Alignment.topCenter,
+      child: text == null ? const SizedBox(width: double.infinity) : _line(context, text),
+    );
+  }
+
+  Widget _line(BuildContext context, String text) {
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
       clipBehavior: Clip.antiAlias,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cover.dart';
 import '../feedback.dart';
+import '../motion.dart';
 import '../rust/api/playlists.dart';
 import 'phone_app.dart';
 import 'phone_theme.dart';
@@ -36,27 +37,29 @@ class CoverCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: size,
-    child: InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          picture ?? Cover(path: cover, size: size, radius: 14),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 15, height: 1.25, fontWeight: FontWeight.w600),
-          ),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13.5, height: 1.3, color: context.colors.onSurfaceVariant),
-          ),
-        ],
+    child: PressScale(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            picture ?? Cover(path: cover, size: size, radius: 14),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, height: 1.25, fontWeight: FontWeight.w600),
+            ),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13.5, height: 1.3, color: context.colors.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     ),
   );
