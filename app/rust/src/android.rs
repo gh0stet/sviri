@@ -49,8 +49,6 @@ fn screen_state(library: &Library, state: RemoteState) -> serde_json::Value {
         "cover": state.track.and_then(|track| cover_of(library, track)),
         "durationMs": song.map_or(0, |song| song.duration_ms),
         "positionMs": status.position_ms,
-        "volume": status.volume.round() as i64,
-        "muted": status.muted,
     })
 }
 
@@ -84,7 +82,7 @@ extern "system" fn Java_io_github_gh0stet_music_1app_Remote_listen(
 }
 
 /// A button on the lock screen, the notification or the headset. `value` is the position in
-/// milliseconds or the volume.
+/// milliseconds.
 #[unsafe(no_mangle)]
 extern "system" fn Java_io_github_gh0stet_music_1app_Remote_command(
     mut env: JNIEnv,
@@ -106,8 +104,6 @@ extern "system" fn Java_io_github_gh0stet_music_1app_Remote_command(
         "next" => remote.next(),
         "previous" => remote.previous(),
         "seek" => remote.seek(Duration::from_millis(value.max(0) as u64)),
-        "volume" => remote.send(Command::SetVolume { volume: value as f64 }),
-        "mute" => remote.send(Command::SetMuted { muted: value != 0 }),
         _ => Ok(()),
     };
 }

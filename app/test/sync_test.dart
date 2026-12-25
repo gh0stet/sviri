@@ -250,6 +250,15 @@ void main() {
     desktop.setVolume(70);
     await waitFor(tester, 'the volume here', () => player.computer!.volume == 70);
 
+    // The volume keys are for the computer, and a bar says so.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.audioVolumeUp);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.audioVolumeUp);
+    expect(await tester.sendKeyUpEvent(LogicalKeyboardKey.audioVolumeUp), isTrue);
+    await waitFor(tester, 'the louder volume', () => desktop.volume == 80);
+    expect(shows('Volume of '), isTrue);
+    await tester.pump(const Duration(seconds: 3));
+    expect(shows('Volume of '), isFalse);
+
     // The lyrics are only on the computer too.
     await tester.tap(find.text('Bravo').last);
     await tester.pumpAndSettle();
@@ -335,6 +344,9 @@ void main() {
     expect(moved['titles'], ['Bravo', 'Delta']);
     expect(moved['positionMs'], greaterThanOrEqualTo(30000));
     expect(moved['playing'], isTrue);
+    // Now Android has the volume keys.
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.audioVolumeUp), isFalse);
+    expect(shows('Volume of '), isFalse);
 
     // A song that is not here does not start anywhere without asking.
     await tester.tap(find.text('Alpha'));

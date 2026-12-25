@@ -19,6 +19,6 @@ object Remote {
     /** Sends the state now and after every change. Null ends that. */
     external fun listen(listener: Listener?)
 
-    /** [value] is the position in milliseconds, the volume from 0 to 100, or 1 to mute. */
+    /** [value] is the position in milliseconds. */
     external fun command(command: String, value: Long)
 }
